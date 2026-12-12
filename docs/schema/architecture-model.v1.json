@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/docs/schema/architecture-model.v1.json",
+  "title": "Doppelgeist architecture model, schema version 1",
+  "description": "The approved design of one project, written by Doppelgeist to .doppel/export/model.json for other tools. Blocks link to code at file level only.",
+  "type": "object",
+  "required": ["schemaVersion", "project", "views", "blocks", "contexts", "edges", "platform", "constraints"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "project": { "type": "string", "description": "The project folder's name." },
+    "views": {
+      "type": "array",
+      "description": "One per diagram of the design: the levels of the review's breadcrumb.",
+      "items": {
+        "type": "object",
+        "required": ["id", "parent", "title", "svg", "labels", "theme", "approved"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "description": "Path under architecture/, no extension, e.g. codegeist-phase-advisor/evidence." },
+          "parent": { "type": ["string", "null"], "description": "The view one level up, or null for a top view." },
+          "title": { "type": "string" },
+          "svg": { "type": ["string", "null"], "description": "The view's SVG under .doppel/export/, or null when it has not been exported." },
+          "labels": { "const": "text", "description": "Labels are plain SVG <text>." },
+          "theme": { "enum": ["light", "dark"] },
+          "approved": {
+            "type": "object",
+            "required": ["commit", "at", "by"],
+            "additionalProperties": false,
+            "properties": {
+              "commit": { "type": ["string", "null"], "description": "The git commit of the approved version." },
+              "at": { "type": ["string", "null"], "description": "When it was approved, ISO 8601." },
+              "by": { "type": ["string", "null"], "description": "Who approved it." }
+            }
+          }
+        }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "view", "type", "stereotype", "role", "detail", "runsOn", "requirements", "code", "tests", "box"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "description": "The id in architecture/*.md, trace.json and the SVG's data-block." },
+          "name": { "type": "string" },
+          "view": { "type": "string" },
+          "type": { "enum": ["component", "interface", "ui", "store", "queue", "external"] },
+          "stereotype": { "type": "string", "description": "The block's own type words (%% type:), or its type." },
+          "role": { "enum": ["internal", "external"], "description": "external for an external system, internal for a part of the design." },
+          "detail": { "type": ["string", "null"], "description": "The view this block opens into." },
+          "runsOn": { "type": "array", "items": { "type": "string" }, "description": "Ids of platform boxes that run it, or run a block it is inside." },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["id", "text"], "additionalProperties": false,
+              "properties": { "id": { "type": "string" }, "text": { "type": "string" } }
+            }
+          },
+          "code": { "type": "array", "items": { "type": "string" }, "description": "Code files, relative to the project. File level only." },
+          "tests": { "type": "array", "items": { "type": "string" }, "description": "Test files, relative to the project." },
+          "box": {
+            "type": ["object", "null"],
+            "description": "Where the block is drawn in its view's SVG, in the SVG's own units.",
+            "required": ["x", "y", "w", "h"],
+            "additionalProperties": false,
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" } }
+          }
+        }
+      }
+    },
+    "contexts": {
+      "type": "array",
+      "description": "Blocks of the level above, drawn in a view as pills on its edge (data-context in the SVG).",
+      "items": {
+        "type": "object", "required": ["id", "view", "from"], "additionalProperties": false,
+        "properties": { "id": { "type": "string" }, "view": { "type": "string" }, "from": { "type": ["string", "null"] } }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["from", "to", "verb", "view", "drawn"], "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "verb": { "type": "string" },
+          "view": { "type": "string" },
+          "drawn": { "enum": ["line", "bus", "connector", "stub"], "description": "connector: a lettered pair, named in the SVG's legend." }
+        }
+      }
+    },
+    "platform": {
+      "type": "array",
+      "description": "Where the design runs, from architecture/platform.md: hardware, runtimes, stores, queues, hosts.",
+      "items": {
+        "type": "object", "required": ["id", "name", "kind", "tech", "runs"], "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "kind": { "enum": ["client", "runtime", "store", "queue", "external", "host"] },
+          "tech": { "type": "string" },
+          "runs": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "description": "The rules of architecture/platform.md.",
+      "items": {
+        "type": "object", "required": ["id", "text", "source"], "additionalProperties": false,
+        "properties": { "id": { "type": "string" }, "text": { "type": "string" }, "source": { "type": "string" } }
+      }
+    }
+  }
+}

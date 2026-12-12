@@ -2180,3 +2180,8 @@ button.busy .busySpin { display: inline-block; width: 11px; height: 11px; margin
 /* Compare's Files tree: Changed only, and an unchanged diagram kept to hold a change's level. */
 .cmpTreeHead .cmpTreeOnly { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; height: 20px; flex: none; }
 .cmpTreeItem.path { opacity: .55; }
+
+/* The Export dialog: a few choices, one per line. */
+.exportDlg .exportChoice { border: 0; padding: 0; margin: 10px 0 0; }
+.exportDlg .exportOpt { display: block; padding: 3px 0; font-size: 13px; cursor: pointer; }
+.exportDlg .exportOpt input:disabled + * , .exportDlg .exportOpt:has(input:disabled) { color: var(--faint); cursor: default; }

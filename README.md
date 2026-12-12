@@ -124,6 +124,70 @@ node mcp/check-drift.mjs --root path/to/your-project
 
 Kiro gets the same answer from the `check_drift` MCP tool.
 
+## Export the approved architecture for other tools
+
+Another tool can show the same pictures the review shows, and read the design, without running
+Doppelgeist. Each time you approve, the views you approved are exported to `.doppel/export/`. You
+can also press **⤓ Export** in the review, for one view or all of them.
+
+| File | What it is |
+|---|---|
+| `<view>.svg` | The view as the review draws it, one per diagram (`shop.svg`, `shop/checkout.svg`, …). |
+| `<view>.mmd` | The view's Mermaid text. |
+| `model.json` | The whole approved design: views, blocks, edges, platform, constraints. |
+
+**The SVG.** It is self-contained: styles are written on each element, fonts are system fonts, and
+there is no script, event handler, `foreignObject` or link outside the file. Every block's group
+carries `data-block="<id>"`, the id used in `architecture/*.md` and `trace.json`. Every pill from
+the level above carries `data-context="<id>"`, and every line `data-edge="<from>-><to>"` with its
+verb as text. Lettered connectors (A … A) are named in a legend inside the picture, so it reads
+without the review's side panel. Labels are plain SVG text (`data-labels="text"`), and every edge
+label is shown, as **All labels** shows them. The background is light by default; choose **Dark** in
+the Export dialog for the dark one. The same approved design, layout files and Doppelgeist
+version give the same bytes.
+
+**Proposals.** An export holds only what is approved. A view with open proposals is exported as
+approved, without them; in the Export dialog you can choose to skip such a view instead, until its
+proposals are decided.
+
+**`model.json`** (schema: [`docs/schema/architecture-model.v1.json`](docs/schema/architecture-model.v1.json),
+`"schemaVersion": 1`) has, per block: id, name, view, type (`component`, `interface`, `ui`,
+`store`, `queue` or `external`), its own type words, `role` (`internal` or `external`), the view it
+opens into, the platform boxes it runs on, its requirements with their text, its code and test
+files, and where it is drawn in its view's SVG. Edges have their verb and how they are drawn (`line`,
+`bus`, `connector` or `stub`). Platform boxes (runtimes, hosts, stores) and the platform's rules
+(as constraints) are listed apart. Each view says who approved it, when, and at which commit. A
+block links to code **at file level only**: which files, not which functions or lines.
+
+### Publish to Confluence
+
+Publishing is separate from export and optional. It sends the export to one Confluence page per
+project, holding a short summary and `model.json`, and one page under it per view, with its blocks,
+its edges with their verbs, its SVG and its Mermaid. Each publish is a new version of each page.
+It uses the [twg CLI](https://developer.atlassian.com/cloud/twg-cli/getting-started/installation/) and your own twg login, so
+install twg and run `twg login` first.
+
+Write `.doppel/publish.json` and commit it. It holds no secret, only where to publish:
+
+```json
+{ "target": "confluence", "auto": false,
+  "confluence": { "site": "mycompany.atlassian.net", "space": "PHASE", "parentId": "123456",
+                  "title": "Phase Advisor architecture", "label": "phase-advisor-architecture",
+                  "jiraProject": "PA" } }
+```
+
+Then:
+
+```
+node bin/publish.mjs --root path/to/your-project            # publish
+node bin/publish.mjs --root path/to/your-project --dry-run  # write the pages to .doppel/export/publish-preview/, send nothing
+```
+
+With `"auto": true`, publish runs by itself after each approval's export. Publish sends only to
+`site`; a token, password or any other key in the file is refused. If twg is missing or not logged
+in, publish stops and says so, and the export stays as it is. Until twg can attach images, the SVG
+is on the page as text, for another tool to read; it does not show as a picture there.
+
 ## Developing Doppelgeist itself
 
 ```

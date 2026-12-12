@@ -34,3 +34,4 @@ extension/*.vsix
 drafts/
 .kiro/**/*.bak
 .kiro/**/*.bak.*
+.doppel/export/

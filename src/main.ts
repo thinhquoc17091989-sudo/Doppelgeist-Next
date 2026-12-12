@@ -24,7 +24,9 @@ import { startBoo, type BooTarget } from './ui/boo.ts';
 import { compareDesign, designAt, moments, wordDiff, type BlockCommits, type CommitRef, type DiagramChange, type Moment, type Recorded, type RequirementRow, type VersionCommits } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
-import { drawnOn, render, setBlockStyle, setKindWords, type Context, type RenderHandlers } from './ui/render.ts';
+import { drawnOn, render, setBlockStyle, setKindWords, withTextByCount, type Context, type RenderHandlers } from './ui/render.ts';
+import { exportSvg } from './core/export-svg.ts';
+import { hexColor, readDrawing } from './ui/export-dom.ts';
 import { createGhostMode } from './ui/ghost.ts';
 import { endEntry, endKey } from './core/connect-points.ts';
 import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanceVars, mix, normaliseAppearance, type Appearance } from './core/appearance.ts';
@@ -7422,6 +7424,183 @@ function drawnAsReviewed(f: OpenFile, moment: string, model: Model): Promise<{ m
   return p;
 }
 
+// ---------------------------------------------------------------- export (.kiro/specs/architecture-export)
+
+/** A view another tool can be given: an architecture diagram, not the platform or a behaviour view. */
+const exportable = (f: OpenFile): boolean => f.dialect === 'static' && !f.platform;
+const viewIdOf = (f: OpenFile): string => archPath(f.name).rel.replace(/\.md$/i, '');
+/** The version in effect, which export draws: the approved diagram, never a proposal laid over it. */
+const approvedOf = (f: OpenFile): Model => approvedOnly(f.base ?? f.model);
+
+type ExportedView = { id: string; svg: string; boxes: Record<string, { x: number; y: number; w: number; h: number }>; drawn: Record<string, string> };
+
+/**
+ * One approved view as the export's SVG: drawn as the review draws it, off screen, in the theme asked
+ * for, with every edge label shown (as "All labels" shows them) and text cut by character count, so
+ * the file is the same on every machine.
+ */
+async function drawForExport(f: OpenFile, theme: 'light' | 'dark'): Promise<ExportedView> {
+  const versions = versionsOf(f);
+  const seen = await drawnAsReviewed(f, versions[liveIndex(f)]?.at ?? '9999', approvedOf(f));
+  const wrap = elt('div');
+  wrap.style.cssText = 'position:fixed;left:-30000px;top:0;width:2400px;height:1600px;pointer-events:none;';
+  // Light is the project's own light background (paper or white); dark is the review's dark look,
+  // Kiroween Night: its canvas and its brightened kind colours, as applyAppearance puts them on the page.
+  const bg = theme === 'dark' ? 'dark' : appearance.background === 'dark' ? 'white' : appearance.background;
+  const vars: Record<string, string> = appearanceVars({ ...appearance, background: bg });
+  if (theme === 'dark') {
+    Object.assign(vars, NIGHT_CANVAS);
+    for (const k of KINDS) vars[`--k-${k}`] = nightColor(appearance.kinds[k].color);
+  }
+  for (const [k, v] of Object.entries(vars)) wrap.style.setProperty(k, v);
+  const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  wrap.append(svgEl);
+  document.body.append(wrap);
+  const html = document.documentElement, body = document.body;
+  const was = { theme: html.dataset['theme'], bg: body.dataset['bg'], all: body.classList.contains('allLabels') };
+  try {
+    // One task, start to finish: the page is put back before the browser could paint it changed.
+    if (theme === 'dark') html.dataset['theme'] = 'kiroween'; else delete html.dataset['theme'];
+    body.dataset['bg'] = bg;
+    body.classList.add('allLabels');
+    withTextByCount(() => render(svgEl, seen.model, seen.layout, null, inertHandlers, state.routeStyle, state.showBuses, undefined, null, contextOf(f), seen.geometry ?? null));
+    const { root, bounds } = readDrawing(svgEl);
+    const boxes: ExportedView['boxes'] = {};
+    for (const g of svgEl.querySelectorAll<SVGGElement>('g.node[data-id]')) {
+      const id = g.getAttribute('data-id')!;
+      if (g.classList.contains('port') || f.ports.has(id)) continue;
+      const t = /translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/.exec(g.getAttribute('transform') ?? '');
+      const body = g.querySelector<SVGGraphicsElement>('.body');
+      const bb = (body ?? g).getBBox();
+      boxes[id] = { x: (t ? Number(t[1]) : 0) + bb.x, y: (t ? Number(t[2]) : 0) + bb.y, w: bb.width, h: bb.height };
+    }
+    const drawn: Record<string, string> = {};
+    for (const p of svgEl.querySelectorAll('[data-ends]')) {
+      const pairs = (p.getAttribute('data-ends') ?? '').split(/\s+/).filter((x) => /^[^>]+>[^>]+$/.test(x));
+      const how = p.classList.contains('bus') ? 'bus'
+        : p.classList.contains('stub') ? ([...(p.parentElement?.querySelectorAll('circle.stubtag') ?? [])].some((c) => c.previousElementSibling?.previousElementSibling === p) ? 'connector' : 'stub')
+        : p.classList.contains('link') ? 'line' : '';
+      if (how) for (const pair of pairs) drawn[pair] ??= how;
+    }
+    const cs = getComputedStyle(wrap);
+    const color = (name: string, fallback: string) => hexColor(cs.getPropertyValue(name).trim() || fallback).hex;
+    const svg = exportSvg({
+      view: viewIdOf(f), title: f.label, root, bounds, theme,
+      colors: { background: color('--paper', theme === 'dark' ? '#16121f' : '#ffffff'), ink: color('--ink', '#1b1c20'), faint: color('--faint', '#8a8f98') },
+      contexts: f.ports,
+      names: new Map(seen.model.elements.map((e) => [e.id, e.name] as const)),
+      details: new Map(seen.model.elements.filter((e) => e.detail).map((e) => [e.id, e.detail!] as const)),
+      links: seen.model.links,
+    });
+    return { id: viewIdOf(f), svg, boxes, drawn };
+  } finally {
+    if (was.theme === undefined) delete html.dataset['theme']; else html.dataset['theme'] = was.theme;
+    if (was.bg === undefined) delete body.dataset['bg']; else body.dataset['bg'] = was.bg;
+    body.classList.toggle('allLabels', was.all);
+    wrap.remove();
+  }
+}
+
+/**
+ * Exports views to .doppel/export/ through the project server, and model.json with them. `refuse`
+ * exports nothing for a view while proposals for it are open (the manual export's choice); `omit`
+ * exports its approved version. Never throws: an approval is never undone or held up by an export.
+ */
+async function exportViews(files: OpenFile[], o: { reason: 'approve' | 'manual'; theme?: 'light' | 'dark'; proposals?: 'omit' | 'refuse' }): Promise<void> {
+  const views: ExportedView[] = [];
+  const skipped: string[] = [];
+  for (const f of files.filter(exportable)) {
+    if (o.proposals === 'refuse' && f.editable && pendingOf(f) > 0) { skipped.push(`${f.label} (${pendingOf(f)} open proposal${pendingOf(f) === 1 ? '' : 's'})`); continue; }
+    try { views.push(await drawForExport(f, o.theme ?? 'light')); } catch (err) { skipped.push(`${f.label} (${err instanceof Error ? err.message : 'could not be drawn'})`); }
+  }
+  if (!views.length) { if (o.reason === 'manual') toast(skipped.length ? `Nothing exported: ${skipped.join('; ')}` : 'Nothing to export: no approved diagram'); return; }
+  // In batches under the server's 1 MB a request: fifteen views at once were more. Each batch writes its
+  // views and model.json again from everything exported so far; only the last may start a publish.
+  const batches: ExportedView[][] = [[]];
+  let size = 0;
+  for (const v of views) {
+    const n = JSON.stringify(v).length;
+    if (size + n > 600_000 && batches[batches.length - 1]!.length) { batches.push([]); size = 0; }
+    batches[batches.length - 1]!.push(v);
+    size += n;
+  }
+  const written: string[] = [];
+  const refused = [...skipped];
+  let publishing = false, dir = '.doppel/export';
+  try {
+    for (const [i, batch] of batches.entries()) {
+      const last = i === batches.length - 1;
+      // Sent again when the connection fails: drawing every view takes longer than the server keeps an
+      // idle connection, and a browser does not resend a POST that meets one just closed. Writing an
+      // export twice is the same as writing it once.
+      const body = JSON.stringify({ views: batch, reason: last ? o.reason : 'manual' });
+      let res: Response | null = null;
+      for (let attempt = 0; !res; attempt++) {
+        try { res = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }); }
+        catch (err) { if (attempt >= 2) throw err; await new Promise((r) => setTimeout(r, 300)); }
+      }
+      const r = await res.json() as { written?: string[]; refused?: Array<{ id: string; why: string }>; publishing?: boolean; dir?: string };
+      written.push(...(r.written ?? []));
+      refused.push(...(r.refused ?? []).map((x) => `${x.id} (${x.why})`));
+      publishing ||= !!r.publishing;
+      dir = r.dir ?? dir;
+    }
+  } catch { refused.push('the project server did not answer'); }
+  const said = written.length ? `Exported ${written.length} view${written.length === 1 ? '' : 's'} and model.json to ${dir}/${publishing ? '; publishing' : ''}` : 'Nothing exported';
+  toast(refused.length ? `${said}. Left out: ${refused.join('; ')}` : said);
+}
+
+/** Export view / Export all, with the theme and what to do about open proposals. */
+function openExportDialog(): void {
+  const here = active();
+  const back = elt('div', 'dlgBack');
+  const box = elt('div', 'dlg exportDlg');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', 'Export the architecture');
+  box.append(elt('div', 'dlgTitle', 'Export the architecture'));
+  box.append(elt('div', 'dlgNote', 'Writes each approved view as a self-contained SVG, its Mermaid, and model.json for the whole design to .doppel/export/, for other tools. Proposals are never in it.'));
+  const choice = (name: string, head: string, opts: Array<[string, string, boolean?]>) => {
+    const sec = elt('fieldset', 'dlgSec exportChoice');
+    sec.append(elt('legend', 'dlgHead', head));
+    opts.forEach(([value, label, disabled], i) => {
+      const lab = elt('label', 'exportOpt');
+      const input = elt('input') as HTMLInputElement;
+      input.type = 'radio'; input.name = name; input.value = value; input.id = `export-${name}-${value}`;
+      input.checked = i === 0 && !disabled; input.disabled = !!disabled;
+      lab.append(input, document.createTextNode(` ${label}`));
+      sec.append(lab);
+    });
+    box.append(sec);
+  };
+  const canHere = !!here && exportable(here);
+  choice('scope', 'Views', [['all', `All approved views (${state.files.filter(exportable).length})`], ['this', canHere ? `Only this view: ${here!.label}` : 'Only this view (open a diagram first)', !canHere]]);
+  choice('theme', 'Background', [['light', 'Light'], ['dark', 'Dark']]);
+  choice('proposals', 'A view with open proposals', [['omit', 'Export its approved version, leaving the proposals out'], ['refuse', 'Do not export it until they are decided']]);
+  const acts = elt('div', 'dlgActs');
+  const cancel = elt('button', 'dlgBtn', 'Cancel');
+  const go = elt('button', 'dlgBtn primary', 'Export');
+  cancel.type = 'button'; go.type = 'button';
+  const done = () => { document.removeEventListener('keydown', onKey, true); back.remove(); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+  const picked = (name: string) => (box.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? '');
+  cancel.addEventListener('click', done);
+  go.addEventListener('click', () => {
+    const files = picked('scope') === 'this' && here ? [here] : state.files.filter(exportable);
+    const theme = picked('theme') === 'dark' ? 'dark' : 'light';
+    const proposals = picked('proposals') === 'refuse' ? 'refuse' : 'omit';
+    done();
+    void busyWhile([$('#btnExport')], () => exportViews(files, { reason: 'manual', theme, proposals }));
+  });
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) done(); });
+  document.addEventListener('keydown', onKey, true);
+  acts.append(cancel, go);
+  box.append(acts);
+  back.append(box);
+  document.body.append(back);
+  go.focus();
+}
+
 function showVersion(f: OpenFile, index: number): void {
   const versions = versionsOf(f);
   if (index < 0 || index >= versions.length || (index === liveIndex(f) && !changesOpen)) { versionView = null; draw(); return; }
@@ -10147,6 +10326,7 @@ function compareMarkdown(): string {
 }
 
 $('#btnCompare').addEventListener('click', openCompare);
+$('#btnExport').addEventListener('click', openExportDialog);
 $('#cmpClose').addEventListener('click', closeCompare);
 $('#cmpMode').addEventListener('click', () => { cmp.mode = cmp.mode === 'side' ? 'report' : 'side'; cmp.lit = null; drawCompare(); });
 $('#cmpSwap').addEventListener('click', () => { [cmp.from, cmp.to] = [cmp.to, cmp.from]; drawCompare(); });
@@ -10889,6 +11069,10 @@ async function approveTicked(thenGenerate: boolean): Promise<void> {
   for (const x of stillMatch) if (await acceptStillMatches(x)) accepted.push(x.label);
   toast(`${say('wrote', `${SPOOKY.sealed}: wrote`)} ${written.map((w) => `architecture/${w}`).join(', ')}${accepted.length ? `; Kiro said ${accepted.join(', ')} still match${accepted.length === 1 ? 'es' : ''}: accepted` : ''}`);
   await reloadProject(false);
+  // The approved views as files for other tools (.kiro/specs/architecture-export): after the approval is
+  // written, never in its way.
+  const approvedNow = state.files.filter((x) => exportable(x) && written.includes(archPath(x.name).rel));
+  if (approvedNow.length) void exportViews(approvedNow, { reason: 'approve' });
   if (state.compareOn) await refreshCompare();
   if (thenGenerate && needsCode()) openWorkSheet('generate');
   else closeWorkSheet();

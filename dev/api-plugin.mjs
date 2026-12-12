@@ -32,6 +32,8 @@ import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.
 import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
 import { cleanArchitecture } from '../bin/clean-architecture.mjs';
+import { EXPORT_REL, writeExport } from './export.mjs';
+import { publishSettings } from '../publish/settings.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
 import { detectPack, isPackId } from '../dist-node/core/packs.js';
@@ -525,9 +527,12 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
 
   function readBody(req) {
     return new Promise((resolve, reject) => {
-      let data = '';
-      req.on('data', (c) => { data += c; if (data.length > 1_000_000) req.destroy(); });
-      req.on('end', () => resolve(data));
+      // Bytes first, decoded once at the end: decoding chunk by chunk broke a character whose bytes
+      // fell either side of a chunk's edge ("↗ Auto selector" arrived as "�� Auto selector").
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => { chunks.push(c); size += c.length; if (size > 1_000_000) req.destroy(); });
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
       req.on('error', reject);
     });
   }
@@ -829,6 +834,21 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           if (req.url === '/api/state' && req.method === 'GET') {
             sendJson(res, 200, { ok: true, models: MODELS, ...currentState() });
             return;
+          }
+          // The approved views as files for other tools (.kiro/specs/architecture-export): each view's
+          // SVG as the page drew it, its Mermaid, and model.json, written to .doppel/export/. After an
+          // export that an approval caused, publish runs too when .doppel/publish.json says "auto".
+          if (req.url === '/api/export' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const r = writeExport(root, body.views);
+            let publishing = false;
+            if (body.reason === 'approve' && r.written.length && publishSettings(root)?.auto === true) {
+              try {
+                spawn(process.execPath, [join(PACKAGE_DIR, 'bin', 'publish.mjs'), '--root', root], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+                publishing = true;
+              } catch { /* the export is written either way; publish can be run by hand */ }
+            }
+            return sendJson(res, r.refused.length && !r.written.length ? 400 : 200, { ok: r.written.length > 0 || !r.refused.length, ...r, publishing, dir: EXPORT_REL });
           }
           if (req.url === '/api/approve' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');

@@ -66,6 +66,8 @@ export interface BusShape {
   stemIn: boolean;
   stubs: [Point, Point][];
   joints: Point[];
+  /** The links it carries, as `from>to`, one per stub in the same order: what an export names each line by. */
+  ends?: string[];
 }
 
 export interface Geometry {
@@ -321,6 +323,7 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
         return stemIn ? [P(edge, mid(r)), P(trunk, mid(r))] : [P(trunk, mid(r)), P(edge, mid(r))];
       }),
       joints: [P(trunk, mid(hub)), ...peers.map((r) => P(trunk, mid(r)))],
+      ends: bus.peers.filter((id) => boxes.has(id)).map((p) => (stemIn ? `${p}>${bus.hub}` : `${bus.hub}>${p}`)),
     };
     busShapes.push(shape);
     busLines.push(shape.trunk, shape.stem, ...shape.stubs);

@@ -48,6 +48,15 @@ function attr(node: Element, name: string, value: string | number): void {
   if (node.getAttribute(name) !== v) node.setAttribute(name, v);
 }
 
+/** Set while drawing for an export (withTextByCount): text is fitted by character count, not measured. */
+let fitByCount = false;
+/** Runs `draw` with text fitted by character count, so what it draws is the same on every machine. */
+export function withTextByCount<T>(draw: () => T): T {
+  const was = fitByCount;
+  fitByCount = true;
+  try { return draw(); } finally { fitByCount = was; }
+}
+
 /** The expensive one. Setting textContent re-shapes the text even to the same string. */
 function setText(node: Element, value: string): void {
   if (node.textContent !== value) node.textContent = value;
@@ -63,6 +72,13 @@ function fitText(t: SVGTextElement, text: string, room: number): void {
   if (t.getAttribute('data-fit') === key) return;
   t.setAttribute('data-fit', key);
   t.textContent = text;
+  // Drawing for an export: cut by character count, so the file does not depend on the fonts of the
+  // machine that made it (src/ui/export-svg.ts). A frame title's face is about 7.6 px a character.
+  if (fitByCount) {
+    const fits = Math.floor(room / 7.6);
+    if (room > 0 && text.length > fits) { t.textContent = `${text.slice(0, Math.max(1, fits - 1)).trimEnd()}…`; setTitle(t, text); }
+    return;
+  }
   const len = () => { try { return t.getComputedTextLength(); } catch { return 0; } };
   if (room <= 0 || len() <= room) return;
   let lo = 0, hi = text.length;
@@ -391,8 +407,9 @@ function light(st: RenderState, id: string | null, on: boolean): void {
 }
 
 /** Room the kind label takes at a block's top-left, so requirement chips start after it. */
-function kindLabelWidth(kind: string, e?: { kind: string; tag?: string; subtype?: string }): number {
+function kindLabelWidth(kind: string, e?: { kind: string; tag?: string; subtype?: string }, shown?: string): number {
   if (blockStyle === 'mono') return kind === 'ui' ? 30 : 0; // no label; a UI block has its window dots
+  if (shown !== undefined) return shown.length * (blockStyle === 'tinted' ? 7 : 6) + (blockStyle === 'tinted' ? 4 : 0);
   if (e && (e.tag || e.subtype || kindWords)) return kindText(e).length * (blockStyle === 'tinted' ? 7 : 6) + (blockStyle === 'tinted' ? 4 : 0);
   if (blockStyle === 'tinted') return (KIND_NAMES[kind as keyof typeof KIND_NAMES] ?? 'Component').length * 7 + 4;
   return (STEREOTYPE[kind] ?? '«component»').length * 6;
@@ -477,6 +494,23 @@ function kindText(e: { kind: string; tag?: string; subtype?: string }): string {
   const own = e.tag ?? e.subtype ?? kindWords?.[e.kind];
   if (blockStyle === 'tinted') return (own ?? KIND_NAMES[e.kind as keyof typeof KIND_NAMES] ?? 'Component').toUpperCase();
   return own ? `«${own}»` : STEREOTYPE[e.kind] ?? '«component»';
+}
+
+/**
+ * The kind label as it fits the block's top line, beside room for its requirement chips: at least the
+ * first chip, or "+N" when there are several. A long subtype Kiro wrote («Node.js module that never logs
+ * credentials») ran past the block's edge and under its chips; it ends in "…" now, whole on hover.
+ */
+function fittedKindText(e: { kind: string; tag?: string; subtype?: string; req: string[] }, w: number, port: boolean): string {
+  const full = port ? '' : kindText(e);
+  if (!full || blockStyle === 'mono') return full;
+  const charW = blockStyle === 'tinted' ? 7 : 6;
+  const chips = e.req.length ? chipWidth(e.req.length === 1 ? e.req[0]! : `+${e.req.length}`) + 8 : 0;
+  const room = w - 20 - chips - (blockStyle === 'tinted' ? 4 : 0);
+  if (full.length * charW <= room) return full;
+  const close = full.endsWith('»') ? '»' : '';
+  const keep = Math.max(2, Math.floor(room / charW) - 1 - close.length);
+  return `${full.slice(0, keep).trimEnd()}…${close}`;
 }
 
 /**
@@ -711,6 +745,8 @@ export function render(
 
     attr(parts.trunk, 'd', seg(bus.trunk));
     attr(parts.trunk, 'class', `bus trunk ${cls}`);
+    // The links it carries, for an export to name (src/ui/export-dom.ts); the stem and trunk carry them all.
+    if (bus.ends) { attr(parts.trunk, 'data-ends', bus.ends.join(' ')); attr(parts.stem, 'data-ends', bus.ends.join(' ')); }
     // Arrowheads go on whichever end the links actually arrive at.
     attr(parts.stem, 'd', seg(bus.stem));
     attr(parts.stem, 'class', `bus ${cls}`);
@@ -720,6 +756,7 @@ export function render(
       const stub = parts!.stubs[j]!;
       attr(stub, 'd', seg(s2));
       attr(stub, 'class', `bus ${cls}`);
+      if (bus.ends?.[j]) attr(stub, 'data-ends', bus.ends[j]!);
       if (bus.stemIn) stub.removeAttribute('marker-end');
       else attr(stub, 'marker-end', `url(#arrow-${cls})`);
     });
@@ -1095,7 +1132,8 @@ export function render(
     // dashes, so the stereotype no longer has to spend itself saying "proposed".
     // Tinted blocks name their kind as a header; the others keep the stereotype (the
     // monochrome style hides it in CSS, where the shape says the kind).
-    setText(parts.kind, isPort ? '' : kindText(e));
+    const kindShown = fittedKindText(e, b.w, isPort);
+    setText(parts.kind, kindShown);
     if (e.kind === 'ui' && !isPort) {
       if (!parts.bar) {
         const bar = el('g', { class: 'uibar' });
@@ -1117,11 +1155,14 @@ export function render(
     setText(parts.label, isPort ? `↗ ${e.name}` : e.name);
     // The full responsibility is always reachable, however little of it the block shows.
     const said = e.desc ? `${e.name} — ${e.desc}` : e.name;
-    setText(parts.title!, isPort ? `${said}\n(part of the level above — click to go there)` : said);
+    // A kind label cut to fit is said in full here.
+    const kindFull = isPort ? '' : kindText(e);
+    const saidKind = kindShown !== kindFull ? `${kindFull}\n${said}` : said;
+    setText(parts.title!, isPort ? `${said}\n(part of the level above — click to go there)` : saidKind);
 
     if (e.req.length && !isPort) {
       if (!parts.req) { parts.req = el('g', { class: 'reqs' }); parts.g.append(parts.req); }
-      drawRequirements(st, parts.req, e.id, e.req, b.w, kindLabelWidth(e.kind, e));
+      drawRequirements(st, parts.req, e.id, e.req, b.w, kindLabelWidth(e.kind, e, kindShown !== kindFull ? kindShown : undefined));
     } else if (parts.req) {
       parts.req.remove();
       delete parts.req;
