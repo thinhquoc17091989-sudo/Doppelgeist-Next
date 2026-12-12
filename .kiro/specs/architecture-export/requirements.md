@@ -99,7 +99,85 @@ block and edge, so my tool's logic does not parse SVG.
 ### R11 Documentation
 1. The README SHALL say how to export and publish, document `model.json`, the label mode, and that
    a block links to code at file level only, not to functions or lines.
+2. Its "Publish to Confluence" section SHALL describe the review's Publish dialog first, and
+   `.doppel/publish.json` with `bin/publish.mjs` as the alternative for scripts and CI.
+
+## Publish from the review (added 2026-12-12)
+A person sets up and runs publishing from the review, without editing `.doppel/publish.json` by
+hand or opening a terminal (except for `twg login`, which stays theirs). The settings rules
+(`publish/settings.mjs`), the twg probe and the publish itself (`publish/confluence.mjs`,
+`bin/publish.mjs`) are reused as they are; nothing below adds a second copy of a check.
+
+### R12 Publish in the toolbar
+1. The toolbar SHALL have a **Publish** button next to **Export**.
+2. WHEN publish is not set up for the project (no `.doppel/publish.json`), THEN Publish SHALL open
+   **Publish settings**; otherwise it SHALL open the **Publish** dialog, which links to the settings.
+3. WHEN `.doppel/publish.json` exists but breaks a rule, THEN Publish SHALL open the settings with
+   the file's values and the rule's message.
+
+### R13 Publish settings
+**User story:** As a reviewer, I want to say where the architecture is published in a short form,
+so I do not have to learn the file's format.
+1. The form SHALL ask, in plain words, for: the Confluence site; the space key; the parent page
+   (optional); the page title (default "<project> architecture"); the Jira project key (optional,
+   "so a Jira app finds the pages"); **Publish after every approval** (`auto`, off by default); and,
+   under **More**, the label (default `phase-advisor-architecture`).
+2. A pasted link in the site field SHALL be cut to its host. A pasted page link or page id in the
+   parent field SHALL become the page id; a page link on a site other than the one in the form SHALL
+   be refused.
+3. Save SHALL write `.doppel/publish.json` on the server, through the rules `readPublishSettings`
+   applies, and SHALL show the message those rules give next to the field it concerns. An unknown
+   key or a value that looks like a secret SHALL be refused, with nothing written.
+4. Under the form the dialog SHALL say that the file is committed with the project and holds no
+   secret: publishing uses the person's own twg login.
+
+### R14 Check connection
+1. **Check connection** SHALL run only the read-only probe, against the saved settings, and SHALL
+   say exactly one of:
+   - twg is not installed, with a link to the twg install page;
+   - twg is not logged in to <site>: run `twg login` in a terminal, then check again;
+   - twg answered from another site: nothing was sent;
+   - the space cannot be read (with twg's first line, tokens removed);
+   - ready: <site>, space <key>.
+2. Doppelgeist SHALL NOT run `twg login` or `twg consent`, SHALL NOT ask for, show or store a token
+   or a password, and SHALL NOT send anything to a site other than the saved one. (For `--yes` on
+   page writes, see design D6.)
+
+### R15 Preview
+1. **Preview** SHALL be the dry run: it SHALL list the pages a publish would write (the project page
+   with `model.json`, one page per view) and, per page, whether it is new, changed or unchanged
+   since the last publish.
+2. It SHALL offer to open `.doppel/export/publish-preview/`.
+3. A view with open proposals SHALL follow the Export dialog's choice: exported as approved, or
+   skipped; a skipped view SHALL be listed as skipped, with its open proposals counted.
+
+### R16 Publish now
+1. **Publish now** SHALL run the publish through the review server and SHALL show progress per page,
+   then each page with a link and its new version number.
+2. WHEN a publish stops, THEN the dialog SHALL give the `PublishStop` message in plain words and
+   SHALL say that the export is kept. The export SHALL always be kept.
+3. Only one publish SHALL run for a project at a time.
+
+### R17 Status and failure notice
+1. WHEN publish is set up, THEN the toolbar SHALL show "Published <date time>, version <n>" (the
+   project page's version), or "Not published since the last approval".
+2. WHEN `auto` is on and the publish after an approval fails, THEN the review SHALL show a notice
+   (not a modal) with the reason and a **Try again** button. The approval SHALL stand.
+
+### R18 Server and the publish log
+1. `dev/api-plugin.mjs` SHALL have endpoints to read and save the settings, check the connection,
+   preview, publish, and read the status, under the same local-only rules as the other endpoints.
+2. Each publish SHALL be recorded in `.doppel/publish-log.json`: time, site, space, and each page
+   with its id and version. The log SHALL hold no response body from twg.
+
+### R19 Tests
+1. With a fake twg runner and no network, tests SHALL cover: settings saved and read back; a
+   secret-looking value and an unknown key refused; each Check connection outcome; preview with and
+   without a skipped view; auto publish after an approval, and its failure notice; nothing sent when
+   the site differs.
 
 ## Out of scope
 Rendering in the other tool; marking risk (Phase Advisor's job); a hosted service; editing the
-architecture from the exported files; links from blocks to code finer than a file.
+architecture from the exported files; links from blocks to code finer than a file. For publishing
+from the review: storing credentials, targets other than Confluence, and showing the SVG as a
+picture on the page (twg cannot attach images yet).

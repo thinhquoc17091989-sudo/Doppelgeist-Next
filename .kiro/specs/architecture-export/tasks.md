@@ -36,3 +36,24 @@ Approved 2026-12-10 with decisions D1–D5 (design.md). Built the same day; see 
 - [x] 10. README: export, publish, the `model.json` schema, the label mode, and that block-to-code
   links are file level. (R11)
 - [x] 11. A lesson in `docs/lessons-learned.md`; rebuild and install the extension (0.1.83).
+
+## Publish from the review (R12–R19; D6–D9 approved 2026-12-12, built the same day)
+- [x] 12. `publish/settings.mjs`: `checkPublishSettings` split out of `readPublishSettings`, a field on
+  each error, `savePublishSettings` (site link to host, page link or id to the id, written
+  atomically), `publishDefaults`. (R13.2, R13.3)
+- [x] 13. `publish/confluence.mjs`: `checkConnection` with the five states, `publish()` calling it;
+  codes on `twgRunner`'s stops. (R14)
+- [x] 14. `bin/publish.mjs`: `--progress` JSON lines, `--skip`, `--trigger`; page states for the dry
+  run; page id, version and link per written page (check what twg 1.4.5 replies); the log in
+  `.doppel/publish-log.json`, kept to 50 entries; `.gitignore` setup gains it. (R15.1, R15.3, R16.1, R18.2)
+- [x] 15. `publish/job.mjs`: one job per project, the child process, events relayed to `/api/events`;
+  `/api/export` starts it after an approval when `auto` is on. (R16.3, R17.2)
+- [x] 16. `dev/api-plugin.mjs`: the seven endpoints, and the Origin check on the ones that write or
+  send. (R18.1, D8)
+- [x] 17. Review page: **⇪ Publish**, the settings dialog, the Publish dialog (check, preview, publish
+  now, progress, results), the toolbar status, the failure notice with **Try again**. (R12, R13.1,
+  R13.4, R15.2, R16, R17)
+- [x] 18. `test/publish-review.test.ts`; the existing tests still pass. (R19)
+- [x] 19. README "Publish to Confluence": the dialog first, the file and `bin/publish.mjs` for scripts
+  and CI; a lesson; rebuild the extension as 0.1.84 (a new dialog and server routes). (R11.2)
+- [ ] 20. Try the dialog once against a real Confluence space with the user, with task 8.

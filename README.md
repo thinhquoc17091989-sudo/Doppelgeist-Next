@@ -164,10 +164,31 @@ block links to code **at file level only**: which files, not which functions or 
 Publishing is separate from export and optional. It sends the export to one Confluence page per
 project, holding a short summary and `model.json`, and one page under it per view, with its blocks,
 its edges with their verbs, its SVG and its Mermaid. Each publish is a new version of each page.
-It uses the [twg CLI](https://developer.atlassian.com/cloud/twg-cli/getting-started/installation/) and your own twg login, so
-install twg and run `twg login` first.
+It uses the [twg CLI](https://developer.atlassian.com/cloud/twg-cli/getting-started/installation/)
+and your own twg login: install twg and run `twg login` in a terminal first. Doppelgeist never
+logs in for you, and never asks for, shows or stores a token or a password.
 
-Write `.doppel/publish.json` and commit it. It holds no secret, only where to publish:
+**From the review.** Press **⇪ Publish**. The first time, it opens **Publish settings**:
+
+- the Confluence site (a link to any page on it works too), the space key, and optionally the
+  parent page the project page goes under (its link or its id);
+- the page title, and optionally a Jira project key, so a Jira app finds the pages;
+- **Publish after every approval**, off by default; under **More**, the label the pages are found by.
+
+**Check connection** makes one read of the space and says whether twg is installed, logged in to
+that site, and can read the space. **Preview** lists the pages a publish would write, each new,
+changed or unchanged since the last publish, and writes them to `.doppel/export/publish-preview/`
+without sending anything. **Publish now** exports the approved views, then writes the pages, showing
+each with its link and its new version. A view with open proposals follows the Export dialog's
+choice: published as approved, or its page skipped until they are decided. The toolbar says when
+the project was last published, or that it has not been since the last approval. When publishing
+after an approval fails, a notice says why, with **Try again**; the approval stands.
+
+The settings are saved to `.doppel/publish.json`, which you commit with the project. It holds no
+secret, only where to publish. Each publish is recorded, per machine, in
+`.doppel/publish-log.json` (ignored by git).
+
+**From scripts and CI.** Write `.doppel/publish.json` yourself:
 
 ```json
 { "target": "confluence", "auto": false,
@@ -176,17 +197,17 @@ Write `.doppel/publish.json` and commit it. It holds no secret, only where to pu
                   "jiraProject": "PA" } }
 ```
 
-Then:
+and run:
 
 ```
 node bin/publish.mjs --root path/to/your-project            # publish
 node bin/publish.mjs --root path/to/your-project --dry-run  # write the pages to .doppel/export/publish-preview/, send nothing
 ```
 
-With `"auto": true`, publish runs by itself after each approval's export. Publish sends only to
-`site`; a token, password or any other key in the file is refused. If twg is missing or not logged
-in, publish stops and says so, and the export stays as it is. Until twg can attach images, the SVG
-is on the page as text, for another tool to read; it does not show as a picture there.
+The file is checked the same way the dialog checks it. Publish sends only to `site`; a token,
+password or any other key in the file is refused. If twg is missing or not logged in, publish stops
+and says so, and the export stays as it is. Until twg can attach images, the SVG is on the page as
+text, for another tool to read; it does not show as a picture there.
 
 ## Developing Doppelgeist itself
 

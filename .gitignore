@@ -35,3 +35,4 @@ drafts/
 .kiro/**/*.bak
 .kiro/**/*.bak.*
 .doppel/export/
+.doppel/publish-log.json

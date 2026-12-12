@@ -432,3 +432,13 @@
 :where(:root[data-theme="kiroween"]) .cmpChangeChip.gone { background: #341e19; color: #e56b58; border-color: #4f2a21; }
 :where(:root[data-theme="kiroween"]) .tab .tabDrift { color: #fa9242; }
 :where(:root[data-theme="kiroween"]) .gProgress { box-shadow: 0 10px 28px -12px #0005; }
+:where(:root[data-theme="kiroween"]) .publishStatus::before { background: #6dcf9e; }
+:where(:root[data-theme="kiroween"]) .publishStatus.stale::before { background: #e5bb68; }
+:where(:root[data-theme="kiroween"]) .publishStatus.stale { color: #e7ad58; }
+:where(:root[data-theme="kiroween"]) .pubField input.bad { border-color: #e07165; }
+:where(:root[data-theme="kiroween"]) .fieldErr { color: #e07165; }
+:where(:root[data-theme="kiroween"]) .pubCheck.ready { color: #6dcf9e; }
+:where(:root[data-theme="kiroween"]) .pubCheck.missing, :where(:root[data-theme="kiroween"]) .pubCheck.login, :where(:root[data-theme="kiroween"]) .pubCheck.foreign, :where(:root[data-theme="kiroween"]) .pubCheck.space, :where(:root[data-theme="kiroween"]) .pubCheck.settings, :where(:root[data-theme="kiroween"]) .pubCheck.stop { color: #e07165; }
+:where(:root[data-theme="kiroween"]) .pubState.new, :where(:root[data-theme="kiroween"]) .pubState.created { color: #6dcf9e; }
+:where(:root[data-theme="kiroween"]) .pubState.changed, :where(:root[data-theme="kiroween"]) .pubState.updated { color: #e7ad58; }
+:where(:root[data-theme="kiroween"]) .publishNotice { border: 1px solid #e07165; }

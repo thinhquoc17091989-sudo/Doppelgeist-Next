@@ -59,6 +59,7 @@ export const GITIGNORE_BLOCK = `${GITIGNORE_MARK} (caches, the last request, ske
 .doppel/cli-trust.json
 .doppel/layout-auto/
 .doppel/export/
+.doppel/publish-log.json
 drafts/
 .kiro/**/*.bak
 .kiro/**/*.bak.*

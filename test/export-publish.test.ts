@@ -120,7 +120,12 @@ describe('publishing', () => {
     let id = 100;
     const t = fakeTwg((a) => (a[2] === 'create' ? { stdout: JSON.stringify({ data: { id: String(++id), snapshotToken: 's' } }) } : a[1] === 'search' ? { stdout: '{"data":{"items":[]}}' } : {}));
     const r = await publish({ exp: exp(), settings, run: t.run });
-    expect(r).toEqual({ pages: 3, parentId: '101' });
+    expect(r).toMatchObject({ pages: 3, parentId: '101' });
+    expect(r.written.map((p: { state: string; url: string }) => [p.state, p.url])).toEqual([
+      ['created', 'https://mycompany.atlassian.net/wiki/pages/viewpage.action?pageId=101'],
+      ['created', 'https://mycompany.atlassian.net/wiki/pages/viewpage.action?pageId=102'],
+      ['created', 'https://mycompany.atlassian.net/wiki/pages/viewpage.action?pageId=103'],
+    ]);
     expect(t.calls.every((c) => c.slice(-4).join(' ') === '--site mycompany.atlassian.net --output json')).toBe(true);
     const creates = t.calls.filter((c) => c[2] === 'create');
     expect(creates.map((c) => c[c.indexOf('--title') + 1])).toEqual(['Phase Advisor architecture', 'Phase Advisor architecture · shop', 'Phase Advisor architecture · shop/checkout']);

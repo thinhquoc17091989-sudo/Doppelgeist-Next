@@ -187,6 +187,167 @@ Where the design landed, and what building it found.
 - **Measured on Doppelgeist's own design** (15 views, 59 blocks, 192 edges, 50 context pills): every
   block, pill and edge tagged; two exports byte-identical; about 480 KB in all, `model.json` 91 KB.
 
+## Publish from the review (R12–R19, added 2026-12-12)
+
+### Overview
+```
+review page                                   review server (dev/api-plugin.mjs)
+  ⇪ Publish ─► settings dialog ── GET/POST /api/publish/settings ─► publish/settings.mjs (check, write)
+            └► Publish dialog
+                 Check connection ── POST /api/publish/check ─────► publish/confluence.mjs checkConnection
+                 Preview ── export ─ POST /api/publish/preview ───► bin/publish.mjs runPublish --dry-run
+                 Publish now ─ export ─ POST /api/publish ────────► publish/job.mjs: child bin/publish.mjs --progress
+  toolbar status ◄── GET /api/publish/status                             │ JSON lines
+  progress, notice ◄── /api/events {type:'publish'} ◄────────────────────┘ ─► .doppel/publish-log.json
+approve ─► POST /api/export (reason approve, auto on) ─► the same job, trigger "approve"
+```
+
+### Settings (`publish/settings.mjs`)
+- `readPublishSettings(root)` is split: `checkPublishSettings(raw)` holds today's rules, unchanged, and
+  `readPublishSettings` reads the file and calls it. Each error also names its field (`site`, `space`,
+  `parentId`, `title`, `jiraProject`, `label`, `auto`, or `file` for an unknown key or target), so the
+  dialog shows the same message next to the field.
+- `savePublishSettings(root, raw)`: normalises the site (a link becomes its host; that is the existing
+  `host()`), and the parent (`…/pages/123456/…`, `?pageId=123456` or `123456` becomes `"123456"`; a
+  page link whose host is not the site is refused, field `parentId`). Then `checkPublishSettings`, and
+  only when it passes, writes `.doppel/publish.json` atomically (temporary name, then rename),
+  formatted with two spaces. The server passes on what the page sent, unknown keys included, so the
+  rules refuse them rather than the server quietly dropping them.
+- `publishDefaults(root)`: title `"<project folder> architecture"`, label `phase-advisor-architecture`,
+  `auto: false`.
+
+### Check connection (`publish/confluence.mjs`)
+- The probe `publish()` makes first (`twg confluence space get --key <space> --site <site>`) moves into
+  `checkConnection(settings, run)`, which `publish()` then calls; there stays one probe.
+  `twgRunner`'s two stops get a code (`missing` for ENOENT, `foreign` for a reply from another
+  host), and a failed probe is `login` or `space` by the rule `publish()` uses today.
+- Result `{ state: 'missing' | 'login' | 'foreign' | 'space' | 'ready', message }`, in R14's words.
+  `missing` links to https://developer.atlassian.com/cloud/twg-cli/getting-started/installation/.
+- It runs on the saved settings only. When the form has unsaved changes, the button reads **Save and
+  check** and saves first, so a check never reaches a site that is not in the file.
+
+### Preview (dry run)
+- The page first exports every approved view (as **Export all** does, light, with the proposals
+  choice the Export dialog last used, remembered in the page), so the preview and the publish show
+  what is approved now. Views it skips for open proposals are sent as `skip`.
+- `runPublish(root, { dryRun: true, skip })` writes `.doppel/export/publish-preview/` as today, and
+  now also returns the pages: `{ title, view, state: 'new' | 'changed' | 'unchanged' | 'skipped',
+  hash }`. `hash` is the SHA-256 of the page body Doppelgeist would send, compared by title against
+  the last successful publish in the log. A skipped view's page is not written, and the project
+  page's `model.json` still describes every approved view: a skipped view is approved, it only has
+  proposals waiting.
+- **Open the folder** asks the server to open `.doppel/export/publish-preview/` in the system file
+  manager; the path is fixed on the server, never taken from the request.
+
+### Publish now: one job per project (`publish/job.mjs`)
+- The server runs `node bin/publish.mjs --root <root> --progress [--skip a,b] --trigger manual|approve`
+  as a child process, not in its own process: every twg call is synchronous and may take up to two
+  minutes, which would freeze the review. The child prints one JSON line per event; the job relays
+  each to the open pages as `/api/events` `{ type: 'publish', … }`:
+  `start { pages }`, `page { title, state: 'writing' }`, `page { title, state: 'created' | 'updated',
+  id, version, url }`, `done { ok, trigger, message }`.
+- A second request while one runs gets 409, "A publish is already running".
+- `version` comes from the create or update reply (`version.number`), else from one read-only
+  `content get <id>` without its body; which twg 1.4.5 gives is checked in task 14. `url` is built
+  from the saved site and the page id (`https://<site>/wiki/pages/viewpage.action?pageId=<id>`), not
+  taken from twg's reply.
+- After an approval's export with `auto` on, `/api/export` starts this job (trigger `approve`) in
+  place of today's detached `bin/publish.mjs`, so a failure reaches the page.
+
+### The publish log (`.doppel/publish-log.json`)
+```json
+{ "entries": [ { "at": "2026-12-12T07:05:12Z", "trigger": "manual", "ok": true,
+                 "site": "mycompany.atlassian.net", "space": "PHASE",
+                 "pages": [ { "title": "Phase Advisor architecture", "view": null, "id": "123456", "version": 7, "hash": "…" } ] } ] }
+```
+Written by `runPublish` for every real publish (the review's and the CLI's), newest last, the last 50
+kept. A failed publish is recorded with `ok: false` and the `PublishStop` message as `reason` (already
+cleaned by `redact`), and the pages it wrote before stopping. Nothing from twg's reply is kept but
+the page id and version. Set-up writes it to the project's `.gitignore`, beside `.doppel/export/`
+(D9).
+
+### Status
+`GET /api/publish/status` → `{ setUp, auto, running, last, publishedSinceApproval }`. `last` is the
+newest log entry (`at`, `ok`, the project page's `version`, `reason`). `publishedSinceApproval` compares
+the last successful publish with the newest approval time in the version history (the same `approved.at`
+that `model.json` carries). The toolbar shows "Published 12 Dec 14:05, version 7" or "Not published
+since the last approval", with the site and space in its tooltip, and nothing while publish is not set
+up. It is read when the page opens and after each approval and publish.
+
+### Failure notice
+When a `done { ok: false, trigger: 'approve' }` event arrives, the page shows a notice at the bottom
+right, not a modal: "Publishing after the approval failed: <reason>. The approval stands." with
+**Try again** (starts the job, trigger `manual`) and a close button. It stays until closed or retried.
+After a reload, a failed newest log entry gives the same notice once.
+
+### Endpoints (`dev/api-plugin.mjs`)
+| Endpoint | Does |
+|---|---|
+| `GET /api/publish/settings` | `{ settings, error, field, defaults }`; a file that breaks a rule comes back as written, with its message |
+| `POST /api/publish/settings` | `savePublishSettings`; `{ ok, settings }` or `{ ok: false, error, field }` |
+| `POST /api/publish/check` | `checkConnection` on the saved settings |
+| `POST /api/publish/preview` `{ skip }` | dry run; the pages and their states |
+| `POST /api/publish` `{ skip }` | starts the job; 409 while one runs |
+| `GET /api/publish/status` | as above |
+| `POST /api/publish/open-preview` | opens the preview folder |
+
+The local-only rules are the ones every endpoint has: the server listens on 127.0.0.1, and Vite
+refuses a request whose Host is not local. The endpoints that write or send (settings, publish,
+open-preview) also refuse a request whose `Origin` is not the review's own (D8).
+
+### Page (`src/main.ts`, `index.html`, `src/ui/style.css`)
+- `#btnPublish` ("⇪ Publish") after `#btnExport`, and `#publishStatus` beside it.
+- `openPublishSettings()`: the form of R13, with its message under the field it concerns, the
+  no-secret note under the form, **More** as a `<details>` holding the label, and **Check connection**.
+- `openPublishDialog()`: site and space, a **Settings…** link, the proposals choice, **Preview** (the
+  page list with new / changed / unchanged / skipped, and **Open the folder**), **Publish now**
+  (progress per page, then each page with its link and version). Links open the way the review opens
+  any outside link: through the extension in Kiro, a new tab in a browser.
+
+### Tests (`test/publish-review.test.ts`, node, a fake twg runner, no network)
+Settings saved and read back, links cut to the host and to the page id; a secret-looking value and an
+unknown key refused with their field, nothing written; each Check connection state; preview with and
+without a skipped view, and new / changed / unchanged against a log; the job after an approval with
+`auto` on, succeeding and failing (the `done` event with `ok: false` and its reason, the log entry);
+a reply from another site stops before any page is written; nothing that looks like a token in the log
+or the events.
+
+### As built (2026-12-12)
+- **Files.** `publish/settings.mjs` (`checkPublishSettings`, `savePublishSettings`, `pageIdOf`,
+  `publishDefaults`), `publish/confluence.mjs` (`checkConnection`, `publish` with `onPage` and `skip`,
+  `bodyHash`), `publish/confluence-pages.mjs` (`publishPages`, `pageUrl`), `publish/log.mjs`,
+  `publish/job.mjs`, `bin/publish.mjs` (`--progress`, `--skip`, `--trigger`), the `/api/publish…`
+  routes, and the dialogs, status and notice in `src/main.ts`.
+- **Secrets are checked before a link is cut to its host:** cutting `https://me:pw@site/` first would
+  hide the password from the check.
+- **The `done` event carries the log entry's time,** so a failure notice is shown once per failure,
+  whether it arrives as an event or is found in the log when the page opens.
+- **The toolbar status** shows a dot (green when published since the last approval, amber when not)
+  that stays when a narrow toolbar cuts the text; the whole line is in its tooltip.
+- **Not yet checked against twg 1.4.5:** where a create or update reply puts the new version. The
+  version is read from `version` or `version.number` anywhere in the reply, else from one
+  `content get <id> --detail outline --include-metadata`; task 20 confirms it.
+- **Tested** with a fake twg in `test/publish-review.test.ts` (26 tests, a real review server on
+  127.0.0.1 among them), and in headless Edge: the settings refusal beside its field, save, check,
+  preview, publish with links and versions, the toolbar status, and the notice after a failed
+  publish on approval.
+
+## Decisions for publishing from the review (approved 2026-12-12; D6 as proposed)
+- **D6 `--yes` on page writes.** The request says Doppelgeist never runs twg "with a consent or yes
+  flag". Today's publish passes `-y/--yes` ("Skip confirmation prompt") and `--ack-body-formats` on
+  each `content create` and `content update`: without them twg asks a question no one can answer from
+  the review, and the write fails. Proposed: never `twg login`, never `twg consent`, and no `--yes` on
+  anything Check connection or Preview runs; `--yes` and `--ack-body-formats` only on the page writes
+  of a publish the person started (**Publish now**, **Try again**, the CLI) or allowed in advance
+  (**Publish after every approval**). Pressing the button is the confirmation. The alternative,
+  dropping `--yes` everywhere, means publishing only from a terminal.
+- **D7 Publish runs in a child process,** with progress as JSON lines, because twg is synchronous.
+- **D8 Origin check** on the endpoints that write or send. The others do not have it; a cross-site
+  form post is not stopped by CORS, and these two publish to a company wiki.
+- **D9 The log is per machine:** `.doppel/publish-log.json` is ignored by git, like `.doppel/export/`,
+  since it changes on every publish and would conflict between people. The pages themselves carry
+  the shared truth (their versions).
+
 ## Decisions (approved 2026-12-10)
 - **D1 Label modes:** text only. Every file records `labels: "text"`; the field stays for a later look.
 - **D2 Publishing:** one parent page per project holding a short readable summary and

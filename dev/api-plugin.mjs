@@ -33,7 +33,11 @@ import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
 import { cleanArchitecture } from '../bin/clean-architecture.mjs';
 import { EXPORT_REL, writeExport } from './export.mjs';
-import { publishSettings } from '../publish/settings.mjs';
+import { publishDefaults, publishSettings, readPublishSettings, savePublishSettings } from '../publish/settings.mjs';
+import { checkConnection, PublishStop, twgRunner } from '../publish/confluence.mjs';
+import { lastPublished, readPublishLog } from '../publish/log.mjs';
+import { publishJobs } from '../publish/job.mjs';
+import { runPublish } from '../bin/publish.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
 import { detectPack, isPackId } from '../dist-node/core/packs.js';
@@ -239,7 +243,9 @@ function changedBlocks(blocks) {
  */
 export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, onOpenDiff = null,
   toRunningCli = process.platform === 'win32' ? sendToRunningCli : null,
-  clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null } = {}) {
+  clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null,
+  // Tests only: publish without a child process, and twg as a function (publish/job.mjs, publish/confluence.mjs).
+  publishLaunch = null, publishRunner = null } = {}) {
   // Looking takes PowerShell a few seconds; a page asking again within a few seconds gets the
   // same answer, from one look.
   let clisSeen = { at: 0, list: Promise.resolve([]) };
@@ -818,6 +824,14 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         req.on('close', () => clients.delete(res));
       });
 
+      // Publishing to Confluence from the review (.kiro/specs/architecture-export, R12–R18): one job at a
+      // time, its events passed to every open page.
+      const emitAll = (e) => {
+        const payload = `data: ${JSON.stringify(e)}\n\n`;
+        for (const c of clients) { try { c.write(payload); } catch { clients.delete(c); } }
+      };
+      const jobs = publishJobs({ emit: emitAll, ...(publishLaunch ? { launch: publishLaunch } : {}) });
+
       // DOPPEL_TIMING=1: how long each API request took, to stderr. Opening the review and Approve felt slow
       // at times, and nothing said where the time went.
       if (process.env.DOPPEL_TIMING) {
@@ -842,13 +856,70 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const body = JSON.parse((await readBody(req)) || '{}');
             const r = writeExport(root, body.views);
             let publishing = false;
-            if (body.reason === 'approve' && r.written.length && publishSettings(root)?.auto === true) {
-              try {
-                spawn(process.execPath, [join(PACKAGE_DIR, 'bin', 'publish.mjs'), '--root', root], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true }).unref();
-                publishing = true;
-              } catch { /* the export is written either way; publish can be run by hand */ }
-            }
+            // Through the publish job, so a failure reaches the page as a notice (R17.2); the approval stands either way.
+            if (body.reason === 'approve' && r.written.length && publishSettings(root)?.auto === true) publishing = !!jobs.start(root, { trigger: 'approve' }).started;
             return sendJson(res, r.refused.length && !r.written.length ? 400 : 200, { ok: r.written.length > 0 || !r.refused.length, ...r, publishing, dir: EXPORT_REL });
+          }
+          if (req.url?.startsWith('/api/publish')) {
+            const path = req.url.split('?')[0];
+            // The endpoints that write or send also refuse a request from any page but the review's own
+            // (D8): a form on another site can post here, and CORS does not stop the post being made.
+            const writes = req.method === 'POST' && ['/api/publish', '/api/publish/settings', '/api/publish/open-preview', '/api/publish/check'].includes(path);
+            const origin = req.headers.origin;
+            if (writes && origin && origin !== `http://${req.headers.host}`) return sendJson(res, 403, { ok: false, error: 'Publishing is only run from the review page itself.' });
+            if (path === '/api/publish/settings' && req.method === 'GET') {
+              const r = readPublishSettings(root);
+              return sendJson(res, 200, { ok: true, settings: r.settings ?? null, error: r.error ?? null, field: r.field ?? null, raw: r.error ? r.raw ?? null : null, defaults: publishDefaults(root) });
+            }
+            if (path === '/api/publish/settings' && req.method === 'POST') {
+              const body = JSON.parse((await readBody(req)) || '{}');
+              const r = savePublishSettings(root, body.settings);
+              if (r.error) return sendJson(res, 400, { ok: false, error: r.error, field: r.field });
+              emitAll({ type: 'publish-status' });
+              return sendJson(res, 200, { ok: true, settings: r.settings });
+            }
+            if (path === '/api/publish/check' && req.method === 'POST') {
+              const { settings, error } = readPublishSettings(root);
+              if (error || !settings) return sendJson(res, 200, { ok: false, state: 'settings', message: error ?? 'Publish is not set up yet: save the settings first.' });
+              const run = publishRunner ? publishRunner(settings) : twgRunner(settings.confluence.site);
+              try { return sendJson(res, 200, { ok: true, ...checkConnection(settings, run) }); }
+              catch (err) { return sendJson(res, 200, { ok: false, state: 'space', message: err instanceof PublishStop ? err.message : `twg could not be run: ${err?.message ?? err}` }); }
+            }
+            if (path === '/api/publish/preview' && req.method === 'POST') {
+              const body = JSON.parse((await readBody(req)) || '{}');
+              const skip = Array.isArray(body.skip) ? body.skip.map(String) : [];
+              const r = await runPublish(root, { dryRun: true, skip });
+              return sendJson(res, 200, { ok: r.ok, message: r.message, code: r.code ?? null, pages: r.pages ?? [], dir: `${EXPORT_REL}/publish-preview` });
+            }
+            if (path === '/api/publish' && req.method === 'POST') {
+              const body = JSON.parse((await readBody(req)) || '{}');
+              const skip = Array.isArray(body.skip) ? body.skip.map(String) : [];
+              const r = jobs.start(root, { trigger: 'manual', skip });
+              return sendJson(res, r.busy ? 409 : 200, r.busy ? { ok: false, error: 'A publish is already running.' } : { ok: true });
+            }
+            if (path === '/api/publish/status' && req.method === 'GET') {
+              const { settings } = readPublishSettings(root);
+              const entries = readPublishLog(root);
+              const newest = entries[entries.length - 1] ?? null;
+              const good = lastPublished(entries);
+              const history = readHistory(root);
+              let approved = '';
+              for (const versions of Object.values(history)) for (const v of versions ?? []) { const at = v?.approved ? String(v.approved.at ?? v.at ?? '') : ''; if (at > approved) approved = at; }
+              const summary = (e) => e && { at: e.at, ok: e.ok, trigger: e.trigger, reason: e.reason ?? null, site: e.site, space: e.space, version: e.pages?.find((p) => p.view === null)?.version ?? null };
+              return sendJson(res, 200, {
+                ok: true, setUp: !!settings, auto: settings?.auto === true, running: jobs.running,
+                site: settings?.confluence.site ?? null, space: settings?.confluence.space ?? null,
+                last: summary(newest), lastGood: summary(good), lastApproval: approved || null,
+                publishedSinceApproval: !!good && (!approved || new Date(good.at) >= new Date(approved)),
+              });
+            }
+            if (path === '/api/publish/open-preview' && req.method === 'POST') {
+              const dir = join(root, EXPORT_REL, 'publish-preview');
+              if (!existsSync(dir)) return sendJson(res, 200, { ok: false, hint: 'Preview first: there is no preview yet.' });
+              const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [dir]] : process.platform === 'darwin' ? ['open', [dir]] : ['xdg-open', [dir]];
+              try { spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: false }).unref(); } catch { return sendJson(res, 200, { ok: false, hint: `Open it yourself: ${EXPORT_REL}/publish-preview/` }); }
+              return sendJson(res, 200, { ok: true });
+            }
           }
           if (req.url === '/api/approve' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');

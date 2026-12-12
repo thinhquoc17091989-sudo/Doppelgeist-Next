@@ -4000,6 +4000,8 @@ function listenForProposals() {
       return;
     }
     if (data.type === 'cleaned') { void startOver(); return; }
+    if (data.type === 'publish') { onPublishEvent(data as unknown as PublishEvent); return; }
+    if (data.type === 'publish-status') { void refreshPublishStatus(); return; }
     if (data.type === 'unchanged') { void refreshCodeMap(); return; }
     if (data.type === 'cli-stopped') { kiroWorkEnded(); ghost.cliStopped(String((data as { at?: string }).at ?? ''), String((data as { reply?: string }).reply ?? '')); return; }
     if (data.type !== 'proposals-changed') return;
@@ -7505,15 +7507,18 @@ async function drawForExport(f: OpenFile, theme: 'light' | 'dark'): Promise<Expo
  * Exports views to .doppel/export/ through the project server, and model.json with them. `refuse`
  * exports nothing for a view while proposals for it are open (the manual export's choice); `omit`
  * exports its approved version. Never throws: an approval is never undone or held up by an export.
+ * Says which views it left out for their open proposals (`waiting`, view ids), for a publish to skip
+ * their pages too. `quiet`: no note at the end, for a caller that says what happened itself.
  */
-async function exportViews(files: OpenFile[], o: { reason: 'approve' | 'manual'; theme?: 'light' | 'dark'; proposals?: 'omit' | 'refuse' }): Promise<void> {
+async function exportViews(files: OpenFile[], o: { reason: 'approve' | 'manual' | 'publish'; theme?: 'light' | 'dark'; proposals?: 'omit' | 'refuse'; quiet?: boolean }): Promise<{ written: string[]; waiting: string[] }> {
   const views: ExportedView[] = [];
   const skipped: string[] = [];
+  const waiting: string[] = [];
   for (const f of files.filter(exportable)) {
-    if (o.proposals === 'refuse' && f.editable && pendingOf(f) > 0) { skipped.push(`${f.label} (${pendingOf(f)} open proposal${pendingOf(f) === 1 ? '' : 's'})`); continue; }
+    if (o.proposals === 'refuse' && f.editable && pendingOf(f) > 0) { waiting.push(viewIdOf(f)); skipped.push(`${f.label} (${pendingOf(f)} open proposal${pendingOf(f) === 1 ? '' : 's'})`); continue; }
     try { views.push(await drawForExport(f, o.theme ?? 'light')); } catch (err) { skipped.push(`${f.label} (${err instanceof Error ? err.message : 'could not be drawn'})`); }
   }
-  if (!views.length) { if (o.reason === 'manual') toast(skipped.length ? `Nothing exported: ${skipped.join('; ')}` : 'Nothing to export: no approved diagram'); return; }
+  if (!views.length) { if (o.reason === 'manual' && !o.quiet) toast(skipped.length ? `Nothing exported: ${skipped.join('; ')}` : 'Nothing to export: no approved diagram'); return { written: [], waiting }; }
   // In batches under the server's 1 MB a request: fifteen views at once were more. Each batch writes its
   // views and model.json again from everything exported so far; only the last may start a publish.
   const batches: ExportedView[][] = [[]];
@@ -7547,7 +7552,8 @@ async function exportViews(files: OpenFile[], o: { reason: 'approve' | 'manual';
     }
   } catch { refused.push('the project server did not answer'); }
   const said = written.length ? `Exported ${written.length} view${written.length === 1 ? '' : 's'} and model.json to ${dir}/${publishing ? '; publishing' : ''}` : 'Nothing exported';
-  toast(refused.length ? `${said}. Left out: ${refused.join('; ')}` : said);
+  if (!o.quiet) toast(refused.length ? `${said}. Left out: ${refused.join('; ')}` : said);
+  return { written, waiting };
 }
 
 /** Export view / Export all, with the theme and what to do about open proposals. */
@@ -7567,7 +7573,7 @@ function openExportDialog(): void {
       const lab = elt('label', 'exportOpt');
       const input = elt('input') as HTMLInputElement;
       input.type = 'radio'; input.name = name; input.value = value; input.id = `export-${name}-${value}`;
-      input.checked = i === 0 && !disabled; input.disabled = !!disabled;
+      input.checked = (name === 'proposals' ? value === proposalsChoice() : i === 0) && !disabled; input.disabled = !!disabled;
       lab.append(input, document.createTextNode(` ${label}`));
       sec.append(lab);
     });
@@ -7589,6 +7595,7 @@ function openExportDialog(): void {
     const files = picked('scope') === 'this' && here ? [here] : state.files.filter(exportable);
     const theme = picked('theme') === 'dark' ? 'dark' : 'light';
     const proposals = picked('proposals') === 'refuse' ? 'refuse' : 'omit';
+    try { localStorage.setItem('doppel.export.proposals', proposals); } catch { /* private window: fine */ }
     done();
     void busyWhile([$('#btnExport')], () => exportViews(files, { reason: 'manual', theme, proposals }));
   });
@@ -7599,6 +7606,329 @@ function openExportDialog(): void {
   back.append(box);
   document.body.append(back);
   go.focus();
+}
+
+// ── Publish to Confluence, from the review (.kiro/specs/architecture-export, R12–R17) ──────────────
+// The settings, the check, the preview and the publish all run on the project server, with the rules
+// publish/settings.mjs and publish/confluence.mjs hold; the page only asks and shows the answers.
+
+type PublishConf = { site: string; space: string; parentId?: string; title: string; label?: string; jiraProject?: string };
+type PublishSettingsJson = { target: 'confluence'; auto: boolean; confluence: PublishConf };
+type PublishSettingsReply = { settings: PublishSettingsJson | null; error: string | null; field: string | null; raw: unknown; defaults: PublishSettingsJson };
+type PublishSummary = { at: string; ok: boolean; trigger: string; reason: string | null; version: number | null; site: string; space: string };
+type PublishStatusJson = { setUp: boolean; auto: boolean; running: boolean; site: string | null; space: string | null; last: PublishSummary | null; lastGood: PublishSummary | null; lastApproval: string | null; publishedSinceApproval: boolean };
+type PublishPage = { title: string; view: string | null; state: string; id?: string; version?: number | null; url?: string };
+type PublishEvent = { type: 'publish'; event: 'start' | 'page' | 'done'; ok?: boolean; trigger?: string; message?: string; at?: string; pages?: number | PublishPage[] } & Partial<PublishPage>;
+type CheckReply = { state: string; message: string; link?: string };
+
+/** The Export dialog's last choice for a view with open proposals, which publishing follows. */
+const proposalsChoice = (): 'omit' | 'refuse' => { try { return localStorage.getItem('doppel.export.proposals') === 'refuse' ? 'refuse' : 'omit'; } catch { return 'omit'; } };
+
+async function postJson<T>(url: string, body: unknown = {}): Promise<{ status: number; json: T }> {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: res.status, json: await res.json() as T };
+}
+
+/** "12 Dec 14:32": short enough for the toolbar. */
+const whenShort = (at: string) => { const d = new Date(at); return `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+/** The open Publish dialog, hearing the publish's events; null when none is open. */
+let publishListener: ((e: PublishEvent) => void) | null = null;
+
+/** The toolbar's "Published …" line, and the notice of a publish after an approval that failed unseen. */
+async function refreshPublishStatus(): Promise<void> {
+  let s: PublishStatusJson;
+  try { s = await (await fetch('/api/publish/status')).json() as PublishStatusJson; } catch { return; }
+  const el = $('#publishStatus');
+  if (!el) return;
+  el.hidden = !s.setUp;
+  if (!s.setUp) return;
+  const text = s.running ? 'Publishing…'
+    : s.lastGood && s.publishedSinceApproval ? `Published ${whenShort(s.lastGood.at)}${s.lastGood.version != null ? `, version ${s.lastGood.version}` : ''}`
+    : 'Not published since the last approval';
+  el.replaceChildren(elt('span', 'publishStatusText', text));
+  el.classList.toggle('stale', !s.running && !(s.lastGood && s.publishedSinceApproval));
+  // The whole line in the tooltip too: on a narrow toolbar only the dot may show.
+  el.title = `${text}. Confluence: ${s.site}, space ${s.space}${s.auto ? '. Publishes after every approval.' : '.'}`;
+  if (s.last && !s.last.ok && s.last.trigger === 'approve' && !s.running) showPublishNotice(s.last.reason ?? 'no reason given.', s.last.at);
+}
+
+/** Whether the failure at `at` was already shown (on this machine), and marks it shown. */
+function noticeOnce(at: string | undefined): boolean {
+  if (!at) return true;
+  try {
+    if (localStorage.getItem('doppel.publish.noticed') === at) return false;
+    localStorage.setItem('doppel.publish.noticed', at);
+  } catch { /* private window: shown each time */ }
+  return true;
+}
+
+/** Not a modal: the approval stands, and the person carries on or tries again. */
+function showPublishNotice(reason: string, at?: string): void {
+  if (!noticeOnce(at)) return;
+  document.querySelector('.publishNotice')?.remove();
+  const n = elt('div', 'publishNotice');
+  n.setAttribute('role', 'status');
+  n.append(elt('div', 'publishNoticeHead', 'Publishing after the approval failed'));
+  n.append(elt('div', 'publishNoticeText', `${reason.trim().replace(/([^.])$/, '$1.')} The approval stands.`));
+  const acts = elt('div', 'publishNoticeActs');
+  const again = elt('button', 'dlgBtn primary', 'Try again');
+  const close = elt('button', 'dlgBtn', 'Close');
+  again.type = 'button'; close.type = 'button';
+  again.addEventListener('click', () => { n.remove(); void startPublish([]); });
+  close.addEventListener('click', () => n.remove());
+  acts.append(close, again);
+  n.append(acts);
+  document.body.append(n);
+}
+
+/** Starts a publish on the server; its progress arrives as events. */
+async function startPublish(skip: string[]): Promise<boolean> {
+  try {
+    const r = await postJson<{ ok: boolean; error?: string }>('/api/publish', { skip });
+    if (!r.json.ok) { toast(r.json.error ?? 'Publish did not start.'); return false; }
+    void refreshPublishStatus();
+    return true;
+  } catch { toast('The project server did not answer: nothing was published.'); return false; }
+}
+
+/** A publish's event, from /api/events: to the open dialog, or as a note or a notice. */
+function onPublishEvent(e: PublishEvent): void {
+  if (publishListener) publishListener(e);
+  if (e.event !== 'done') return;
+  void refreshPublishStatus();
+  if (!e.ok && e.trigger === 'approve') { showPublishNotice(e.message ?? 'no reason given.', e.at); return; }
+  if (!publishListener && e.trigger === 'manual') toast(e.message ?? (e.ok ? 'Published.' : 'Publish stopped.'));
+}
+
+/** Toolbar Publish: the settings when publish is not set up (or its file breaks a rule), else the Publish dialog. */
+async function openPublish(): Promise<void> {
+  let r: PublishSettingsReply;
+  try { r = await (await fetch('/api/publish/settings')).json() as PublishSettingsReply; } catch { toast('The project server did not answer.'); return; }
+  if (r.settings) openPublishDialog(r.settings); else openPublishSettings(r);
+}
+
+/** A dialog's frame: backdrop, box, title, Escape and a click outside to close. */
+function publishFrame(title: string, cls: string): { box: HTMLElement; close: () => void } {
+  document.querySelector('.dlgBack.pubBack')?.remove();
+  const back = elt('div', 'dlgBack pubBack');
+  const box = elt('div', `dlg pubDlg ${cls}`);
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', title);
+  box.append(elt('div', 'dlgTitle', title));
+  const close = () => { document.removeEventListener('keydown', onKey, true); back.remove(); if (publishListener && cls === 'pubRun') publishListener = null; };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+  document.addEventListener('keydown', onKey, true);
+  back.append(box);
+  document.body.append(back);
+  return { box, close };
+}
+
+/** Check connection's answer, in a line of its own. */
+function showCheck(line: HTMLElement, r: CheckReply): void {
+  line.replaceChildren();
+  line.className = `pubCheck ${r.state}`;
+  line.append(document.createTextNode(r.message));
+  if (r.link) {
+    const a = elt('a', '', 'How to install twg');
+    a.href = r.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    line.append(document.createTextNode(' '), a);
+  }
+}
+
+async function runCheck(line: HTMLElement): Promise<void> {
+  showCheck(line, { state: 'busy', message: 'Checking: one read of the space, nothing is written…' });
+  try { showCheck(line, (await postJson<CheckReply>('/api/publish/check')).json); }
+  catch { showCheck(line, { state: 'space', message: 'The project server did not answer.' }); }
+}
+
+/** Publish settings (R13): the form, saved through the server's rules, each message beside its field. */
+function openPublishSettings(r: PublishSettingsReply): void {
+  const raw = (r.raw && typeof r.raw === 'object' ? r.raw : {}) as Partial<PublishSettingsJson>;
+  const start: PublishSettingsJson = r.settings ?? { ...r.defaults, ...(typeof raw.auto === 'boolean' ? { auto: raw.auto } : {}), confluence: { ...r.defaults.confluence, ...(raw.confluence && typeof raw.confluence === 'object' ? raw.confluence : {}) } };
+  const { box, close } = publishFrame('Publish settings', 'pubSettings');
+  box.append(elt('div', 'dlgNote pubLead', 'Where Doppelgeist publishes the approved architecture: one Confluence page for the project, holding model.json, and one page under it per view.'));
+  const fileErr = elt('div', 'fieldErr fileErr');
+  box.append(fileErr);
+  const form = elt('form', 'pubForm');
+  form.noValidate = true;
+  const inputs = new Map<string, HTMLInputElement>();
+  const errs = new Map<string, HTMLElement>();
+  const field = (parent: HTMLElement, key: keyof PublishConf, label: string, hint: string, placeholder = '') => {
+    const wrap = elt('label', 'pubField');
+    wrap.append(elt('span', 'pubLabel', label));
+    const input = elt('input');
+    input.type = 'text'; input.name = key; input.placeholder = placeholder; input.spellcheck = false; input.autocomplete = 'off';
+    input.value = String(start.confluence[key] ?? '');
+    wrap.append(input);
+    if (hint) wrap.append(elt('span', 'pubHint', hint));
+    const err = elt('span', 'fieldErr');
+    wrap.append(err);
+    inputs.set(key, input); errs.set(key, err);
+    // A field's message is about what was in it when saved: changing the field takes the message away.
+    input.addEventListener('input', () => { err.textContent = ''; input.classList.remove('bad'); });
+    parent.append(wrap);
+  };
+  field(form, 'site', 'Confluence site', 'A link to any page on it works too: it is cut to the site.', 'mycompany.atlassian.net');
+  field(form, 'space', 'Space key', 'The key of the space the pages go in.', 'PHASE');
+  field(form, 'parentId', 'Parent page (optional)', 'A link to the page, or its id. The project page goes under it.', 'https://mycompany.atlassian.net/wiki/spaces/PHASE/pages/123456');
+  field(form, 'title', 'Page title', 'The project page\'s title; each view\'s page adds the view to it.');
+  field(form, 'jiraProject', 'Jira project key (optional)', 'So a Jira app finds the pages.', 'PA');
+  const autoWrap = elt('label', 'pubAuto');
+  const auto = elt('input');
+  auto.type = 'checkbox'; auto.checked = start.auto;
+  autoWrap.append(auto, document.createTextNode(' Publish after every approval'));
+  const autoErr = elt('span', 'fieldErr');
+  auto.addEventListener('change', () => { autoErr.textContent = ''; });
+  errs.set('auto', autoErr);
+  form.append(autoWrap, autoErr);
+  const more = elt('details', 'pubMore');
+  more.append(elt('summary', '', 'More'));
+  field(more, 'label', 'Label', 'Publish finds its pages by this label and their title.', 'phase-advisor-architecture');
+  form.append(more);
+  box.append(form);
+  box.append(elt('div', 'dlgNote', 'Saved to .doppel/publish.json, which is committed with the project. It holds no secret: publishing uses your own twg login, from twg login in a terminal.'));
+  const checkLine = elt('div', 'pubCheck');
+  box.append(checkLine);
+
+  const collect = (): PublishSettingsJson => ({ target: 'confluence', auto: auto.checked, confluence: Object.fromEntries([...inputs].map(([k, i]) => [k, i.value])) as unknown as PublishConf });
+  let saved = r.settings ? JSON.stringify(collect()) : '';
+  const dirty = () => JSON.stringify(collect()) !== saved;
+  const clearErrs = () => { fileErr.textContent = ''; for (const e of errs.values()) e.textContent = ''; for (const i of inputs.values()) i.classList.remove('bad'); };
+  const save = async (): Promise<boolean> => {
+    clearErrs();
+    try {
+      const res = await postJson<{ ok: boolean; error?: string; field?: string; settings?: PublishSettingsJson }>('/api/publish/settings', { settings: collect() });
+      if (!res.json.ok) {
+        const where = errs.get(res.json.field ?? '') ?? fileErr;
+        where.textContent = res.json.error ?? 'Not saved.';
+        const input = inputs.get(res.json.field ?? '');
+        if (input) { input.classList.add('bad'); input.focus(); if (res.json.field === 'label') more.open = true; }
+        return false;
+      }
+      // What the server made of it: a link cut to the host, a page link to its id.
+      const s = res.json.settings!;
+      for (const [k, i] of inputs) i.value = String(s.confluence[k as keyof PublishConf] ?? '');
+      saved = JSON.stringify(collect());
+      void refreshPublishStatus();
+      return true;
+    } catch { fileErr.textContent = 'The project server did not answer: nothing was saved.'; return false; }
+  };
+  if (r.error) { const where = errs.get(r.field ?? '') ?? fileErr; where.textContent = r.error; inputs.get(r.field ?? '')?.classList.add('bad'); }
+
+  const acts = elt('div', 'dlgActs');
+  const cancel = elt('button', 'dlgBtn', 'Cancel');
+  const check = elt('button', 'dlgBtn', r.settings ? 'Check connection' : 'Save and check');
+  const go = elt('button', 'dlgBtn primary', 'Save');
+  for (const b of [cancel, check, go]) b.type = 'button';
+  const relabel = () => { check.textContent = dirty() ? 'Save and check' : 'Check connection'; };
+  form.addEventListener('input', relabel);
+  cancel.addEventListener('click', close);
+  // A check reaches only the saved site: unsaved changes are saved first.
+  check.addEventListener('click', () => void busyWhile([check, go], async () => { if (dirty() && !(await save())) return; relabel(); await runCheck(checkLine); }));
+  go.addEventListener('click', () => void busyWhile([check, go], async () => { if (await save()) { close(); openPublishDialog(JSON.parse(saved) as PublishSettingsJson); } }));
+  form.addEventListener('submit', (e) => { e.preventDefault(); go.click(); });
+  acts.append(cancel, check, go);
+  box.append(acts);
+  (inputs.get(r.settings ? 'title' : 'site') ?? go).focus();
+}
+
+const PAGE_STATE: Record<string, string> = { new: 'new', changed: 'changed', unchanged: 'unchanged', skipped: 'skipped: open proposals', writing: 'writing…', created: 'created', updated: 'updated' };
+
+/** The Publish dialog (R14–R16): check, preview, publish now with its progress and its pages. */
+function openPublishDialog(settings: PublishSettingsJson): void {
+  const c = settings.confluence;
+  const { box, close } = publishFrame('Publish to Confluence', 'pubRun');
+  const where = elt('div', 'pubWhere');
+  where.append(document.createTextNode(`${c.site}, space ${c.space}${c.parentId ? `, under page ${c.parentId}` : ''} · "${c.title}"${settings.auto ? ' · after every approval' : ''} `));
+  const toSettings = elt('button', 'linkBtn', 'Settings…');
+  toSettings.type = 'button';
+  toSettings.addEventListener('click', () => { close(); void fetch('/api/publish/settings').then((r) => r.json()).then((r: PublishSettingsReply) => openPublishSettings(r)); });
+  where.append(toSettings);
+  box.append(where);
+  const sec = elt('fieldset', 'dlgSec exportChoice');
+  sec.append(elt('legend', 'dlgHead', 'A view with open proposals'));
+  const choice = proposalsChoice();
+  for (const [value, label] of [['omit', 'Publish its approved version, leaving the proposals out'], ['refuse', 'Skip its page until they are decided']] as const) {
+    const lab = elt('label', 'exportOpt');
+    const input = elt('input');
+    input.type = 'radio'; input.name = 'pubProposals'; input.value = value; input.checked = value === choice;
+    lab.append(input, document.createTextNode(` ${label}`));
+    sec.append(lab);
+  }
+  box.append(sec);
+  const checkLine = elt('div', 'pubCheck');
+  const summary = elt('div', 'pubSummary');
+  const list = elt('ul', 'pubList');
+  const extra = elt('div', 'pubExtra');
+  box.append(checkLine, summary, list, extra);
+  box.append(elt('div', 'dlgNote', 'Publishing uses your own twg login and sends only to the site above. The export in .doppel/export/ is kept whatever happens.'));
+
+  const proposals = (): 'omit' | 'refuse' => (box.querySelector<HTMLInputElement>('input[name="pubProposals"]:checked')?.value === 'refuse' ? 'refuse' : 'omit');
+  /** The approved views exported now, as Export all does: the pages show what is approved now. */
+  const prepare = async (): Promise<string[]> => {
+    summary.textContent = 'Exporting the approved views…';
+    const r = await exportViews(state.files.filter(exportable), { reason: 'publish', proposals: proposals(), quiet: true });
+    return r.waiting;
+  };
+  const row = (p: PublishPage): HTMLElement => {
+    let li = [...list.children].find((x) => (x as HTMLElement).dataset['title'] === p.title) as HTMLElement | undefined;
+    if (!li) { li = elt('li'); li.dataset['title'] = p.title; list.append(li); }
+    li.replaceChildren();
+    li.className = `pubPage ${p.state}`;
+    const name = p.url ? elt('a', 'pubTitle', p.title) : elt('span', 'pubTitle', p.title);
+    if (p.url) { (name as HTMLAnchorElement).href = p.url; (name as HTMLAnchorElement).target = '_blank'; (name as HTMLAnchorElement).rel = 'noopener noreferrer'; }
+    li.append(name, elt('span', `pubState ${p.state}`, `${PAGE_STATE[p.state] ?? p.state}${p.version != null && p.url ? `, version ${p.version}` : ''}`));
+    return li;
+  };
+
+  const acts = elt('div', 'dlgActs');
+  const closeBtn = elt('button', 'dlgBtn', 'Close');
+  const check = elt('button', 'dlgBtn', 'Check connection');
+  const preview = elt('button', 'dlgBtn', 'Preview');
+  const now = elt('button', 'dlgBtn primary', 'Publish now');
+  const buttons = [check, preview, now];
+  for (const b of [closeBtn, ...buttons]) b.type = 'button';
+  closeBtn.addEventListener('click', close);
+  check.addEventListener('click', () => void busyWhile(buttons, () => runCheck(checkLine)));
+  preview.addEventListener('click', () => void busyWhile(buttons, async () => {
+    list.replaceChildren(); extra.replaceChildren();
+    const skip = await prepare();
+    summary.textContent = 'Preparing the pages…';
+    let r: { ok: boolean; message: string; pages: PublishPage[]; dir: string };
+    try { r = (await postJson<typeof r>('/api/publish/preview', { skip })).json; } catch { summary.textContent = 'The project server did not answer.'; return; }
+    if (!r.ok) { summary.textContent = r.message; return; }
+    const n = (st: string) => r.pages.filter((p) => p.state === st).length;
+    summary.textContent = `A publish would write ${r.pages.length - n('skipped')} pages: ${n('new')} new, ${n('changed')} changed, ${n('unchanged')} unchanged since the last publish${n('skipped') ? `; ${n('skipped')} skipped for open proposals` : ''}. Nothing was sent.`;
+    for (const p of r.pages) row(p);
+    const open = elt('button', 'linkBtn', `Open ${r.dir}/`);
+    open.type = 'button';
+    open.addEventListener('click', () => void postJson<{ ok: boolean; hint?: string }>('/api/publish/open-preview').then((x) => { if (!x.json.ok) toast(x.json.hint ?? 'Could not open the folder.'); }));
+    extra.append(open);
+  }));
+  now.addEventListener('click', () => void busyWhile(buttons, async () => {
+    list.replaceChildren(); extra.replaceChildren(); checkLine.replaceChildren(); checkLine.className = 'pubCheck';
+    const skip = await prepare();
+    summary.textContent = 'Starting…';
+    let finished!: () => void;
+    const over = new Promise<void>((res) => { finished = res; });
+    publishListener = (e) => {
+      if (e.event === 'start') summary.textContent = `Publishing ${typeof e.pages === 'number' ? e.pages : ''} pages to ${c.site}, space ${c.space}…`;
+      else if (e.event === 'page' && e.title) row(e as PublishPage);
+      else if (e.event === 'done') {
+        summary.textContent = e.ok ? (e.message ?? 'Published.') : '';
+        if (!e.ok) { checkLine.className = 'pubCheck stop'; checkLine.textContent = e.message ?? 'Publish stopped. The export is kept.'; }
+        finished();
+      }
+    };
+    if (!(await startPublish(skip))) { publishListener = null; summary.textContent = ''; return; }
+    await over;
+  }));
+  acts.append(closeBtn, check, preview, now);
+  box.append(acts);
+  now.focus();
 }
 
 function showVersion(f: OpenFile, index: number): void {
@@ -10327,6 +10657,7 @@ function compareMarkdown(): string {
 
 $('#btnCompare').addEventListener('click', openCompare);
 $('#btnExport').addEventListener('click', openExportDialog);
+$('#btnPublish').addEventListener('click', () => void openPublish());
 $('#cmpClose').addEventListener('click', closeCompare);
 $('#cmpMode').addEventListener('click', () => { cmp.mode = cmp.mode === 'side' ? 'report' : 'side'; cmp.lit = null; drawCompare(); });
 $('#cmpSwap').addEventListener('click', () => { [cmp.from, cmp.to] = [cmp.to, cmp.from]; drawCompare(); });
@@ -11072,7 +11403,7 @@ async function approveTicked(thenGenerate: boolean): Promise<void> {
   // The approved views as files for other tools (.kiro/specs/architecture-export): after the approval is
   // written, never in its way.
   const approvedNow = state.files.filter((x) => exportable(x) && written.includes(archPath(x.name).rel));
-  if (approvedNow.length) void exportViews(approvedNow, { reason: 'approve' });
+  if (approvedNow.length) void exportViews(approvedNow, { reason: 'approve' }).then(() => refreshPublishStatus());
   if (state.compareOn) await refreshCompare();
   if (thenGenerate && needsCode()) openWorkSheet('generate');
   else closeWorkSheet();
@@ -11213,6 +11544,7 @@ async function init() {
   const pack = ghost.load(); // the project's pack: what the palette and the hints call each kind
   void refreshKiroStatus(); // free, and decides what the Generate button is allowed to claim
   listenForProposals();
+  void refreshPublishStatus();
   // A project with nothing in it yet opens on a new diagram in Ghost mode, not an empty page: draw
   // it, or give Kiro a brief and let a Kiro CLI sketch it. Its draft is saved, so the next opening
   // finds it and opens it, rather than starting another.

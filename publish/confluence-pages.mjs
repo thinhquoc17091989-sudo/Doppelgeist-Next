@@ -53,3 +53,20 @@ export function viewBody(model, view, svg, mermaid, settings) {
     mermaid ? code('mermaid', mermaid) : '<p>No Mermaid text.</p>',
   ].join('');
 }
+
+/**
+ * Every page a publish writes, in order: the project page first, then one per view, each with its
+ * title, its view (null for the project page) and its body. A view in `skip` (open proposals, and the
+ * person chose to wait for them) has no page here: its page on the site is left as it is. The project
+ * page's model.json still describes every approved view.
+ */
+export function publishPages(exp, settings, skip = []) {
+  const skipped = new Set(skip);
+  return [
+    { title: settings.title, view: null, body: parentBody(exp.model, settings) },
+    ...exp.model.views.filter((v) => !skipped.has(v.id)).map((v) => ({ title: viewTitle(settings, v), view: v.id, body: viewBody(exp.model, v, exp.svgOf(v.id), exp.mermaidOf(v.id), settings) })),
+  ];
+}
+
+/** A page's link on the site, from its id: not taken from twg's reply. */
+export const pageUrl = (site, id) => `https://${site}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(id)}`;
