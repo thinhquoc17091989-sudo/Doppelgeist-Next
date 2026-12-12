@@ -7,6 +7,7 @@ Many projects have code that existed before Doppelgeist mapped it: no `@doppel` 
 file patterns in the code map. Both cases must work, and each result must say how sure it is.
 
 > Do not publish the extension or bump the version without asking first.
+> No push to `main`: push work to its own branch.
 
 ## Locating code
 
