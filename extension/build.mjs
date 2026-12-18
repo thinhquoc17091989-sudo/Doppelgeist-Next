@@ -29,6 +29,7 @@ const INCLUDE = [
   'bin/publish.mjs',            // publishes an export (.kiro/specs/architecture-export)
   'publish',                    // publish settings and targets (Confluence through twg)
   'dev/export.mjs',             // writes the export: SVGs, Mermaid, model.json
+  'dev/code-at.mjs',            // the code at a view's approved commit, for model.json's line data
   'bin/local-call.mjs',         // calls to the review server that no proxy can intercept
   'bin/import-design.mjs',      // run by cli-hook.mjs when Kiro's turn ends
   'bin/proposals-template.mjs',

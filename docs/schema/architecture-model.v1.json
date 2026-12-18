@@ -9,6 +9,10 @@
   "properties": {
     "schemaVersion": { "const": 1 },
     "project": { "type": "string", "description": "The project folder's name." },
+    "repository": {
+      "type": "string", "pattern": "^https://(github\\.com|gitlab\\.com|bitbucket\\.org)/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$",
+      "description": "Optional. The project's git remote (origin) as a plain https address, without any user name, token or .git ending; only github.com, gitlab.com and bitbucket.org. The views' approved commits are in this repository."
+    },
     "views": {
       "type": "array",
       "description": "One per diagram of the design: the levels of the review's breadcrumb.",
@@ -66,6 +70,30 @@
             "required": ["x", "y", "w", "h"],
             "additionalProperties": false,
             "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" } }
+          },
+          "where": {
+            "type": "array", "description": "Optional. Where the block's code is, by line, sorted by file then line.",
+            "items": {
+              "type": "object", "required": ["file", "from", "to", "how", "at"], "additionalProperties": false,
+              "properties": {
+                "file": { "type": "string", "description": "One of the block's code files, as it was at its view's approved commit." },
+                "from": { "type": "integer", "minimum": 1 }, "to": { "type": "integer", "minimum": 1 },
+                "how": { "enum": ["marker", "anchor", "symbol", "phrase", "file"], "description": "How sure: marker (marked in the code) is sure; anchor and symbol found by name; phrase is a guess from a requirement's words; file means the exact place is not known." },
+                "at": { "type": "string", "maxLength": 200, "description": "The first line found, trimmed, to find the place again after lines above it move." }
+              }
+            }
+          },
+          "reqWhere": {
+            "type": "object", "description": "Optional. Per requirement id, where it is done in the block's code. A requirement found nowhere is left out.",
+            "additionalProperties": { "type": "array", "items": {
+                "type": "object", "required": ["file", "from", "to", "how", "at"], "additionalProperties": false,
+                "properties": {
+                  "file": { "type": "string", "description": "One of the block's code files, as it was at its view's approved commit." },
+                  "from": { "type": "integer", "minimum": 1 }, "to": { "type": "integer", "minimum": 1 },
+                  "how": { "enum": ["marker", "anchor", "symbol", "phrase", "file"], "description": "How sure: marker (marked in the code) is sure; anchor and symbol found by name; phrase is a guess from a requirement's words; file means the exact place is not known." },
+                  "at": { "type": "string", "maxLength": 200, "description": "The first line found, trimmed, to find the place again after lines above it move." }
+                }
+              } }
           }
         }
       }

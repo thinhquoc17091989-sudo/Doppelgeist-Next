@@ -19,6 +19,7 @@ const { spawn } = require('child_process');
 const { fitWindow, raiseWindow } = require('./window.js');
 const { isKiroChat, chooseTarget } = require('./send.js');
 const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
+const openLink = require('./open-link.js');
 
 /** One server per window. Starting it twice would fight over the port and confuse the page. */
 let server = null;
@@ -779,6 +780,8 @@ function activate(context) {
   blockStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   blockStatus.command = 'doppel.showInArchitecture';
   context.subscriptions.push(blockStatus);
+  // Links from Jira to a part's code (docs/open-code-from-link.md): no server needed.
+  openLink.register(context, { packageDir, say });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('doppel.open', async () => {

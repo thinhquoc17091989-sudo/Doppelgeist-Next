@@ -394,7 +394,7 @@ export function symbolIn(label: string): string | null {
 }
 
 /** A line that is only a comment: `//`, `/*`, a doc comment's ` * `, or `#` that is not the preprocessor's. */
-const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|#(?!\s*(?:define|include|if|ifdef|ifndef|else|elif|endif|pragma)\b))/;
+export const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|#(?!\s*(?:define|include|if|ifdef|ifndef|else|elif|endif|pragma)\b))/;
 
 /** Words a step says that never name anything in the code. */
 const FILLER = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'are', 'was', 'its', 'one', 'add', 'set', 'get', 'yes', 'any', 'each', 'all']);

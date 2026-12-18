@@ -7,6 +7,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { listArchitectureFiles } from '../mcp/arch-files.mjs';
 import { listFiles } from '../mcp/codemap.mjs';
 import { readCurrent, readHistory } from './history.mjs';
@@ -16,11 +17,20 @@ import { parsePlatform } from '../dist-node/core/platform.js';
 import { parseTrace } from '../dist-node/core/trace.js';
 import { buildExportModel } from '../dist-node/core/export-model.js';
 import { unsafeSvg } from '../dist-node/core/export-svg.js';
+import { parse as parseState } from '../dist-node/core/state.js';
+import { parse as parseActivity } from '../dist-node/core/activity.js';
+import { codeSource } from './code-at.mjs';
 
 export const EXPORT_REL = '.doppel/export';
 const VIEW_FILE = /\.(state|seq|activity)\.md$/i;
 const VIEW_ID = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 const DRAWN = new Set(['line', 'bus', 'connector', 'stub']);
+
+/** The project's `origin` remote as git gives it, or null (no git, no origin); buildExportModel keeps only a safe https form. */
+function remoteOf(root) {
+  const r = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  return !r.error && r.status === 0 ? r.stdout.trim() || null : null;
+}
 
 /** Writes `text` to `file` whole: a temporary file beside it, then a rename. */
 function writeWhole(file, text) {
@@ -54,8 +64,37 @@ function readSidecar(root, id) {
   try { return JSON.parse(readFileSync(sidecarPath(root, id), 'utf8')); } catch { return null; }
 }
 
-/** model.json from the approved files and what earlier exports recorded. */
-export function buildModel(root) {
+/**
+ * The `%% at:` lines of each block's behaviour views (`<view>/<block>.state.md`, `.activity.md`),
+ * keyed `<view>/<block>`, each with the requirements of the step it is on.
+ */
+export function behaviourAnchors(root) {
+  const out = {};
+  for (const name of listArchitectureFiles(join(root, 'architecture'))) {
+    const m = /^(.+)\/([^/]+)\.(state|activity)\.md$/i.exec(name);
+    if (!m) continue;
+    let nodes = [];
+    try {
+      const text = readFileSync(join(root, 'architecture', ...name.split('/')), 'utf8');
+      nodes = m[3].toLowerCase() === 'state' ? parseState(text).states : parseActivity(text).nodes;
+    } catch { continue; }
+    const key = `${m[1]}/${m[2]}`;
+    for (const n of nodes) if (n.at && n.at.trim()) (out[key] ??= []).push({ at: n.at.trim(), req: n.req ?? [] });
+  }
+  return out;
+}
+
+/**
+ * model.json from the approved files and what earlier exports recorded. `warn` hears what the line
+ * lookups found wrong (an unbalanced marker); the model is written whatever they found.
+ */
+/** Line data found at a commit, kept between exports by this server (export-model.ts, whereOf). */
+const LINES_MEMO = new Map();
+/** Each project's code at its commits, kept by this server between exports (dev/code-at.mjs). */
+const SOURCES = new Map();
+const sourceOf = (root) => { if (!SOURCES.has(root)) SOURCES.set(root, codeSource(root)); return SOURCES.get(root).fresh(); };
+
+export function buildModel(root, { warn = (m) => console.warn(`Doppelgeist export: ${m}`) } = {}) {
   const views = approvedViews(root);
   const parsed = new Map(views.map((v) => [v.id, parseArch(v.text)]));
   const history = readHistory(root);
@@ -79,7 +118,9 @@ export function buildModel(root) {
       ...(svg ? { svg } : {}),
     };
   });
-  return buildExportModel({ project: basename(root), views: inputs, trace, files: listFiles(root).map((f) => f.path), platform });
+  return buildExportModel({ project: basename(root), remote: remoteOf(root), views: inputs, trace, files: listFiles(root).map((f) => f.path), platform,
+    source: sourceOf(root), anchors: behaviourAnchors(root), warn,
+    memo: LINES_MEMO.size > 20_000 ? (LINES_MEMO.clear(), LINES_MEMO) : LINES_MEMO });
 }
 
 /**
@@ -111,9 +152,10 @@ export function writeExport(root, views) {
     for (const [k, d] of Object.entries(v.drawn && typeof v.drawn === 'object' ? v.drawn : {})) if (DRAWN.has(d)) drawn[k] = d;
     writeWhole(`${base}.view.json`, `${JSON.stringify({ boxes, drawn }, null, 1)}\n`);
   }
-  const model = buildModel(root);
+  const warnings = [];
+  const model = buildModel(root, { warn: (m) => { warnings.push(m); console.warn(`Doppelgeist export: ${m}`); } });
   writeWhole(join(root, EXPORT_REL, 'model.json'), `${JSON.stringify(model, null, 1)}\n`);
-  return { written: ok.map((v) => v.id), refused, views: model.views.length };
+  return { written: ok.map((v) => v.id), refused, views: model.views.length, warnings };
 }
 
 /** The export's files, for a publisher: model.json, and each view's SVG and Mermaid when there are any. */

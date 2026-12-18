@@ -15,7 +15,8 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onUri"
   ],
   "contributes": {
     "commands": [
@@ -46,6 +47,10 @@
       {
         "command": "doppel.showInArchitecture",
         "title": "Doppelgeist: Show in architecture"
+      },
+      {
+        "command": "doppel.copyLink",
+        "title": "Doppelgeist: Copy link to this part"
       }
     ],
     "configuration": {
@@ -110,6 +115,11 @@
       "editor/context": [
         {
           "command": "doppel.showInArchitecture",
+          "group": "navigation@99"
+        },
+        {
+          "command": "doppel.copyLink",
+          "when": "resourceScheme == file",
           "group": "navigation@99"
         }
       ],

@@ -9,6 +9,7 @@
 import type { Element, Model } from './model.ts';
 import type { Platform } from './platform.ts';
 import { filesOf } from './codemap.ts';
+import { locate, type Anchor, type Place } from './locate.ts';
 
 export const SCHEMA_VERSION = 1;
 
@@ -33,12 +34,33 @@ export interface ViewInput {
 
 export interface ModelInput {
   project: string;
+  /**
+   * The project's git remote as git gives it (`git remote get-url origin`); model.json gets its
+   * https address (repositoryUrl), so a reader such as Phase Advisor links the code without being told
+   * where it is. Left out when there is no remote or it is not on github.com, gitlab.com or bitbucket.org.
+   */
+  remote?: string | null;
   views: ViewInput[];
   /** trace.json: generated code and test per block. */
   trace?: Record<string, { codePath?: string; testPath?: string; files?: string[] }>;
   /** Every file of the project the code map sees, relative, forward slashes. */
   files: readonly string[];
   platform?: Platform | null;
+  /**
+   * The code as it was when each view was approved, for `where` and `reqWhere`: the project's files
+   * at a commit (the working tree when `commit` is undefined), and the text of some of them. Without
+   * it the model has no line data.
+   */
+  source?: {
+    filesAt(commit: string | undefined): readonly string[];
+    read(commit: string | undefined, paths: readonly string[]): Array<{ path: string; text: string }>;
+  };
+  /** The `%% at:` lines of each block's behaviour views, keyed `<view>/<block>`. */
+  anchors?: Readonly<Record<string, readonly Anchor[]>>;
+  /** Told what the lookups found wrong (an unbalanced marker): never a reason to fail the export. */
+  warn?: (message: string) => void;
+  /** Line data already found at a commit, kept by the caller between exports. */
+  memo?: Map<string, { where: Place[]; reqWhere: Record<string, Place[]>; warnings: string[] }>;
 }
 
 /** A file is a test by where it is or what it is called. */
@@ -90,6 +112,20 @@ export function buildExportModel(input: ModelInput) {
   const reqText = new Map<string, string>();
   for (const v of views) for (const r of v.model.requirements) if (!reqText.has(r.id) || !reqText.get(r.id)) reqText.set(r.id, r.text);
 
+  // Every file the line data needs, read in one go per commit before the blocks ask one by one.
+  if (input.source) {
+    const want = new Map<string | undefined, Set<string>>();
+    for (const v of views) {
+      const commit = v.approved?.commit ?? undefined;
+      let at: readonly string[];
+      try { at = input.source.filesAt(commit); } catch { continue; }
+      const set = want.get(commit) ?? new Set<string>();
+      for (const e of v.model.elements) if (!v.contexts.has(e.id)) for (const p of codePathsOf(e, at, input.trace?.[e.id])) set.add(p);
+      want.set(commit, set);
+    }
+    for (const [commit, paths] of want) { try { input.source.read(commit, [...paths].sort()); } catch { /* each block reads its own then */ } }
+  }
+
   const blocks = sortById(views.flatMap((v) => v.model.elements
     .filter((e) => !v.contexts.has(e.id) && (e.status === 'approved' || e.status === 'modified'))
     .map((e) => {
@@ -97,6 +133,7 @@ export function buildExportModel(input: ModelInput) {
       const matched = filesOf(e, input.files);
       const all = uniq([...matched, ...(t?.files ?? []), ...(t?.codePath ? [t.codePath] : []), ...(t?.testPath ? [t.testPath] : [])].filter(Boolean));
       const box = v.boxes?.[e.id];
+      const lines = input.source ? whereOf(e, v, input, t) : null;
       return {
         id: e.id, name: e.name, view: v.id,
         type: e.kind,
@@ -108,6 +145,8 @@ export function buildExportModel(input: ModelInput) {
         code: all.filter((f) => !isTestFile(f)),
         tests: all.filter(isTestFile),
         box: box ? round(box) : null,
+        ...(lines?.where.length ? { where: lines.where } : {}),
+        ...(lines && Object.keys(lines.reqWhere).length ? { reqWhere: lines.reqWhere } : {}),
       };
     })));
 
@@ -130,7 +169,85 @@ export function buildExportModel(input: ModelInput) {
 
   const constraints = (input.platform?.rules ?? []).map((text, i) => ({ id: `C${i + 1}`, text: text.trim(), source: 'architecture/platform.md' }));
 
-  return { schemaVersion: SCHEMA_VERSION, project: input.project, views: outViews, blocks, contexts, edges, platform, constraints };
+  const repository = repositoryUrl(input.remote);
+  return {
+    schemaVersion: SCHEMA_VERSION, project: input.project, ...(repository ? { repository } : {}),
+    views: outViews, blocks, contexts, edges, platform, constraints,
+  };
+}
+
+const REPO_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org']);
+
+/**
+ * A git remote as a plain https address, `https://<host>/<owner>/<repo>`, or null. Takes the https
+ * form, scp-like ssh (`git@github.com:owner/repo.git`) and `ssh://` URLs; drops any user name or
+ * token in it (a remote like `https://user:token@github.com/…` must never reach a Confluence page),
+ * the `.git` ending and a trailing slash. Only github.com, gitlab.com (with subgroups) and
+ * bitbucket.org; anything else, a local path included, gives null.
+ */
+export function repositoryUrl(remote: string | null | undefined): string | null {
+  const r = String(remote ?? '').trim();
+  if (!r || /\s/.test(r)) return null;
+  let host: string;
+  let path: string;
+  const scp = /^[\w.-]+@([\w.-]+):(?!\/)(.+)$/.exec(r);
+  if (scp) {
+    host = scp[1]!;
+    path = scp[2]!;
+  } else {
+    let u: URL;
+    try { u = new URL(r); } catch { return null; }
+    if (!['https:', 'http:', 'ssh:', 'git+ssh:'].includes(u.protocol)) return null;
+    if (u.port && u.protocol.startsWith('http')) return null;
+    host = u.hostname;
+    try { path = decodeURIComponent(u.pathname); } catch { return null; }
+  }
+  host = host.toLowerCase();
+  if (!REPO_HOSTS.has(host)) return null;
+  const parts = path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '').split('/');
+  if (parts.length < 2 || (host !== 'gitlab.com' && parts.length !== 2)) return null;
+  if (!parts.every((p) => /^[A-Za-z0-9_.-]+$/.test(p) && p !== '.' && p !== '..')) return null;
+  return `https://${host}/${parts.join('/')}`;
 }
 
 export type ExportModel = ReturnType<typeof buildExportModel>;
+
+/** A block's code files among `files` (a commit's), with those trace.json records: no tests. */
+const codePathsOf = (e: Element, files: readonly string[], t: { codePath?: string; files?: string[] } | undefined): string[] =>
+  uniq([...filesOf(e, files), ...(t?.files ?? []), ...(t?.codePath ? [t.codePath] : [])].filter((p) => p && !isTestFile(p)));
+
+/**
+ * A block's lines, and each of its requirements' (docs/open-code-from-link.md, level 1): found by
+ * locate() in its code files as they were at its view's approved commit. A requirement found nowhere,
+ * not even by its words, is left out rather than given made-up lines.
+ */
+function whereOf(e: Element, v: ViewInput, input: ModelInput, t: { codePath?: string; testPath?: string; files?: string[] } | undefined): { where: Place[]; reqWhere: Record<string, Place[]> } {
+  const source = input.source!;
+  const commit = v.approved?.commit ?? undefined;
+  let at: readonly string[];
+  try { at = source.filesAt(commit); } catch { at = input.files; }
+  const paths = codePathsOf(e, at, t);
+  if (!paths.length) return { where: [], reqWhere: {} };
+  let files: Array<{ path: string; text: string }>;
+  try { files = source.read(commit, paths); } catch { return { where: [], reqWhere: {} }; }
+  const anchors = input.anchors?.[`${v.id}/${e.id}`] ?? [];
+  const reqText = new Map(v.model.requirements.map((r) => [r.id, r.text] as const));
+  const reqs = uniq(e.req);
+  // At a commit, the same question has the same answer: kept by the caller between exports, so an
+  // approval looks up only the view it changed. The working tree changes under us: never kept.
+  const key = commit ? JSON.stringify([commit, v.id, e.id, e.name, e.code ?? [], paths, anchors, reqs.map((id) => [id, reqText.get(id) ?? ''])]) : null;
+  const warned = new Set<string>();
+  const warn = (ws: string[]) => { for (const w of ws) if (!warned.has(w)) { warned.add(w); input.warn?.(`${v.id} ${e.id}: ${w}`); } };
+  const kept = key ? input.memo?.get(key) : undefined;
+  if (kept) { warn(kept.warnings); return { where: kept.where, reqWhere: kept.reqWhere }; }
+  const block = locate({ block: e.id, name: e.name, anchors }, files, e.code ?? []);
+  warn(block.warnings);
+  const reqWhere: Record<string, Place[]> = {};
+  for (const id of reqs) {
+    const r = locate({ block: e.id, req: id, name: e.name, anchors, reqText: reqText.get(id) ?? '' }, files, e.code ?? []);
+    warn(r.warnings);
+    if (r.places.length) reqWhere[id] = r.places;
+  }
+  if (key && input.memo) input.memo.set(key, { where: block.places, reqWhere, warnings: [...warned] });
+  return { where: block.places, reqWhere };
+}
