@@ -18,7 +18,19 @@ arrives faster than anyone can review the design behind it.
   word, which block serves each, what each diagram changed, how the version came about and who
   approved it.
 
-Doppelgeist was built for Kiroween 2026, with Kiro.
+Doppelgeist was built for Kiroween 2026, with Kiro. The entry as submitted stays in
+[KiroweenDoppel](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel). This repository,
+Doppelgeist-Next, is where the work goes on: exporting the approved architecture and publishing it
+to Confluence, so other tools can use it.
+
+### Works with Phase Advisor
+
+[Phase Advisor](https://github.com/thinhquoc17091989-sudo/PhaseAdviser) is a Forge app for Jira
+and Confluence that pins lessons learnt to the parts of the architecture they are about. When a
+new change request touches those parts, the lessons show up in the Jira ticket, without anyone
+searching for them. Doppelgeist publishes the architecture Phase Advisor reads (see
+[Publish to Confluence](#publish-to-confluence)) and keeps it in step with the code, so the parts
+the lessons point to stay the parts that are in the code today.
 
 ## How Doppelgeist uses Kiro
 
@@ -66,8 +78,9 @@ developed with.
 
 Doppelgeist needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
 
-1. Download `doppel-<version>.vsix` from this repository's
-   [Releases](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/releases), or build it
+1. Download `doppel-<version>.vsix` from the
+   [Releases of KiroweenDoppel](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/releases)
+   (the Kiroween version, without export and publish), or build it
    yourself (below), and install it in Kiro by hand, one of three ways:
    - press **Ctrl+Shift+P** (**Cmd+Shift+P** on macOS), run **Extensions: Install from VSIX…** and
      pick the file;
@@ -229,6 +242,14 @@ systems; no real system data is used anywhere.
 Kiro (IDE, CLI, steering, hooks, MCP, specs, custom agents) · TypeScript · Node.js · Vite ·
 Mermaid · ELK (elkjs) · Model Context Protocol SDK · Zod · Vitest and fast-check
 
+## Support the work
+
+Doppelgeist and Phase Advisor are built and maintained by one developer. If they help your team,
+you can [sponsor me on GitHub](https://github.com/sponsors/thinhquoc17091989-sudo). Sponsorship
+supports development. It does not buy support or guarantee features. Bug reports and ideas are
+welcome as [issues](https://github.com/thinhquoc17091989-sudo/Doppelgeist-Next/issues).
+
 ## License
 
-MIT
+[MIT](LICENSE). Kiro is a product of Amazon Web Services. Atlassian, Jira and Confluence are
+trademarks of Atlassian. Doppelgeist is not made, endorsed or supported by either company.
