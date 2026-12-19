@@ -78,9 +78,9 @@ developed with.
 
 Doppelgeist needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
 
-1. Download `doppel-<version>.vsix` from the
-   [Releases of KiroweenDoppel](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/releases)
-   (the Kiroween version, without export and publish), or build it
+1. Download `doppel-<version>.vsix` from this repository's
+   [Releases](https://github.com/thinhquoc17091989-sudo/Doppelgeist-Next/releases) (0.2.0 and later,
+   with export and publish), or build it
    yourself (below), and install it in Kiro by hand, one of three ways:
    - press **Ctrl+Shift+P** (**Cmd+Shift+P** on macOS), run **Extensions: Install from VSIX…** and
      pick the file;
@@ -88,6 +88,9 @@ Doppelgeist needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
    - or from a terminal: `kiro --install-extension doppel-<version>.vsix`.
 
    Then reload the window (**Ctrl+Shift+P** → **Developer: Reload Window**).
+
+   The version submitted to Kiroween, 0.1.82, stays in the
+   [Releases of KiroweenDoppel](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/releases).
 2. Open your project, press **Ctrl+Shift+P** and run **Doppelgeist: Set up this project**. It writes
    the steering, hooks, MCP server and agent into `.kiro/`, merges into what is already there, and
    never overwrites steering you wrote.
