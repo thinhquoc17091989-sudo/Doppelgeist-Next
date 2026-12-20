@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "Doppelgeist for Kiro",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "doppel",
   "icon": "icon.png",
   "license": "MIT",
@@ -51,6 +51,10 @@
       {
         "command": "doppel.copyLink",
         "title": "Doppelgeist: Copy link to this part"
+      },
+      {
+        "command": "doppel.mapWithAnyAi",
+        "title": "Doppelgeist: Map this project with your AI"
       }
     ],
     "configuration": {

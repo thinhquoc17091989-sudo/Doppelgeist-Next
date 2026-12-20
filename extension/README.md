@@ -15,6 +15,8 @@ nothing is generated until you approve it.
   project (diagrams and views in `architecture/`, drafts, what `proposals.md` proposes, saved
   arrangements, versions, approval baselines) after a confirmation that lists it. Your code, the
   setup in `.kiro` and the review's look are kept.
+- **Doppelgeist: Map this project with your AI** — without Kiro: a guide and a one-line prompt
+  for the AI you use, which writes a first architecture for you to review and approve
 - **Doppelgeist: Open architecture review in browser**
 - **Doppelgeist: Stop the review server**
 
@@ -47,6 +49,22 @@ thing on demand.
 Once it is set up Kiro proposes an architecture before it writes code, a proposal opens the
 review by itself, and a drift check runs before each prompt. If you upgrade the extension, the
 paths in an existing setup are repointed at the new version automatically.
+
+## Without Kiro
+
+Doppelgeist also runs in VS Code, Cursor or any editor built on VS Code. For a first architecture:
+
+1. Install the extension.
+2. Run **Doppelgeist: Map this project with your AI**. It writes a guide to
+   `.doppel/ai/map-architecture.md` and copies a one-line prompt.
+3. Paste the prompt into the AI you use (Copilot, Claude Code, Cursor or Codex; it has to be able
+   to read the project's files). The AI writes `proposals.md`, and the review opens with the map.
+4. Check the map and **Approve** it.
+
+Review, approve, the "Code changed since approved" card, export and publish to Confluence work
+without Kiro. These need Kiro: the drift check before every prompt, design proposals without
+asking, Ghost sketches and code generation. Doppelgeist says this once, the first time it starts
+outside Kiro.
 
 ## What it needs
 

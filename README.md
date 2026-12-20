@@ -76,7 +76,8 @@ developed with.
 
 ## Get started
 
-Doppelgeist needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
+Doppelgeist is made for [Kiro](https://kiro.dev); its hooks and MCP server need Node.js 22.6 or newer.
+Without Kiro, see [Without Kiro](#without-kiro).
 
 1. Download `doppel-<version>.vsix` from this repository's
    [Releases](https://github.com/thinhquoc17091989-sudo/Doppelgeist-Next/releases) (0.2.0 and later,
@@ -117,6 +118,22 @@ review in a browser.
 Behind a proxy, Doppelgeist talks to its review server on `127.0.0.1` directly, never through the
 proxy. If a Doppelgeist command still says it cannot reach the review server, add
 `localhost,127.0.0.1` to `NO_PROXY`.
+
+### Without Kiro
+
+Doppelgeist also runs in VS Code, Cursor or any editor built on VS Code. For a first architecture:
+
+1. Install the extension.
+2. Run **Doppelgeist: Map this project with your AI**. It writes a guide to
+   `.doppel/ai/map-architecture.md` and copies a one-line prompt.
+3. Paste the prompt into the AI you use (Copilot, Claude Code, Cursor or Codex; it has to be able
+   to read the project's files). The AI writes `proposals.md`, and the review opens with the map.
+4. Check the map and **Approve** it.
+
+Review, approve, the "Code changed since approved" card, export and publish to Confluence work
+without Kiro. These need Kiro: the drift check before every prompt, design proposals without
+asking, Ghost sketches and code generation. Doppelgeist says this once, the first time it starts
+outside Kiro.
 
 ## Working as a team
 

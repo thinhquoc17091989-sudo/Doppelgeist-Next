@@ -20,6 +20,7 @@ const { fitWindow, raiseWindow } = require('./window.js');
 const { isKiroChat, chooseTarget } = require('./send.js');
 const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 const openLink = require('./open-link.js');
+const anyAi = require('./any-ai.js');
 
 /** One server per window. Starting it twice would fight over the port and confuse the page. */
 let server = null;
@@ -753,6 +754,37 @@ async function offerUpdate(context) {
   else if (pick === "Don't ask again") await context.workspaceState.update(mark, true);
 }
 
+/**
+ * Without Kiro: the guide into the project, the prompt on the clipboard, and the review server
+ * running, so the review opens when the person's AI writes proposals.md.
+ */
+async function mapWithAnyAi(context) {
+  const root = workspaceRoot();
+  if (!root) {
+    vscode.window.showWarningMessage('Doppelgeist needs an open folder: it maps the architecture of a project.');
+    return;
+  }
+  const file = anyAi.writeGuide(root);
+  say(`any AI: wrote ${file}`);
+  await vscode.env.clipboard.writeText(anyAi.PROMPT);
+  await ensureServer(context);
+  const pick = await vscode.window.showInformationMessage(
+    `Prompt copied: "${anyAi.PROMPT}" Paste it into your AI chat (Copilot, Claude Code, Cursor or Codex). When the AI writes proposals.md, the review opens: check the map and approve it.`,
+    'Open the guide',
+  );
+  if (pick === 'Open the guide') await vscode.window.showTextDocument(vscode.Uri.file(file));
+}
+
+/** Not Kiro: say once what works without it, and offer the way to a first architecture. */
+async function noticeWithoutKiro(context) {
+  if (context.globalState.get('doppel.toldWithoutKiro')) return;
+  await context.globalState.update('doppel.toldWithoutKiro', true);
+  const root = workspaceRoot();
+  const offer = root && !anyAi.hasArchitecture(root);
+  const pick = await vscode.window.showInformationMessage(anyAi.WITHOUT_KIRO, ...(offer ? ['Map this project with your AI'] : []));
+  if (pick === 'Map this project with your AI') await mapWithAnyAi(context);
+}
+
 /** Once per project: ask, and remember the answer. Never writes without a yes. */
 async function offerSetup(context) {
   const root = workspaceRoot();
@@ -795,6 +827,11 @@ function activate(context) {
     }),
 
     vscode.commands.registerCommand('doppel.init', () => setUpProject(context)),
+
+    vscode.commands.registerCommand('doppel.mapWithAnyAi', () => mapWithAnyAi(context).catch((err) => {
+      say(`map with any AI failed: ${err && err.message ? err.message : err}`);
+      vscode.window.showErrorMessage('Doppelgeist: could not prepare the guide for your AI. See Output > Doppelgeist.');
+    })),
 
     vscode.commands.registerCommand('doppel.cleanArchitecture', () => cleanArchitectureCommand().catch((err) => {
       say(`clean failed: ${err && err.message ? err.message : err}`);
@@ -863,7 +900,13 @@ function activate(context) {
   if (root && isSetUp(root).ready) {
     ensureServer(context).catch((err) => say(`server failed to start: ${err && err.message ? err.message : err}`));
   }
-  offerSetup(context).catch((err) => say(`setup offer failed: ${err && err.message ? err.message : err}`));
+  // Kiro's setup (steering, hooks, MCP) only helps in Kiro. Elsewhere: one notice, and the way in.
+  if (anyAi.isKiro(vscode.env.appName)) {
+    offerSetup(context).catch((err) => say(`setup offer failed: ${err && err.message ? err.message : err}`));
+  } else {
+    say(`editor is ${vscode.env.appName}, not Kiro`);
+    noticeWithoutKiro(context).catch((err) => say(`notice failed: ${err && err.message ? err.message : err}`));
+  }
 }
 
 async function deactivate() {
