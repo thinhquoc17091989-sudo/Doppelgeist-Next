@@ -271,3 +271,20 @@ export const alreadyAsked = (b: Budget, about: string): boolean => b.asked[about
 export function spend(b: Budget, about: string): Budget {
   return { ...b, calls: b.calls + 1, changed: [], asked: { ...b.asked, [about]: b.version } };
 }
+
+/**
+ * The Generate dialog's list: every block of the view. A block already drawn inside (an inner diagram or its
+ * behaviour views) is ticked only when the dialog was opened on it; then Redraw starts ticked, because without
+ * it Generate keeps what is drawn and changes nothing. Opened on a block, only that block: opened on Reservations,
+ * Reservation settings (code, nothing drawn yet) came ticked too and was generated unasked. Opened on the canvas,
+ * what is missing: the blocks with code not drawn yet, or all of them when none has code.
+ */
+export function generateChoices(elements: readonly Element[], focus?: string): { rows: Array<{ id: string; checked: boolean; drawn: boolean }>; anyCode: boolean; redraw: boolean } {
+  const anyCode = elements.some((e) => !!e.code?.length);
+  const rows = elements.map((e) => ({
+    id: e.id,
+    drawn: !!e.detail,
+    checked: focus ? e.id === focus : !e.detail && (anyCode ? !!e.code?.length : true),
+  }));
+  return { rows, anyCode, redraw: rows.some((r) => r.checked && r.drawn) };
+}

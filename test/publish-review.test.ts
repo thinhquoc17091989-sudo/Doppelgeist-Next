@@ -12,7 +12,7 @@ import { createServer, type ViteDevServer } from 'vite';
 // @ts-expect-error plain .mjs modules, no types
 import { writeExport } from '../dev/export.mjs';
 // @ts-expect-error
-import { pageIdOf, readPublishSettings, savePublishSettings } from '../publish/settings.mjs';
+import { pageIdOf, readPublishSettings, savePublishSettings, whereLink, whereOf } from '../publish/settings.mjs';
 // @ts-expect-error
 import { checkConnection, twgRunner } from '../publish/confluence.mjs';
 // @ts-expect-error
@@ -81,6 +81,21 @@ describe('publish settings, saved from the dialog', () => {
     expect(r.error).toMatch(why);
     expect(r.field).toBe(field);
     expect(existsSync(settingsPath())).toBe(false);
+  });
+
+  it('read where to publish from one link: the space\'s, or a page\'s to publish under', () => {
+    expect(whereOf(`https://${SITE}/wiki/spaces/BE/overview?homepageId=14090539`)).toEqual({ site: SITE, space: 'BE' });
+    expect(whereOf(`https://${SITE}/wiki/spaces/BE/pages/123/Software+design`)).toEqual({ site: SITE, space: 'BE', parentId: '123' });
+    expect(whereOf(`${SITE}/wiki/spaces/~5f1a/pages/edit-v2/77`)).toEqual({ site: SITE, space: '~5f1a', parentId: '77' });
+    for (const bad of ['', 'the architecture space', `https://${SITE}/wiki/x/AbCd`]) expect(whereOf(bad)).toMatchObject({ field: 'where', error: expect.stringMatching(/address bar/) });
+    expect(whereLink({ site: SITE, space: 'BE', parentId: '123' })).toBe(`https://${SITE}/wiki/spaces/BE/pages/123`);
+    expect(whereLink({ site: SITE, space: 'BE' })).toBe(`https://${SITE}/wiki/spaces/BE`);
+    // Saved from the link: the same file as from the three fields
+    const r = savePublishSettings(root, { target: 'confluence', auto: false, confluence: { where: `https://${SITE}/wiki/spaces/PHASE/pages/424242/Architecture`, title: 'Shop architecture', jiraProject: 'PA', label: '' } });
+    expect(r.error).toBeUndefined();
+    expect(JSON.parse(readFileSync(settingsPath(), 'utf8')).confluence).toEqual({ site: SITE, space: 'PHASE', parentId: '424242', title: 'Shop architecture', jiraProject: 'PA', label: 'phase-advisor-architecture' });
+    const bad = savePublishSettings(root, { target: 'confluence', auto: false, confluence: { where: 'nowhere', title: 'x' } });
+    expect(bad.field).toBe('where');
   });
 
   it('read a page id from a link, a ?pageId= link or the bare id', () => {
@@ -234,6 +249,14 @@ describe('the review server', () => {
     expect(r.ok).toBe(true);
     const got = await (await fetch(`${base}/api/publish/settings`)).json();
     expect(got.settings.confluence).toMatchObject({ site: SITE, parentId: '424242' });
+    expect(got.where).toBe(`https://${SITE}/wiki/spaces/PHASE/pages/424242`);
+  });
+
+  it('says what a pasted link means, writing nothing', async () => {
+    const ok = await (await fetch(`${base}/api/publish/where?link=${encodeURIComponent(`https://${SITE}/wiki/spaces/BE/overview`)}`)).json();
+    expect(ok).toEqual({ ok: true, site: SITE, space: 'BE' });
+    const bad = await (await fetch(`${base}/api/publish/where?link=nowhere`)).json();
+    expect(bad).toMatchObject({ ok: true, field: 'where', error: expect.stringMatching(/address bar/) });
   });
 
   it('refuses a request from another site\'s page', async () => {

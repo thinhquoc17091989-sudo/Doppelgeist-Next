@@ -136,7 +136,7 @@ export async function publish({ exp, settings, run, log = () => {}, onPage = () 
     let n = 0;
     /** The version a write made: from its reply, else from one read of the page that writes nothing. */
     const versionOf = (reply, id) => versionIn(reply.json) ?? versionIn(run(['confluence', 'content', 'get', id, '--detail', 'outline', '--include-metadata']).json) ?? null;
-    const upsert = ({ title, view, body }, parentId) => {
+    const upsert = ({ title, view, body }, parentId, projectLabel = null) => {
       onPage({ title, view, state: 'writing' });
       const file = join(dir, `page-${++n}.html`);
       writeFileSync(file, body, 'utf8');
@@ -162,6 +162,11 @@ export async function publish({ exp, settings, run, log = () => {}, onPage = () 
         id = page.id;
         state = 'updated';
       }
+      // the Jira project key as a label on the parent, on every publish: Phase Advisor finds the pages of a project by it in any space
+      if (projectLabel) {
+        const keyed = run(['confluence', 'content', 'labels', 'add', '--id', id, '--label', projectLabel]);
+        if (keyed.status !== 0) throw new PublishStop(`Labelling "${title}" with ${projectLabel} failed: ${keyed.error}`);
+      }
       const done = { title, view, state, id, version: versionOf(reply, id), url: pageUrl(s.site, id), hash: bodyHash(body) };
       written.push(done);
       onPage(done);
@@ -169,7 +174,7 @@ export async function publish({ exp, settings, run, log = () => {}, onPage = () 
       return id;
     };
     const [project, ...views] = publishPages(exp, s, skip);
-    const parentId = upsert(project, s.parentId);
+    const parentId = upsert(project, s.parentId, s.jiraProject ? s.jiraProject.toLowerCase() : null);
     for (const v of views) upsert(v, parentId);
     return { pages: written.length, parentId, written };
   } catch (err) {

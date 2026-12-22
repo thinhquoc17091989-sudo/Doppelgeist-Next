@@ -33,7 +33,7 @@ import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
 import { cleanArchitecture } from '../bin/clean-architecture.mjs';
 import { EXPORT_REL, writeExport } from './export.mjs';
-import { publishDefaults, publishSettings, readPublishSettings, savePublishSettings } from '../publish/settings.mjs';
+import { publishDefaults, publishSettings, readPublishSettings, savePublishSettings, whereLink, whereOf } from '../publish/settings.mjs';
 import { checkConnection, PublishStop, twgRunner } from '../publish/confluence.mjs';
 import { lastPublished, readPublishLog } from '../publish/log.mjs';
 import { publishJobs } from '../publish/job.mjs';
@@ -869,14 +869,19 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (writes && origin && origin !== `http://${req.headers.host}`) return sendJson(res, 403, { ok: false, error: 'Publishing is only run from the review page itself.' });
             if (path === '/api/publish/settings' && req.method === 'GET') {
               const r = readPublishSettings(root);
-              return sendJson(res, 200, { ok: true, settings: r.settings ?? null, error: r.error ?? null, field: r.field ?? null, raw: r.error ? r.raw ?? null : null, defaults: publishDefaults(root) });
+              return sendJson(res, 200, { ok: true, settings: r.settings ?? null, error: r.error ?? null, field: r.field ?? null, raw: r.error ? r.raw ?? null : null, defaults: publishDefaults(root), where: whereLink(r.settings?.confluence ?? r.raw?.confluence) });
             }
             if (path === '/api/publish/settings' && req.method === 'POST') {
               const body = JSON.parse((await readBody(req)) || '{}');
               const r = savePublishSettings(root, body.settings);
               if (r.error) return sendJson(res, 400, { ok: false, error: r.error, field: r.field });
               emitAll({ type: 'publish-status' });
-              return sendJson(res, 200, { ok: true, settings: r.settings });
+              return sendJson(res, 200, { ok: true, settings: r.settings, where: whereLink(r.settings.confluence) });
+            }
+            // What a pasted link means, as the dialog's field is typed in: reads nothing, writes nothing
+            if (path === '/api/publish/where' && req.method === 'GET') {
+              const link = new URL(req.url, 'http://x').searchParams.get('link') ?? '';
+              return sendJson(res, 200, { ok: true, ...whereOf(link) });
             }
             if (path === '/api/publish/check' && req.method === 'POST') {
               const { settings, error } = readPublishSettings(root);

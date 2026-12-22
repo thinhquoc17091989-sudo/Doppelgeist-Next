@@ -89,6 +89,33 @@ export function publishDefaults(root) {
   return { target: 'confluence', auto: false, confluence: { site: '', space: '', title: `${basename(root)} architecture`, label: DEFAULT_LABEL } };
 }
 
+const ASK_LINK = 'Paste the link of the Confluence space, or of the page to publish under, from the browser\'s address bar.';
+
+/**
+ * Where to publish, from one link as the browser's address bar shows it: the space's
+ * (`https://site/wiki/spaces/BE/overview`) or a page's in it (`…/wiki/spaces/BE/pages/123/Title`, the
+ * project page then goes under that page). `{ site, space, parentId? }`, or `{ error, field: 'where' }`.
+ */
+export function whereOf(link) {
+  const v = String(link ?? '').trim();
+  if (!v) return { error: ASK_LINK, field: 'where' };
+  let url;
+  try { url = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`); } catch { return { error: ASK_LINK, field: 'where' }; }
+  const site = host(url.host);
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(site)) return { error: ASK_LINK, field: 'where' };
+  let space = /\/wiki\/spaces\/([^/?#]+)/.exec(url.pathname)?.[1];
+  try { space = space && decodeURIComponent(space); } catch { space = undefined; }
+  if (!space || !/^[A-Za-z0-9_~-]{1,64}$/.test(space)) return { error: `That link names no space: a space's or a page's link has /wiki/spaces/ in it. ${ASK_LINK}`, field: 'where' };
+  const parentId = /\/pages\/(?:edit-v2\/|edit\/)?(\d{1,20})(?:[/?#]|$)/.exec(url.pathname)?.[1] ?? url.searchParams.get('pageId') ?? undefined;
+  return { site, space, ...(parentId && /^\d{1,20}$/.test(parentId) ? { parentId } : {}) };
+}
+
+/** The link the dialog shows for saved settings: the space's, or the parent page's. '' when there is no site or space. */
+export function whereLink(c) {
+  if (!c || typeof c !== 'object' || !c.site || !c.space) return '';
+  return `https://${host(c.site)}/wiki/spaces/${encodeURIComponent(c.space)}${c.parentId ? `/pages/${c.parentId}` : ''}`;
+}
+
 /**
  * A page link or id as the page id: `…/pages/123456/Title`, `…?pageId=123456` or `123456`. A link on
  * another host than `site` is refused: the parent page must be on the site publish sends to.
@@ -120,7 +147,15 @@ export function savePublishSettings(root, raw) {
     const secret = secretIn(target, own);
     if (secret) return secret;
     const o = {};
+    // One link for where to publish: it gives the site, the space and the page to publish under.
+    if (own.where !== undefined) {
+      const w = whereOf(own.where);
+      if (w.error) return w;
+      o.site = w.site; o.space = w.space;
+      if (w.parentId) o.parentId = w.parentId;
+    }
     for (const [k, v] of Object.entries(own)) {
+      if (own.where !== undefined && ['where', 'site', 'space', 'parentId'].includes(k)) continue;
       const t = typeof v === 'string' ? v.trim() : v;
       if (t === '' && k !== 'site' && k !== 'space' && k !== 'title') continue;
       o[k] = t;

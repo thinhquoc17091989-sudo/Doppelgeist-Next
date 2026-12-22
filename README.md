@@ -203,9 +203,10 @@ logs in for you, and never asks for, shows or stores a token or a password.
 
 **From the review.** Press **⇪ Publish**. The first time, it opens **Publish settings**:
 
-- the Confluence site (a link to any page on it works too), the space key, and optionally the
-  parent page the project page goes under (its link or its id);
-- the page title, and optionally a Jira project key, so a Jira app finds the pages;
+- **Where to publish**: paste the link of the Confluence space from the browser's address bar, or the
+  link of a page in it to publish under; the line below the field shows the site, space and page it read;
+- the **Jira project**, the key in your issue numbers (ECU for ECU-12): Phase Advisor finds the pages
+  by it, in any space; and the page title;
 - **Publish after every approval**, off by default; under **More**, the label the pages are found by.
 
 **Check connection** makes one read of the space and says whether twg is installed, logged in to

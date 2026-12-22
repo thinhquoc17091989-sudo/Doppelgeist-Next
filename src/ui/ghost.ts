@@ -22,7 +22,7 @@
 import type { ElementKind, Model } from '../core/model.ts';
 import { KINDS, PACKS, firstSubtype, isPackId, kindLabel, type Pack, type PackId } from '../core/packs.ts';
 import {
-  BATCH, PAUSE_MS, SESSION_LIMIT, alreadyAsked, dropBlocks, dueForCheck, emptyBudget, ghostId, isOpen,
+  BATCH, PAUSE_MS, SESSION_LIMIT, alreadyAsked, dropBlocks, dueForCheck, emptyBudget, generateChoices, ghostId, isOpen,
   keepBlocks, kiroUnit, noteChange, pendingOf, spend, withGhosts,
   type Budget, type GhostMode, type GhostUnit,
 } from '../core/ghost.ts';
@@ -154,6 +154,8 @@ export interface InnerStart {
   views?: boolean;
   /** The project's behaviour views already, so Kiro draws none of them again. */
   existing?: string[];
+  /** Redraw: this block's own views (architecture/….seq.md), to draw again from the code as it is now. */
+  redraw?: string[];
 }
 
 type AskKind = 'next' | 'check' | 'review' | 'sketch' | 'inner';
@@ -521,7 +523,7 @@ export function createGhostMode(host: GhostHost) {
       nextInner();
       return;
     }
-    await send(r, 'inner', r.views ? `Behaviour of ${r.block}` : `Inside ${r.block}`, { block: r.block, parent: r.parent, code: r.code, existing: r.existing ?? [], ...(r.views ? { views: true } : {}) },
+    await send(r, 'inner', r.views ? `Behaviour of ${r.block}` : `Inside ${r.block}`, { block: r.block, parent: r.parent, code: r.code, existing: r.existing ?? [], ...(r.views ? { views: true } : {}), ...(r.redraw?.length ? { redraw: r.redraw } : {}) },
       null, { parent, block: id, name: r.file, ...(r.views ? { views: true } : {}), ...(r.code.length ? { mapped: true } : {}), ...(deep !== undefined ? { deep } : {}), ...(force ? { force: true } : {}),
         // Views that exist already: only once one of them says something else is it Kiro's answer.
         ...(r.views && force ? { was: { ...host.textsUnder(`${r.file}.`), ...host.textsUnder(`${r.file}/`) } } : {}) });
@@ -651,11 +653,12 @@ export function createGhostMode(host: GhostHost) {
     const f = host.file() ?? host.drawable();
     if (!f) return;
     closeInnerPicker();
-    // Those with an inside already are listed too, unticked: chosen with Everything inside, what is missing
-    // in them is drawn, or all of it again with Redraw.
-    const blocks = f.model.elements.filter((e) => !e.detail || !!e.code?.length);
-    if (!blocks.some((e) => !e.detail) && !blocks.length) { say('Every block here has an inner diagram already.'); return; }
-    const anyCode = blocks.some((e) => e.code?.length);
+    // Every block is listed: those with an inside already too, so their behaviour views or inner diagram can be
+    // drawn again (Redraw), or what is missing in them drawn (Everything inside).
+    const blocks = f.model.elements;
+    if (!blocks.length) { say('This diagram has no blocks yet.'); return; }
+    const choice = generateChoices(blocks, focus);
+    const anyCode = choice.anyCode;
     const box = div('gPick');
     box.setAttribute('role', 'dialog');
     box.append(div('gPickHead', 'Generate with Kiro'),
@@ -666,13 +669,19 @@ export function createGhostMode(host: GhostHost) {
     const all = document.createElement('input');
     all.type = 'checkbox';
     allRow.append(all, span('', 'All'), span('gPickHint', `${blocks.length} block${blocks.length === 1 ? '' : 's'}`));
+    const redoRow = document.createElement('label');
+    redoRow.className = 'gPickRow gPickDeep gPickRedo';
+    const redo = document.createElement('input');
+    redo.type = 'checkbox';
+    redoRow.append(redo, span('', 'Redraw what is already drawn'), span('gPickHint', 'otherwise kept'));
+    redo.checked = choice.redraw;
     const list = div('gPickList');
     for (const e of blocks) {
       const row = document.createElement('label');
       row.className = 'gPickRow';
       const cb = document.createElement('input');
       cb.type = 'checkbox';
-      cb.checked = e.detail ? e.id === focus : focus ? e.id === focus || !!e.code?.length : anyCode ? !!e.code?.length : true;
+      cb.checked = choice.rows.find((r) => r.id === e.id)?.checked ?? false;
       // What it will get: a block of one module gets its behaviour views, not a diagram of one block.
       const n = e.code?.length ?? 0;
       const views = host.innerKind(e.id) === 'behaviour';
@@ -680,6 +689,8 @@ export function createGhostMode(host: GhostHost) {
       row.append(cb, span('gPickName', e.name), span(`gPickHint${views ? ' views' : ''}`, has || (views ? 'behaviour views' : n ? `inner diagram · ${n} code path${n === 1 ? '' : 's'}` : 'inner diagram')));
       list.append(row);
       boxes.push({ id: e.id, cb });
+      // ticking a block that is drawn inside already means drawing it again: without Redraw nothing would change
+      if (e.detail) cb.addEventListener('change', () => { if (cb.checked) redo.checked = true; });
     }
     // All the way down: each one's inner diagram, then the blocks in it, to their behaviour views.
     const deepRow = document.createElement('label');
@@ -687,11 +698,6 @@ export function createGhostMode(host: GhostHost) {
     const deep = document.createElement('input');
     deep.type = 'checkbox';
     deepRow.append(deep, span('', 'Everything inside, down to behaviour views'), span('gPickHint', `up to ${DEEPEST} levels`));
-    const redoRow = document.createElement('label');
-    redoRow.className = 'gPickRow gPickDeep gPickRedo';
-    const redo = document.createElement('input');
-    redo.type = 'checkbox';
-    redoRow.append(redo, span('', 'Redraw what is already drawn'), span('gPickHint', 'otherwise kept'));
     const go = button('gPickGo', '');
     const count = () => {
       const n = boxes.filter((b) => b.cb.checked).length;
@@ -1609,7 +1615,7 @@ export function createGhostMode(host: GhostHost) {
       window.setTimeout(() => {
         if (asking !== mine) return; // the answer came, or the ask was stopped or replaced
         const why = mine.inner?.views
-          ? `Kiro finished and drew no new behaviour view of ${mine.label.replace(/^Behaviour of /, '')}.${said}`
+          ? mine.inner.force ? `Kiro finished and left the behaviour views of ${mine.label.replace(/^Behaviour of /, '')} as they were.${said}` : `Kiro finished and drew no new behaviour view of ${mine.label.replace(/^Behaviour of /, '')}.${said}`
           : `Kiro finished without adding anything to “${mine.label}”.${said}`;
         stopWaiting(why);
         host.toast(why);

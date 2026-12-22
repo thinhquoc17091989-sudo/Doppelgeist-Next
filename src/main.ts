@@ -283,7 +283,11 @@ const ghost = createGhostMode({
         return `${e.name} has its behaviour drawn already: opened it.`;
       }
       draw();
-      return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: withBuiltCode([e])[0]!.code ?? [], views: true, existing };
+      // Redraw: its own views are what is asked for, not views to leave alone. Listed as existing, Kiro was
+      // told not to draw them again and wrote nothing, and their ⚠ (code changed since drawn) stayed.
+      const own = force ? drawn : [];
+      return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: withBuiltCode([e])[0]!.code ?? [], views: true,
+        existing: existing.filter((n) => !own.includes(n)), ...(own.length ? { redraw: own } : {}) };
     }
     if (!force && (e.detail || state.files.some((x) => x.name === name))) return `${e.name} already has an inner diagram: right-click it to open it.`;
     // The block opens into its inner diagram from now on (linkInside: not a change to this diagram).
@@ -7614,7 +7618,8 @@ function openExportDialog(): void {
 
 type PublishConf = { site: string; space: string; parentId?: string; title: string; label?: string; jiraProject?: string };
 type PublishSettingsJson = { target: 'confluence'; auto: boolean; confluence: PublishConf };
-type PublishSettingsReply = { settings: PublishSettingsJson | null; error: string | null; field: string | null; raw: unknown; defaults: PublishSettingsJson };
+type PublishSettingsReply = { settings: PublishSettingsJson | null; error: string | null; field: string | null; raw: unknown; defaults: PublishSettingsJson; where?: string };
+type WhereReply = { site?: string; space?: string; parentId?: string; error?: string };
 type PublishSummary = { at: string; ok: boolean; trigger: string; reason: string | null; version: number | null; site: string; space: string };
 type PublishStatusJson = { setUp: boolean; auto: boolean; running: boolean; site: string | null; space: string | null; last: PublishSummary | null; lastGood: PublishSummary | null; lastApproval: string | null; publishedSinceApproval: boolean };
 type PublishPage = { title: string; view: string | null; state: string; id?: string; version?: number | null; url?: string };
@@ -7650,6 +7655,8 @@ async function refreshPublishStatus(): Promise<void> {
   el.classList.toggle('stale', !s.running && !(s.lastGood && s.publishedSinceApproval));
   // The whole line in the tooltip too: on a narrow toolbar only the dot may show.
   el.title = `${text}. Confluence: ${s.site}, space ${s.space}${s.auto ? '. Publishes after every approval.' : '.'}`;
+  // The status is a dot on the Publish button: its words are the button's tooltip.
+  $('#btnPublish').title = `${el.title} Click to publish, or to change where.`;
   if (s.last && !s.last.ok && s.last.trigger === 'approve' && !s.running) showPublishNotice(s.last.reason ?? 'no reason given.', s.last.at);
 }
 
@@ -7749,19 +7756,19 @@ function openPublishSettings(r: PublishSettingsReply): void {
   const raw = (r.raw && typeof r.raw === 'object' ? r.raw : {}) as Partial<PublishSettingsJson>;
   const start: PublishSettingsJson = r.settings ?? { ...r.defaults, ...(typeof raw.auto === 'boolean' ? { auto: raw.auto } : {}), confluence: { ...r.defaults.confluence, ...(raw.confluence && typeof raw.confluence === 'object' ? raw.confluence : {}) } };
   const { box, close } = publishFrame('Publish settings', 'pubSettings');
-  box.append(elt('div', 'dlgNote pubLead', 'Where Doppelgeist publishes the approved architecture: one Confluence page for the project, holding model.json, and one page under it per view.'));
+  box.append(elt('div', 'dlgNote pubLead', 'Doppelgeist publishes the approved architecture to Confluence: one page for the project, holding model.json, and one page under it per view.'));
   const fileErr = elt('div', 'fieldErr fileErr');
   box.append(fileErr);
   const form = elt('form', 'pubForm');
   form.noValidate = true;
   const inputs = new Map<string, HTMLInputElement>();
   const errs = new Map<string, HTMLElement>();
-  const field = (parent: HTMLElement, key: keyof PublishConf, label: string, hint: string, placeholder = '') => {
+  const field = (parent: HTMLElement, key: 'where' | keyof PublishConf, label: string, hint: string, placeholder = '') => {
     const wrap = elt('label', 'pubField');
     wrap.append(elt('span', 'pubLabel', label));
     const input = elt('input');
     input.type = 'text'; input.name = key; input.placeholder = placeholder; input.spellcheck = false; input.autocomplete = 'off';
-    input.value = String(start.confluence[key] ?? '');
+    input.value = key === 'where' ? (r.where ?? '') : String(start.confluence[key] ?? '');
     wrap.append(input);
     if (hint) wrap.append(elt('span', 'pubHint', hint));
     const err = elt('span', 'fieldErr');
@@ -7771,11 +7778,27 @@ function openPublishSettings(r: PublishSettingsReply): void {
     input.addEventListener('input', () => { err.textContent = ''; input.classList.remove('bad'); });
     parent.append(wrap);
   };
-  field(form, 'site', 'Confluence site', 'A link to any page on it works too: it is cut to the site.', 'mycompany.atlassian.net');
-  field(form, 'space', 'Space key', 'The key of the space the pages go in.', 'PHASE');
-  field(form, 'parentId', 'Parent page (optional)', 'A link to the page, or its id. The project page goes under it.', 'https://mycompany.atlassian.net/wiki/spaces/PHASE/pages/123456');
+  field(form, 'where', 'Where to publish', 'Paste the link of the Confluence space, or of the page to publish under, from the browser\'s address bar.', 'https://mycompany.atlassian.net/wiki/spaces/PHASE/overview');
+  // What the link was read as, while it is typed: the site, the space, and the page the project page goes under
+  const whereInput = inputs.get('where')!;
+  const whereLine = elt('span', 'pubLink');
+  whereInput.parentElement!.insertBefore(whereLine, errs.get('where')!);
+  let asked = 0;
+  const readWhere = async () => {
+    const n = ++asked;
+    const link = whereInput.value.trim();
+    if (!link) { whereLine.textContent = ''; whereLine.className = 'pubLink'; return; }
+    let w: WhereReply;
+    try { w = await (await fetch(`/api/publish/where?link=${encodeURIComponent(link)}`)).json() as WhereReply; } catch { return; }
+    if (n !== asked) return;
+    whereLine.className = `pubLink ${w.error ? 'bad' : 'ok'}`;
+    whereLine.textContent = w.error ? w.error : `✓ ${w.site} · space ${w.space} · ${w.parentId ? `under page ${w.parentId}` : 'at the top of the space'}`;
+  };
+  let whereTimer = 0;
+  whereInput.addEventListener('input', () => { clearTimeout(whereTimer); whereTimer = window.setTimeout(() => void readWhere(), 200); });
+  void readWhere();
+  field(form, 'jiraProject', 'Jira project', 'The key in your Jira issue numbers, such as ECU for ECU-12. Phase Advisor finds the pages by it.', 'ECU');
   field(form, 'title', 'Page title', 'The project page\'s title; each view\'s page adds the view to it.');
-  field(form, 'jiraProject', 'Jira project key (optional)', 'So a Jira app finds the pages.', 'PA');
   const autoWrap = elt('label', 'pubAuto');
   const auto = elt('input');
   auto.type = 'checkbox'; auto.checked = start.auto;
@@ -7786,7 +7809,7 @@ function openPublishSettings(r: PublishSettingsReply): void {
   form.append(autoWrap, autoErr);
   const more = elt('details', 'pubMore');
   more.append(elt('summary', '', 'More'));
-  field(more, 'label', 'Label', 'Publish finds its pages by this label and their title.', 'phase-advisor-architecture');
+  field(more, 'label', 'Label', 'Publish finds its pages by this label and their title. Phase Advisor looks for phase-advisor-architecture: change it only if you do not use Phase Advisor.', 'phase-advisor-architecture');
   form.append(more);
   box.append(form);
   box.append(elt('div', 'dlgNote', 'Saved to .doppel/publish.json, which is committed with the project. It holds no secret: publishing uses your own twg login, from twg login in a terminal.'));
@@ -7794,29 +7817,38 @@ function openPublishSettings(r: PublishSettingsReply): void {
   box.append(checkLine);
 
   const collect = (): PublishSettingsJson => ({ target: 'confluence', auto: auto.checked, confluence: Object.fromEntries([...inputs].map(([k, i]) => [k, i.value])) as unknown as PublishConf });
+  // The link holds the site, the space and the parent page: a message about any of them belongs beside it
+  const fieldOf = (k: string | null | undefined) => (k === 'site' || k === 'space' || k === 'parentId' ? 'where' : k ?? '');
+  const keyNote = elt('div', 'dlgNote pubKeyNote');
+  box.insertBefore(keyNote, checkLine);
   let saved = r.settings ? JSON.stringify(collect()) : '';
+  // what the server saved: the form holds the link, the settings hold the site, the space and the parent page
+  let savedSettings: PublishSettingsJson | null = r.settings;
   const dirty = () => JSON.stringify(collect()) !== saved;
   const clearErrs = () => { fileErr.textContent = ''; for (const e of errs.values()) e.textContent = ''; for (const i of inputs.values()) i.classList.remove('bad'); };
   const save = async (): Promise<boolean> => {
     clearErrs();
     try {
-      const res = await postJson<{ ok: boolean; error?: string; field?: string; settings?: PublishSettingsJson }>('/api/publish/settings', { settings: collect() });
+      const res = await postJson<{ ok: boolean; error?: string; field?: string; settings?: PublishSettingsJson; where?: string }>('/api/publish/settings', { settings: collect() });
       if (!res.json.ok) {
-        const where = errs.get(res.json.field ?? '') ?? fileErr;
+        const where = errs.get(fieldOf(res.json.field)) ?? fileErr;
         where.textContent = res.json.error ?? 'Not saved.';
-        const input = inputs.get(res.json.field ?? '');
+        const input = inputs.get(fieldOf(res.json.field));
         if (input) { input.classList.add('bad'); input.focus(); if (res.json.field === 'label') more.open = true; }
         return false;
       }
       // What the server made of it: a link cut to the host, a page link to its id.
       const s = res.json.settings!;
-      for (const [k, i] of inputs) i.value = String(s.confluence[k as keyof PublishConf] ?? '');
+      savedSettings = s;
+      for (const [k, i] of inputs) i.value = k === 'where' ? (res.json.where ?? i.value) : String(s.confluence[k as keyof PublishConf] ?? '');
+      void readWhere();
+      keyNote.textContent = s.confluence.jiraProject ? '' : 'Saved without a Jira project: Phase Advisor then finds these pages only when the space key or the page title holds the project key.';
       saved = JSON.stringify(collect());
       void refreshPublishStatus();
       return true;
     } catch { fileErr.textContent = 'The project server did not answer: nothing was saved.'; return false; }
   };
-  if (r.error) { const where = errs.get(r.field ?? '') ?? fileErr; where.textContent = r.error; inputs.get(r.field ?? '')?.classList.add('bad'); }
+  if (r.error) { const where = errs.get(fieldOf(r.field)) ?? fileErr; where.textContent = r.error; inputs.get(fieldOf(r.field))?.classList.add('bad'); }
 
   const acts = elt('div', 'dlgActs');
   const cancel = elt('button', 'dlgBtn', 'Cancel');
@@ -7828,7 +7860,7 @@ function openPublishSettings(r: PublishSettingsReply): void {
   cancel.addEventListener('click', close);
   // A check reaches only the saved site: unsaved changes are saved first.
   check.addEventListener('click', () => void busyWhile([check, go], async () => { if (dirty() && !(await save())) return; relabel(); await runCheck(checkLine); }));
-  go.addEventListener('click', () => void busyWhile([check, go], async () => { if (await save()) { close(); openPublishDialog(JSON.parse(saved) as PublishSettingsJson); } }));
+  go.addEventListener('click', () => void busyWhile([check, go], async () => { if (await save() && savedSettings) { close(); openPublishDialog(savedSettings); } }));
   form.addEventListener('submit', (e) => { e.preventDefault(); go.click(); });
   acts.append(cancel, check, go);
   box.append(acts);

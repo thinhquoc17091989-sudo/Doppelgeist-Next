@@ -26,6 +26,12 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
   const already = existing.length
     ? `These behaviour views exist already: ${existing.join(', ')}. Do not draw one of them again: draw only what they do not show. `
     : '';
+  // Redraw: the block's own views, drawn again from its code as it is now, or said to still match.
+  const redraw = (Array.isArray(ask.redraw) ? ask.redraw : []).slice(0, 12).map((x) => clean(x, 160)).filter(Boolean);
+  const again = redraw.length
+    ? `Its views ${redraw.join(', ')} were drawn before: redraw each from the code as it is now, in the same file, keeping a step's id where it is the same step. `
+      + `One that, having read the code, still shows what it does: leave its file as it is and call confirm_unchanged with its path without .md (for instance "${redraw[0].replace(/^architecture\//, '').replace(/\.md$/i, '')}") and one line saying why, so the review stops warning that it may be out of date. `
+    : '';
 
   // One module: drawing inside it as blocks only drew it again, so its behaviour is drawn instead
   // (core/inner.ts, innerKindOf). Only the views its code really has, each from the code.
@@ -37,7 +43,7 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
       + `a state machine (states with a transition table or a switch) as architecture/${target}.state.md, each state preceded by a "%% id:" line and a "%% at:" line holding the line of code that handles it, copied exactly; `
       + `the order it works in with its neighbours in ${parent} (what it calls, the events it sends and receives, a periodic step) as architecture/${target}.seq.md, with those blocks as participants; `
       + `an algorithm or decision logic as architecture/${target}.activity.md, a mermaid flowchart TD of its steps [Step] and decisions {Question?} from start((start)) to end((end)), each node preceded by a "%% id:" line and a "%% at:" line holding the line of code it is ("%% at: if self.waypoints.is_empty() {"), copied exactly from the file, so a click on it lands there (a line the file has more than once, with its function first: "%% at: update | if !self.initialised {"). `
-      + already
+      + already + again
       // A 50-line module that looks a status up and returns it got a three-step flow and a
       // sequence of one call (the hotel's reservation state machine): files nobody needs to review.
       + 'Draw a view only when it shows a reviewer something the names do not: a flow with a decision or a loop, '

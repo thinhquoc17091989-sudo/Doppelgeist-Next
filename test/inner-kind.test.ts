@@ -54,6 +54,15 @@ describe('what Kiro is asked', () => {
     expect(r.request).toContain('add a link the other way labelled with what is returned');
   });
 
+  it('Redraw asks for the block\'s own views again, or to say they still match', () => {
+    const own = ['architecture/elevator/car-ctrl/car-door.seq.md'];
+    const r = ghostRequest({ path: 'drafts/elevator/car-ctrl/car-door.md', ask: { ...ask, views: true, existing: ['architecture/hall.state.md'], redraw: own } });
+    expect(r.request).toContain('redraw each from the code as it is now');
+    expect(r.request).toContain('confirm_unchanged');
+    expect(r.request).toContain('"elevator/car-ctrl/car-door.seq"');
+    expect(ghostRequest({ path: 'drafts/elevator/car-ctrl/car-door.md', ask: { ...ask, views: true } }).request).not.toContain('confirm_unchanged');
+  });
+
   it('has nothing to ask without a block', () => {
     expect(ghostRequest({ path: 'drafts/x.md', ask: { kind: 'inner', views: true } }).request).toBeUndefined();
   });

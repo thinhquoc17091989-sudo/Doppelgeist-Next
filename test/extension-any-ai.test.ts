@@ -51,11 +51,11 @@ describe('map this project with your AI', () => {
     const m = parse(example);
     const byKey = Object.fromEntries(m.elements.map((e) => [e.alias, e]));
     expect(Object.keys(byKey).sort()).toEqual(['Api', 'Billing', 'Db', 'Payments', 'Reservations', 'Rider']);
-    expect([byKey.Rider.kind, byKey.Db.kind, byKey.Payments.kind, byKey.Api.kind]).toEqual(['ui', 'store', 'external', 'component']);
+    expect([byKey.Rider!.kind, byKey.Db!.kind, byKey.Payments!.kind, byKey.Api!.kind]).toEqual(['ui', 'store', 'external', 'component']);
     expect(m.elements.every((e) => e.status === 'proposed')).toBe(true);
-    expect(byKey.Api.req).toEqual(['R1', 'R2']);
-    expect(byKey.Reservations.code).toEqual(['src/reservations/', 'test/reservations/']);
-    expect(byKey.Payments.code ?? []).toEqual([]);
+    expect(byKey.Api!.req).toEqual(['R1', 'R2']);
+    expect(byKey.Reservations!.code).toEqual(['src/reservations/', 'test/reservations/']);
+    expect(byKey.Payments!.code ?? []).toEqual([]);
     expect(m.links).toHaveLength(5);
     expect(parseRequirementStatements(example).map((r) => r.id)).toEqual(['R1', 'R2']);
   });

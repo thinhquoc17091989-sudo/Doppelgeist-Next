@@ -7,7 +7,7 @@ import { parse, print } from '../src/core/mermaid.ts';
 import { addElement, addLink, approvedOnly, acceptAll, deleteElement, overlay, setKind } from '../src/core/review.ts';
 import { PACKS, detectPack, kindLabel } from '../src/core/packs.ts';
 import {
-  alreadyAsked, dropBlocks, dueForCheck, emptyBudget, firstWord, ghostId, hintUnit, isOpen, keepBlocks, kiroUnit,
+  alreadyAsked, dropBlocks, dueForCheck, emptyBudget, firstWord, generateChoices, ghostId, hintUnit, isOpen, keepBlocks, kiroUnit,
   nextHint, noteChange, spend, withGhosts,
 } from '../src/core/ghost.ts';
 import type { Model } from '../src/core/model.ts';
@@ -177,5 +177,38 @@ describe('delete', () => {
     expect(out.elements.find((e) => e.id === 'update-manager')?.status).toBe('removed');
     expect(deleteElement(out, 'update-manager')).toBe(out);
     expect(approvedOnly(acceptAll(out)).elements.some((e) => e.id === 'update-manager')).toBe(false);
+  });
+});
+
+describe('generateChoices (Generate with Kiro dialog)', () => {
+  const els = [
+    { id: 'res', name: 'Reservations', kind: 'service', detail: 'res.state' },
+    { id: 'ride', name: 'Ride service', kind: 'service', detail: 'ride.mmd' },
+    { id: 'bill', name: 'Billing', kind: 'service', code: ['src/billing'] },
+    { id: 'map', name: 'Map', kind: 'service' },
+  ] as unknown as Model['elements'];
+
+  it('lists every block, drawn ones too', () => {
+    const c = generateChoices(els);
+    expect(c.rows.map((r) => r.id)).toEqual(['res', 'ride', 'bill', 'map']);
+    expect(c.rows.filter((r) => r.drawn).map((r) => r.id)).toEqual(['res', 'ride']);
+  });
+
+  it('ticks blocks with code first, never a drawn one, and does not redraw', () => {
+    const c = generateChoices(els);
+    expect(c.rows.filter((r) => r.checked).map((r) => r.id)).toEqual(['bill']);
+    expect(c.redraw).toBe(false);
+  });
+
+  it('opened on a drawn block: ticks it and Redraw', () => {
+    const c = generateChoices(els, 'res');
+    // only that block: Billing has code and nothing drawn, and is not ticked with it
+    expect(c.rows.filter((r) => r.checked).map((r) => r.id)).toEqual(['res']);
+    expect(c.redraw).toBe(true);
+  });
+
+  it('without code anywhere ticks every block not drawn yet', () => {
+    const plain = els.map((e) => ({ ...e, code: undefined })) as Model['elements'];
+    expect(generateChoices(plain).rows.filter((r) => r.checked).map((r) => r.id)).toEqual(['bill', 'map']);
   });
 });

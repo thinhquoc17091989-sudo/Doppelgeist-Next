@@ -436,6 +436,9 @@
 :where(:root[data-theme="kiroween"]) .publishStatus.stale::before { background: #e5bb68; }
 :where(:root[data-theme="kiroween"]) .publishStatus.stale { color: #e7ad58; }
 :where(:root[data-theme="kiroween"]) .pubField input.bad { border-color: #e07165; }
+:where(:root[data-theme="kiroween"]) .pubLink.ok { color: #6dcf9e; }
+:where(:root[data-theme="kiroween"]) .pubLink.bad { color: #e07165; }
+:where(:root[data-theme="kiroween"]) .pubKeyNote { color: #e7ad58; }
 :where(:root[data-theme="kiroween"]) .fieldErr { color: #e07165; }
 :where(:root[data-theme="kiroween"]) .pubCheck.ready { color: #6dcf9e; }
 :where(:root[data-theme="kiroween"]) .pubCheck.missing, :where(:root[data-theme="kiroween"]) .pubCheck.login, :where(:root[data-theme="kiroween"]) .pubCheck.foreign, :where(:root[data-theme="kiroween"]) .pubCheck.space, :where(:root[data-theme="kiroween"]) .pubCheck.settings, :where(:root[data-theme="kiroween"]) .pubCheck.stop { color: #e07165; }

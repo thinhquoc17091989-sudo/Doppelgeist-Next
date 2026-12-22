@@ -2193,6 +2193,12 @@ button.busy .busySpin { display: inline-block; width: 11px; height: 11px; margin
 .publishStatusText { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .publishStatus.stale { color: #b7791f; }
 .publishStatus[hidden] { display: none !important; }
+/* On the Publish button only its dot shows; the words are the button's tooltip. */
+#btnPublish .publishStatus { min-width: 7px; max-width: none; }
+#btnPublish .publishStatusText { display: none; }
+/* An icon button at work shows only the spinner: beside its icon it did not fit in 32px. */
+button.icon.busy { font-size: 0; }
+button.icon.busy .busySpin { margin-right: 0; }
 .pubDlg { width: min(560px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; }
 .pubDlg .exportChoice { border: 0; padding: 0; margin: 10px 0 0; }
 .pubDlg .exportOpt { display: block; padding: 3px 0; font-size: 13px; cursor: pointer; }
@@ -2204,6 +2210,12 @@ button.busy .busySpin { display: inline-block; width: 11px; height: 11px; margin
 .pubField input:focus-visible { outline: 2px solid var(--proposed); outline-offset: 0; }
 .pubField input.bad { border-color: #c0392b; }
 .pubHint { font-size: 11.5px; color: var(--muted); }
+.pubLink { font-size: 12px; }
+.pubLink:empty { display: none; }
+.pubLink.ok { color: #2f855a; }
+.pubLink.bad { color: #c0392b; }
+.pubKeyNote:empty { display: none; }
+.pubKeyNote { color: #b7791f; }
 .fieldErr { font-size: 12px; color: #c0392b; }
 .fieldErr:empty { display: none; }
 .pubAuto { font-size: 13px; cursor: pointer; margin-top: 2px; }

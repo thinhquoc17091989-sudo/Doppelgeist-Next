@@ -33,8 +33,8 @@
          Doppelgeist draws it lives in the Doppelgeist layout button's own menu, under it. -->
     <span class="viewWrap">
       <span class="seg" id="viewMode">
-        <button type="button" class="on" data-view="doppel" title="Doppelgeist's layout: drag to reposition. The arrow opens how it is drawn.">✥ Doppelgeist layout <span id="doppelSummary" class="sum"></span><span id="doppelCaret" class="caret" title="How Doppelgeist draws the diagram">▾</span></button>
-        <button type="button" data-view="mermaid" title="Exactly what GitHub or any Mermaid viewer draws from this file.">≋ Stock Mermaid</button>
+        <button type="button" class="on" data-view="doppel" title="Doppelgeist's layout: drag to reposition. The arrow opens how it is drawn.">✥ Doppelgeist <span id="doppelSummary" class="sum"></span><span id="doppelCaret" class="caret" title="How Doppelgeist draws the diagram">▾</span></button>
+        <button type="button" data-view="mermaid" title="Stock Mermaid: exactly what GitHub or any Mermaid viewer draws from this file.">≋ Mermaid</button>
       </span>
       <div id="doppelMenu" class="menu" hidden>
         <div class="menuRow" title="Auto lays the diagram out with Doppelgeist's engine and with ELK, measures each drawing and keeps the clearest. Pick one to use only that engine.">
@@ -74,13 +74,14 @@
         </div>
       </div>
     </span>
-    <button id="btnAppearance" class="ghost" title="How diagrams look: block style and colour per kind, background and grid. Yours, or shared with the project.">◐ Appearance</button>
-    <button id="btnExport" class="ghost dopOnly" title="Export the approved views as SVG, with model.json, for other tools (.doppel/export/)">⤓ Export</button>
-    <button id="btnPublish" class="ghost dopOnly" title="Publish the approved architecture to Confluence: the settings, a check, a preview, then the pages">⇪ Publish</button>
-    <span id="publishStatus" class="publishStatus dopOnly" hidden></span>
+    <!-- The less used buttons are icons, named in their tooltip: the bar had room for neither the file name nor the publish status. -->
+    <button id="btnAppearance" class="ghost icon" aria-label="Appearance" title="Appearance: how diagrams look, block style and colour per kind, background and grid. Yours, or shared with the project.">◐</button>
+    <button id="btnPanels" type="button" class="ghost icon on" role="switch" aria-checked="true" aria-label="Side panels" title="Side panels: show or hide them. Hidden, the diagram gets the whole window, and selecting a block still opens the inspector over it.">▥</button>
     <button id="btnCompare" class="ghost dopOnly" title="Compare two versions of the design: what changed, the requirements word by word, and who serves them">⇆ Compare</button>
+    <button id="btnExport" class="ghost icon dopOnly" aria-label="Export" title="Export the approved views as SVG, with model.json, for other tools (.doppel/export/)">⤓</button>
+    <!-- Its status is the dot on it (green: published since the last approval; amber: not), the words in the tooltip. -->
+    <button id="btnPublish" class="ghost dopOnly" title="Publish the approved architecture to Confluence: the settings, a check, a preview, then the pages"><span id="publishStatus" class="publishStatus" hidden></span>⇪ Publish</button>
     <button id="btnGhost" type="button" class="switch" role="switch" aria-checked="false" title="Ghost mode: draw a new diagram by hand. Free hints and Kiro suggest blocks as ghosts you keep with Tab or drop with Esc; the diagram is saved as Mermaid in drafts/ as you draw."><span class="track"></span>Ghost</button>
-    <button id="btnPanels" type="button" class="switch on" role="switch" aria-checked="true" title="Show or hide the side panels. Hidden, the diagram gets the whole window, and selecting a block still opens the inspector over it."><span class="track"></span>Panels</button>
     <span class="divider"></span>
     <button id="btnReset" class="ghost icon" title="Reload from the project">⟳</button>
     <button id="btnApprove" class="workBtn approve"><span id="approveLabel">Approve</span> <span class="n" id="approveCount" hidden></span></button>

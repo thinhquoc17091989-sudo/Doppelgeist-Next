@@ -130,7 +130,9 @@ describe('publishing', () => {
     const creates = t.calls.filter((c) => c[2] === 'create');
     expect(creates.map((c) => c[c.indexOf('--title') + 1])).toEqual(['Phase Advisor architecture', 'Phase Advisor architecture · shop', 'Phase Advisor architecture · shop/checkout']);
     expect(creates[1]![creates[1]!.indexOf('--parent-id') + 1]).toBe('101');
-    expect(t.calls.filter((c) => c[2] === 'labels').map((c) => c[c.indexOf('--label') + 1])).toEqual(['phase-advisor-architecture', 'phase-advisor-architecture', 'phase-advisor-architecture']);
+    expect(t.calls.filter((c) => c[2] === 'labels').map((c) => c[c.indexOf('--label') + 1])).toEqual(['phase-advisor-architecture', 'pa', 'phase-advisor-architecture', 'phase-advisor-architecture']);
+    const labelled = t.calls.filter((c) => c[2] === 'labels');
+    expect(labelled[1]![labelled[1]!.indexOf('--id') + 1]).toBe('101'); // the Jira project key goes on the parent only
   });
 
   it('updates a page it finds as a new version, from its draft\'s snapshot', async () => {
@@ -144,6 +146,16 @@ describe('publishing', () => {
     expect(updates).toHaveLength(3);
     for (const u of updates) expect(u[u.indexOf('--snapshot-token') + 1]).toBe(`tok-${u[u.indexOf('--id') + 1]}`);
     expect(t.calls.some((c) => c[2] === 'create')).toBe(false);
+    // a page published before the key was set gets it now
+    expect(t.calls.filter((c) => c[2] === 'labels').map((c) => c[c.indexOf('--label') + 1])).toEqual(['pa']);
+  });
+
+  it('adds no project label when no Jira project key is set', async () => {
+    let id = 100;
+    const t = fakeTwg((a) => (a[2] === 'create' ? { stdout: JSON.stringify({ data: { id: String(++id), snapshotToken: 's' } }) } : a[1] === 'search' ? { stdout: '{"data":{"items":[]}}' } : {}));
+    const { jiraProject: _none, ...noKey } = settings.confluence;
+    await publish({ exp: exp(), settings: { ...settings, confluence: noKey }, run: t.run });
+    expect(t.calls.filter((c) => c[2] === 'labels').map((c) => c[c.indexOf('--label') + 1])).toEqual(['phase-advisor-architecture', 'phase-advisor-architecture', 'phase-advisor-architecture']);
   });
 
   it('stops when twg is missing, not logged in, or answers from another site', async () => {
