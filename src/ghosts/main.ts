@@ -1,7 +1,7 @@
 /** The ghosts page: every tool on this computer on one track, and a click to the session that needs you. */
 import { MORE, race, type Racer } from './circuit';
 import { Queue, STATES } from './queue';
-import { $, active, ago, button, DOES, doing, el, line, mini, MOST, runs, watch, watched, type Answer, type Tool } from './common';
+import { $, active, ago, button, DOES, doing, el, line, mini, MOST, runs, SHOW, watch, watched, type Answer, type Tool } from './common';
 import { portrait, type State } from './sprite';
 import { words } from './words';
 
@@ -34,7 +34,8 @@ let every = false;
 function pick(key: string, id = ''): void { every = false; picked = key; session = id; editing = false; listed = null; draw(true); }
 /** The watch window, with this session added. An editor panel cannot open windows, so there it takes this page's place. */
 function openWatch(id = ''): void {
-  const now = watched(); if (id && !now.includes(id)) { if (now.length >= MOST) toast(`${MOST} sessions are in view already. Close one there first.`); else watch([...now, id]); }
+  const now = watched(); if (id && !now.includes(id)) { if (now.length >= MOST) toast(`${MOST} sessions are open there already. Close one first.`); else watch([...now, id]); }
+  if (id) localStorage.setItem(SHOW, id);
   const w = window.open('watch.html', 'doppelgeist-watch', 'popup,width=1500,height=900'); if (w) w.focus(); else location.href = 'watch.html';
 }
 function nextNeeding(): void { const l = onTrack().filter((t) => t.needs > 0), i = l.findIndex((t) => t.key === picked), t = l[(i + 1) % l.length]; if (t) pick(t.key); }

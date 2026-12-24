@@ -22,7 +22,9 @@ export const active = (l: Session[]): Session[] => { const rank = (s: Session): 
 /** A small ghost. One that runs uses its tool and hops along a moving road; every other one stands still. */
 export const mini = (look: string, st: State): HTMLElement => (runs(st) ? el('span', 'mini runs', portrait(look, st), portrait(look, st, 1)) : el('span', 'mini', portrait(look, st)));
 
-/** The sessions in the watch window, at most three. Kept in the browser, so the page and the window agree. */
-export const MOST = 3, WATCH = 'doppelgeist.watch';
+/** The sessions in the watch window: three to a page. Kept in the browser, so the page and the window agree. SHOW is one on the page in view. */
+export const MOST = 12, SIDE = 3, WATCH = 'doppelgeist.watch', SHOW = 'doppelgeist.show';
+/** The page a session is on. When it is on none, the page asked for, or the last one there is. */
+export function pageOf(ids: string[], id: string | null, page = 0): number { const i = id === null ? -1 : ids.indexOf(id); return i < 0 ? Math.max(0, Math.min(page, Math.ceil(ids.length / SIDE) - 1)) : Math.floor(i / SIDE); }
 export function watched(): string[] { try { const l: unknown = JSON.parse(localStorage.getItem(WATCH) ?? '[]'); return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string').slice(0, MOST) : []; } catch { return []; } }
 export function watch(ids: string[]): void { localStorage.setItem(WATCH, JSON.stringify([...new Set(ids)].slice(0, MOST))); }

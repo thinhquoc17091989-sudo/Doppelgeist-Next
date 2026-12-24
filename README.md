@@ -144,9 +144,9 @@ outside Kiro.
 - **Let it rest** stops a finished session from asking for you until it does something new.
 - **Edit** changes a ghost's name or look, or hides it. This is saved in `~/.doppelgeist/ghosts.json`.
 
-**Watch and chat.** **Watch** opens a window with up to three sessions side by side, from one tool or several: what runs now, the latest steps with their output, and a message box. Your ghosts are in a row at the top: click one to add or take out its sessions, or to start a new one. **Change** on a session puts another in its place.
+**Watch and chat.** **Watch** opens a window with three sessions side by side, from one tool or several (open more, up to twelve, and turn the page with the arrows at the sides; an orange one means a session there needs you): what runs now, the latest steps with their output, and a message box. Your ghosts are in a row at the top: click one to add or take out its sessions, or to start a new one. **Change** on a session puts another in its place.
 
-- **A closed session, or a new one:** Doppelgeist runs Claude Code itself, in that tool's folder and on your own Claude plan. It asks you in the window before every command and every file change, whatever your own rules allow. **Stop** interrupts it. **Move to VS Code** hands the session over.
+- **A closed session, or a new one:** Doppelgeist runs Claude Code itself, in that tool's folder and on your own Claude plan. It asks you in the window before every command and every file change, whatever your own rules allow. Choose **Auto** beside the message box to let that session work on its own: Claude Code's auto mode then checks each step. **Stop** interrupts it. **Move to VS Code** hands the session over.
 - **A session open in VS Code:** another program cannot send to it, so your message is copied and the session comes to the front. Paste it there and press Enter.
 - A chat runs inside the VS Code window that Doppelgeist was opened from. Closing or reloading that window stops it; the history stays, and you can continue it.
 

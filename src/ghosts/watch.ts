@@ -1,8 +1,9 @@
-/** The watch window: up to three sessions side by side, from one tool or several: what each is doing now, and a chat with it. */
-import { $, ago, button, el, line, mini, MOST, runs, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
+/** The watch window: three sessions side by side, more on further pages, from one tool or several: what each is doing now, and a chat with it. */
+import { $, ago, button, el, line, mini, MOST, pageOf, runs, SHOW, SIDE, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
 import { chatBox, NEW, type Chat } from './chat';
 import { fold, type Item } from './fold';
 import { outputAt, withCards, type Output, type Told } from './made';
+import { wordAt, type Doing } from './mood';
 import { portrait } from './sprite';
 import { words } from './words';
 
@@ -10,15 +11,24 @@ type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string,
 let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string, Chat> = {}, outputs: Record<string, Output[]> = {}, note = '', loaded = false;
 const find = (id: string): [Tool, Session] | undefined => { for (const t of tools) { const s = t.sessions.find((x) => x.id === id); if (s) return [t, s]; } return undefined; };
 
-function change(ids: string[]): void { watch(ids); draw(); void load(); }
+/** The page in view, and its sessions. Only these are read; the others keep what they last showed, and what you typed. */
+let page = pageOf(watched(), localStorage.getItem(SHOW));
+const inView = (): string[] => watched().slice(page * SIDE, page * SIDE + SIDE);
+function turnTo(to: number): void { page = pageOf(watched(), null, to); const id = inView()[0]; if (id) localStorage.setItem(SHOW, id); menu = null; draw(); void load(); }
+function change(ids: string[], show: string | null = null): void { watch(ids); page = pageOf(ids, show, page); const id = show ?? inView()[0]; if (id) localStorage.setItem(SHOW, id); draw(); void load(); }
 let asked = 0;
 async function load(): Promise<void> {
   const mine = ++asked; let a: Watched;
-  try { a = await (await fetch(`api/ghosts/watch?ids=${watched().map(encodeURIComponent).join(',')}`)).json() as Watched; } catch { a = { ok: false, hint: 'Doppelgeist is not running any more. Open it again from VS Code.' }; }
+  try { a = await (await fetch(`api/ghosts/watch?ids=${inView().map(encodeURIComponent).join(',')}`)).json() as Watched; } catch { a = { ok: false, hint: 'Doppelgeist is not running any more. Open it again from VS Code.' }; }
   if (mine !== asked) return; // A newer request is on its way
-  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = a.feeds ?? {}; chats = a.chats ?? {}; outputs = a.outputs ?? {}; loaded = true; } draw();
+  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = { ...feeds, ...a.feeds }; chats = { ...chats, ...a.chats }; outputs = { ...outputs, ...a.outputs }; loaded = true; } draw();
 }
-async function poll(): Promise<void> { if (!document.hidden) await load(); window.setTimeout(() => void poll(), 2000); }
+/** Reads a session of another page once, so that turning to it shows it at once. */
+async function warm(): Promise<void> {
+  const id = watched().find((x) => !feeds[x] && find(x)); if (!id) return;
+  try { const a = await (await fetch(`api/ghosts/watch?ids=${encodeURIComponent(id)}`)).json() as Watched; if (a.ok && !feeds[id]) { feeds = { ...a.feeds, ...feeds }; chats = { ...a.chats, ...chats }; outputs = { ...a.outputs, ...outputs }; } } catch { /* it is read when its page is turned to */ }
+}
+async function poll(): Promise<void> { if (!document.hidden) { await load(); await warm(); } window.setTimeout(() => void poll(), 2000); }
 /** One request to the server. What went wrong is said at the top. */
 async function ask(path: string, body: object, doing = ''): Promise<Answer> {
   told = doing; $('sum').textContent = doing; let a: Answer;
@@ -51,9 +61,15 @@ function folded(id: string, feed: Told[]): HTMLElement[] {
     (d.firstElementChild as HTMLElement).dataset.k = key; const fill = (): void => { if (d.open && d.children.length < 2) d.append(...p.steps.map((x) => item(id, x))); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return [d, ...cards];
   });
 }
+/** The line under the last message while it works: its ghost floats, and the letters bob one after the other. */
+function mood(id: string, look: string, does: Doing): HTMLElement { const e = el('div', 'mood', portrait(look, does === 'think' ? 'read' : does), el('span', 'word')); e.setAttribute('aria-hidden', 'true'); e.dataset.id = id; e.dataset.does = does; haunt(e); return e; }
+function haunt(e: HTMLElement): void {
+  const word = wordAt(e.dataset.does as Doing, e.dataset.id!, Date.now()); if (e.dataset.word === word) return; e.dataset.word = word;
+  e.lastElementChild!.replaceChildren(...[...word, '.', '.', '.'].map((c, i) => { const l = el('i', '', c === ' ' ? '\u00a0' : c); l.style.animationDelay = `${i * 40}ms, ${i * 70}ms`; return l; }));
+}
 /** How long the thing that runs now has been running, counted every second. */
 function tick(at: ParentNode = document): void { for (const c of at.querySelectorAll<HTMLElement>('[data-since]')) { const s = Math.max(0, Math.floor((Date.now() - Number(c.dataset.since)) / 1000)); c.textContent = !c.dataset.since ? '' : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; } }
-window.setInterval(() => { if (!document.hidden) tick(); }, 1000);
+window.setInterval(() => { if (document.hidden) return; tick(); for (const e of document.querySelectorAll<HTMLElement>('.mood')) haunt(e); }, 1000);
 function column(id: string): HTMLElement {
   const close = button('Close', () => change(watched().filter((x) => x !== id))); close.dataset.k = `close ${id}`; const swap = button('Change', () => toggle({ swap: id })); swap.dataset.k = `change ${id}`; swap.title = 'Put another session here'; if (id.startsWith(NEW)) { const t = tools.find((x) => x.key === id.slice(NEW.length)); return el('section', 'col', el('div', 'top', ...(t ? [portrait(t.look, 'read')] : []), el('div', '', el('h1', '', 'New session'), el('div', 'state', t?.name ?? '')), swap, close), el('div', 'feed', el('p', 'step', 'It starts with your first message, in this tool’s folder.'))); }
   const got = find(id);
@@ -63,7 +79,8 @@ function column(id: string): HTMLElement {
   if (works) { // Nothing is written down while it thinks or writes, so say that instead of the last step
     const at = now ? now.at : s.last ?? 0, clock = el('span', 'clock'); clock.dataset.since = String(at || ''); const box = el('div', 'now', el('b', '', el('span', '', 'Running now'), clock), now ? now.text : 'Thinking or writing'); if (now?.command) box.append(el('pre', '', now.command)); out.append(box); tick(out);
   }
-  const list = el('div', 'feed', ...folded(id, withCards(feed.filter((x) => x !== now), outputs[id] ?? []))); list.dataset.scroll = id; list.tabIndex = 0; if (!feed.length) list.append(el('p', 'step', 'Nothing said yet.'));
+  const list = el('div', 'feed', ...folded(id, withCards(feed.filter((x) => x !== now), outputs[id] ?? []))); list.dataset.scroll = id; list.tabIndex = 0; if (!feed.length) list.append(el('p', 'step', feeds[id] ? 'Nothing said yet.' : 'Loading…'));
+  if (works) list.append(mood(id, t.look, s.thinks ? 'think' : s.state as Doing));
   if (s.question && !s.chat) list.append(el('div', 'ask', el('b', '', 'It asks you'), el('p', '', s.question.text), el('ul', '', ...s.question.options.map((o) => el('li', '', o)))));
 out.append(list); return out;
 }
@@ -72,18 +89,26 @@ let menu: { key?: string; swap?: string } | null = null;
 const unfolded = new Set<string>(), visible = (): Tool[] => tools.filter((t) => !t.hidden);
 function toggle(m: { key?: string; swap?: string }): void { menu = menu && menu.key === m.key && menu.swap === m.swap ? null : m; draw(); }
 function choose(id: string): void {
-  const ids = watched(), old = menu?.swap; if (!old && ids.includes(id)) { change(ids.filter((x) => x !== id)); return; }
-  const next = old ? ids.map((x) => (x === old ? id : x)) : [...ids, id]; if (old || next.length >= MOST) menu = null; change(next);
+  const ids = watched(), old = menu?.swap; if (!old && ids.includes(id)) { if (inView().includes(id)) change(ids.filter((x) => x !== id)); else { menu = null; change(ids, id); } return; }
+  const next = old ? ids.map((x) => (x === old ? id : x)) : [...ids, id]; if (old || next.length % SIDE === 0) menu = null; change(next, id);
 }
 /** One tool's sessions: the open ones, the closed ones on request, and a new one. */
 function sessionsOf(t: Tool, ids: string[]): HTMLElement[] {
   const swap = !!menu?.swap, full = !swap && ids.length >= MOST, closed = t.sessions.filter((s) => !s.live && !ids.includes(s.id)), open = unfolded.has(t.key), out = [el('h2', '', t.name)];
   for (const s of t.sessions.filter((x) => x.live || open || ids.includes(x.id))) {
     const on = ids.includes(s.id), b = button('', () => choose(s.id), `row ${s.state}`); b.dataset.k = `row ${s.id}`; b.setAttribute('aria-pressed', String(on)); b.disabled = swap ? on : full && !on;
-    b.append(portrait(t.look, s.state), el('b', '', s.title, el('span', '', line(s)))); if (on) b.append(el('span', '', 'in view')); out.push(b);
+    b.append(portrait(t.look, s.state), el('b', '', s.title, el('span', '', line(s)))); if (on) b.append(el('span', '', inView().includes(s.id) ? 'in view' : `page ${pageOf(ids, s.id) + 1}`)); out.push(b);
   }
   const more = el('div', 'more'), fresh = button('New session', () => choose(NEW + t.key)); fresh.dataset.k = `new ${t.key}`; fresh.disabled = full || ids.includes(NEW + t.key); more.append(fresh);
   if (closed.length || open) { const b = button(open ? 'Hide closed' : `${closed.length} closed`, () => { if (open) unfolded.delete(t.key); else unfolded.add(t.key); draw(); }); b.dataset.k = `closed ${t.key}`; b.setAttribute('aria-expanded', String(open)); more.append(b); } out.push(more); return out;
+}
+/** The arrows at the sides, only where there is another page: how many sessions are there, and orange when one needs you. */
+function drawTurns(ids: string[]): void {
+  for (const [at, by, there] of [['before', -1, ids.slice(0, page * SIDE)], ['after', 1, ids.slice((page + 1) * SIDE)]] as const) {
+    const b = $<HTMLButtonElement>(at), l = there.map((id) => find(id)?.[1]), n = l.filter((s) => s?.state === 'needs').length; b.hidden = !there.length; b.classList.toggle('needs', n > 0); b.onclick = () => turnTo(page + by);
+    const text = `${there.length} more ${there.length === 1 ? 'session' : 'sessions'}${n ? `, ${n} ${n === 1 ? 'needs' : 'need'} you` : ''}`; b.ariaLabel = `${by < 0 ? 'Previous' : 'Next'} page: ${text}`; b.title = `${text}\n${l.map((s) => s?.title ?? 'New session').join('\n')}`; b.lastElementChild!.textContent = String(there.length);
+  }
+  $('cols').classList.toggle('pages', ids.length > SIDE);
 }
 /** Builds a part again only when it says something new, and keeps the focus and the scrolling. */
 const drawn = new Map<HTMLElement, string>();
@@ -97,7 +122,7 @@ function drawChoice(ids: string[], minute: number): void {
     const b = button('', () => toggle({ key: t.key })); b.dataset.k = `tool ${t.key}`; b.title = t.folder; b.setAttribute('aria-expanded', String(menu?.key === t.key)); b.append(portrait(t.look, t.state), t.name); if (t.needs) b.append(el('i', 'hot', `${t.needs} ${t.needs === 1 ? 'needs' : 'need'} you`)); else if (busy) b.append(el('i', '', `${busy} running`)); else if (open) b.append(el('i', '', `${open} open`)); return b;
   }));
   const m = $('menu'), from = menu && (menu.key ? visible().filter((t) => t.key === menu!.key) : visible()); m.hidden = !from?.length; if (m.hidden) { drawn.delete(m); return; }
-  again(m, [menu, ids, from, [...unfolded], minute], () => [...(menu!.key && ids.length >= MOST ? [el('p', 'hint', `${MOST} are in view. Click one that is in view to take it out, or use Change on a column.`)] : []), ...from!.flatMap((t) => sessionsOf(t, ids))]);
+  again(m, [menu, ids, page, from, [...unfolded], minute], () => [...(menu!.key && ids.length >= MOST ? [el('p', 'hint', `${MOST} are open. Click one that is in view to take it out, or use Change on a column.`)] : []), ...from!.flatMap((t) => sessionsOf(t, ids))]);
   const by = [...document.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === (menu!.key ? `tool ${menu!.key}` : `change ${menu!.swap}`))?.getBoundingClientRect(); if (!by) return;
   m.style.top = `${by.bottom + 6}px`; m.style.left = `${Math.max(8, Math.min(menu!.key ? by.left : by.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`; m.style.maxHeight = `${innerHeight - by.bottom - 20}px`;
 }
@@ -108,7 +133,7 @@ const free = (): HTMLElement => el('section', 'col add', el('p', '', !loaded ? '
 
 const shown = new Map<string, string>(), ends = new Map<string, number>();
 function draw(): void {
-  const cols = $('cols'), ids = watched(), keys = ids.length < MOST ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
+  const cols = $('cols'), all = watched(); page = pageOf(all, null, page); const ids = inView(), keys = ids.length < SIDE ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
   for (const c of [...cols.children] as HTMLElement[]) if (!keys.includes(c.dataset.id!)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }
   const low = [...cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')].filter((f) => f.scrollHeight - f.scrollTop - f.clientHeight < 40).map((f) => f.dataset.scroll);
   for (const k of ids) box.update(k, find(k)?.[1], chats[k]); // The message box stays while the rest is built again: what you type is yours
@@ -121,8 +146,8 @@ function draw(): void {
     if (focus && document.activeElement === document.body) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === focus)?.focus();
   });
   for (const f of cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')) if (low.includes(f.dataset.scroll)) f.scrollTop = f.scrollHeight; // A request below makes the text shorter: its end stays in view
-  drawChoice(ids, minute);
+  drawTurns(all); drawChoice(all, minute);
 }
-window.addEventListener('storage', (e) => { if (e.key === WATCH) { draw(); void load(); } });
+window.addEventListener('storage', (e) => { if (e.key === WATCH || e.key === SHOW) { page = pageOf(watched(), localStorage.getItem(SHOW), page); draw(); void load(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
 draw(); void poll();

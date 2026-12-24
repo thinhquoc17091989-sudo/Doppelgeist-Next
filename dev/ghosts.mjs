@@ -9,9 +9,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chatOf, decide, isChat, leave, picturesOf, say, stop, withChats } from './chat.mjs';
+import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, yieldTo } from './chat.mjs';
 import { inside, outputsOf, viewFile } from './outputs.mjs';
-import { folderKey, readFeed, readSessions, toolsFrom } from './sessions.mjs';
+import { folderKey, readFeed, readSessions, runningSessions, toolsFrom } from './sessions.mjs';
 
 const KINDS = ['lantern', 'scholar', 'rider', 'tinker', 'gardener'];
 /** Fifteen looks: every kind in its first colour, then the second, then the third. */
@@ -23,7 +23,7 @@ function save(s, file) { mkdirSync(dirname(file), { recursive: true }); writeFil
 
 /** Every tool with its ghost. A new folder gets the first look nobody has, and keeps it. */
 export function ghosts({ file = FILE(), root = '', ...where } = {}) {
-  const s = readSettings(file), tools = toolsFrom(withChats(readSessions({ ...where, seen: s.seen }))), used = new Set(Object.values(s.tools).map((t) => t?.look)); let fresh = false;
+  yieldTo(runningSessions(where)); const s = readSettings(file), tools = toolsFrom(withChats(readSessions({ ...where, seen: s.seen }))), used = new Set(Object.values(s.tools).map((t) => t?.look)); let fresh = false;
   const out = tools.map((t) => {
     let mine = plain(s.tools[t.key]);
     if (!LOOKS.includes(mine.look)) { const look = LOOKS.find((l) => !used.has(l)) ?? LOOKS[Object.keys(s.tools).length % LOOKS.length]; used.add(look); mine = s.tools[t.key] = { ...mine, look }; fresh = true; }
@@ -112,10 +112,10 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   if (path === '/api/ghosts/pictures') { let r; try { r = savePictures(body.pictures, options.pictures); } catch (e) { r = { hint: `The picture could not be saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);
-    const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures }, options); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;
+    const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures, mode: body.mode }, options); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;
   }
   const o = { ...options, tools }, act = {
-    '/api/ghosts/open': () => openOutput({ id: String(body.id ?? ''), file: String(body.file ?? '') }, o), '/api/ghosts/decide': () => decide(body), '/api/ghosts/stop': () => stop(String(body.id ?? '')), '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': async () => { const id = String(body.id ?? ''); return (isChat(id) ? await leave(id) : null) ?? jumpTo(id, o); } }[path];
+    '/api/ghosts/open': () => openOutput({ id: String(body.id ?? ''), file: String(body.file ?? '') }, o), '/api/ghosts/decide': () => decide(body), '/api/ghosts/mode': () => setMode(String(body.id ?? ''), body.mode), '/api/ghosts/stop': () => stop(String(body.id ?? '')), '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': async () => { const id = String(body.id ?? ''); return (isChat(id) ? await leave(id) : null) ?? jumpTo(id, o); } }[path];
   if (!act) { send(404, { ok: false }); return true; } let hint; try { hint = await act(); } catch (e) { hint = `That could not be saved: ${e.message}`; }
   send(200, hint ? { ok: false, hint } : { ok: true, tools: !/(change|rest)$/.test(path) ? undefined : ghosts({ ...options, root }) }); return true;
 }

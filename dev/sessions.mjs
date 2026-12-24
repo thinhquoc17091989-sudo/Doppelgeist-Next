@@ -24,7 +24,7 @@ export function runningSessions({ home = CLAUDE(), isAlive = alive } = {}) {
     try {
       const s = JSON.parse(readFileSync(join(home, 'sessions', f.name), 'utf8'));
       if (typeof s.sessionId !== 'string' || typeof s.cwd !== 'string' || !s.cwd || !Number.isInteger(s.pid) || !isAlive(s.pid)) continue;
-      out.push({ id: s.sessionId, name: typeof s.name === 'string' ? s.name : '', folder: s.cwd, status: s.status === 'busy' || s.status === 'waiting' ? s.status : 'idle', app: typeof s.entrypoint === 'string' ? s.entrypoint : '', since: Number(s.statusUpdatedAt) || Number(s.updatedAt) || 0 });
+      out.push({ id: s.sessionId, pid: s.pid, name: typeof s.name === 'string' ? s.name : '', folder: s.cwd, status: s.status === 'busy' || s.status === 'waiting' ? s.status : 'idle', app: typeof s.entrypoint === 'string' ? s.entrypoint : '', since: Number(s.statusUpdatedAt) || Number(s.updatedAt) || 0 });
     } catch { /* being written, or not ours */ }
   }
   return out;

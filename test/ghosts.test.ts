@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, LOOKS, restSession } from '../dev/ghosts.mjs';
 import { LIMIT, Queue } from '../src/ghosts/queue';
 import { H, lay, move, newRunner, W, ZONE } from '../src/ghosts/circuit';
-import { active, type Session } from '../src/ghosts/common';
+import { active, pageOf, type Session } from '../src/ghosts/common';
 import type { State } from '../src/ghosts/sprite';
 
 let home = '', file = '';
@@ -71,6 +71,7 @@ describe('the API', () => {
   });
 });
 
+it.each([['d', 0, 1], ['a', 1, 0], ['gone', 1, 1], [null, 9, 2], [null, -1, 0]])('finds the page of %s from page %i', (id, page, is) => { expect(pageOf(['a', 'b', 'c', 'd', 'e', 'f', 'g'], id, page)).toBe(is); expect(pageOf([], id, page)).toBe(0); });
 it('puts the most active sessions first', () => {
   const s = (id: string, state: State, live: boolean, since: number): Session => ({ id, state, live, since } as Session);
   expect(active([s('old', 'rest', false, 1), s('ended', 'rest', false, 9), s('open', 'rest', true, 2), s('asks', 'needs', true, 3), s('asks later', 'needs', true, 4), s('works', 'build', true, 1)]).map((x) => x.id)).toEqual(['works', 'asks later', 'asks', 'open', 'ended', 'old']);

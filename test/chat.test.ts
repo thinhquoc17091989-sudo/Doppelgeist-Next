@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { askOf, chatOf, picturesOf, decide, findClaude, leave, say, stop, withChats } from '../dev/chat.mjs';
+import { askOf, chatOf, picturesOf, decide, findClaude, leave, say, setMode, stop, withChats, yieldTo } from '../dev/chat.mjs';
 // @ts-expect-error plain JavaScript without types
 import { savePictures } from '../dev/ghosts.mjs';
 
@@ -30,6 +30,20 @@ describe('chatting with a session', () => {
   });
   it('stops, and leaves only when it is not working', async () => { const id = tell('long'); expect(await leave(id)).toMatch(/Stop it first/); stop(id); expect((await until(id, (c) => !c.busy)).note).toBe(''); expect(await leave(id)).toBeNull(); expect(chatOf(id).mine).toBe(false); });
   it('says why it stopped', async () => { expect((await until(tell('crash'), (c) => !c.mine)).note).toBe('Not logged in'); expect((await until(tell('limit'), (c) => !!c.note)).note).toBe('Limit reached'); });
+});
+
+it('lets go of a session that was opened elsewhere, after its turn', async () => {
+  const id = tell('long'), other = { id, pid: 1, app: 'claude-vscode' }; yieldTo([{ ...other, app: 'sdk-cli' }, { ...other, id: 'x' }]); expect(chatOf(id)).toMatchObject({ mine: true, later: false }); yieldTo([other]); expect(chatOf(id).mine).toBe(true); stop(id); await until(id, (c) => !c.mine);
+  const b = tell('hi'); await until(b, (c) => !c.busy); yieldTo([{ ...other, id: b }]); expect(say({ id: b, folder, text: 'more' }, { claude }).hint).toMatch(/One moment/); await until(b, (c) => !c.mine);
+});
+
+describe('auto', () => {
+  const how = async (id: string): Promise<string> => (await until(id, (c) => !!c.note)).note;
+  it.each([[undefined, 'manual, asks'], ['ask', 'manual, asks'], ['bypassPermissions', 'manual, asks'], ['auto', 'auto']])('%s starts it as %s', async (mode, is) => expect(await how(tell('mode', { mode }))).toBe(is));
+  it('changes over once it is idle, and the next message starts it anew', async () => {
+    const id = tell('hi'); await until(id, (c) => !c.busy); expect(await setMode(id, 'ask')).toBeNull(); expect(chatOf(id).mine).toBe(true); await setMode(id, 'auto'); expect(chatOf(id).mine).toBe(false); expect(await how(tell('mode', { id, mode: 'auto' }))).toBe('auto');
+    tell('long', { id, mode: 'auto' }); await setMode(id, 'ask'); expect(chatOf(id)).toMatchObject({ mine: true, later: true }); stop(id); await until(id, (c) => !c.mine); expect(await how(tell('mode', { id, mode: 'ask' }))).toBe('manual, asks');
+  });
 });
 
 describe('pictures', () => {
