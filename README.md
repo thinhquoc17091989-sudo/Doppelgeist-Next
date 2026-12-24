@@ -156,6 +156,31 @@ outside Kiro.
 
 There is nothing to set up. The page reads the files Claude Code already keeps in `~/.claude` (the last seven days) and never changes them; only a chat, through Claude Code itself, adds to them. Doppelgeist sends nothing off your computer; Claude Code talks to Claude as it always does. Claude Code does not document these files, so an update of it can break this page.
 
+### The backlog
+
+**Backlog** on the ghosts page is one board for all your tools: a row for each ghost, and the steps
+Ideas, Up next, Working, Check it and Done. Drag an item to move it; drop it on Working, or press
+**Start now**, and a session starts on it in that tool's folder. The item follows its session: it is
+at work while the session is, and has to be checked when the session has finished. Only you say it is
+done.
+
+Most items come out of a chat. Press **Turn on** once on the board, and every session you start from
+then on can save there: brainstorm as usual, then say "put these in the backlog" (or press **Save to
+backlog** in the session window). Each item arrives as new with its background: why you want it, what
+was decided, what was rejected, the files, and for a bug how to make it happen. A session that starts
+on it weeks later gets all of that, and is told to check first that it still fits the code.
+
+The items are yours and not the project's: they are kept on your computer, in
+`~/.doppelgeist/backlog`. Turning it on adds one tool, `doppelgeist-backlog`, to your own Claude Code
+settings; `claude mcp remove --scope user doppelgeist-backlog` takes it out again.
+
+### Architecture, only where you want it
+
+A project works without an architecture, and nobody asks you for one. To add one, press **Set up…** in
+a ghost's panel, or **+ Architecture** under its name on the board. A session draws a first map from
+the code, you check and approve it, and the project's own page opens from there, whichever project the
+page was started from.
+
 ## Working as a team
 
 Commit `architecture/` and `.doppel/` (the design's history, the code baselines and the

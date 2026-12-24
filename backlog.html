@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Exactly this, as on the ghosts page it opens from: the extension finds its window by the title. -->
+  <title>Doppelgeist</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/ghosts/style.css" />
+  <link rel="stylesheet" href="/src/ghosts/backlog.css" />
+</head>
+<body>
+  <header>
+    <a class="brand" href="./ghosts.html" title="All ghosts" aria-label="All ghosts"><span class="logo">D</span></a>
+    <nav id="tools" aria-label="Show the backlog of"></nav>
+    <form id="add">
+      <input id="what" aria-label="New item" placeholder="Add an idea or a bug" title="Ctrl+V adds a picture" maxlength="160" autocomplete="off" />
+      <select id="kind" aria-label="Kind"><option value="idea">Idea</option><option value="bug">Bug</option><option value="task">Task</option></select>
+      <select id="for" aria-label="For which tool"></select>
+      <button class="main">Add</button>
+    </form>
+  </header>
+  <div id="offer" hidden></div>
+  <main>
+    <section id="board" aria-label="Backlog"></section>
+    <aside id="item" aria-label="The picked item" hidden></aside>
+  </main>
+  <dialog id="setup"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/src/ghosts/backlog.ts"></script>
+</body>
+</html>

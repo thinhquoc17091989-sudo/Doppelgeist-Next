@@ -2,8 +2,10 @@
 import { portrait, type State } from './sprite';
 
 export type Session = { id: string; title: string; live: boolean; chat?: boolean; app?: string; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null; thinks?: boolean; last?: number };
-export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[] };
-export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[]; id?: string; files?: string[] };
+export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[]; project?: { arch: Arch; drawing: boolean; next: number; ideas: number } };
+/** Whether a project has an architecture: approved, waiting to be looked at, or none. */
+export type Arch = 'on' | 'check' | 'no';
+export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[]; id?: string; files?: string[]; text?: string };
 
 export const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 /** Everything shown comes from transcripts, so it only ever goes in as text. */
@@ -27,4 +29,12 @@ export const MOST = 12, SIDE = 3, WATCH = 'doppelgeist.watch', SHOW = 'doppelgei
 /** The page a session is on. When it is on none, the page asked for, or the last one there is. */
 export function pageOf(ids: string[], id: string | null, page = 0): number { const i = id === null ? -1 : ids.indexOf(id); return i < 0 ? Math.max(0, Math.min(page, Math.ceil(ids.length / SIDE) - 1)) : Math.floor(i / SIDE); }
 export function watched(): string[] { try { const l: unknown = JSON.parse(localStorage.getItem(WATCH) ?? '[]'); return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string').slice(0, MOST) : []; } catch { return []; } }
+/** The watch window, with this session added. An editor panel cannot open windows, so there it takes this page's place. */
+export function openWatch(id: string, say: (text: string) => void): void {
+  const now = watched(); if (id && !now.includes(id)) { if (now.length >= MOST) say(`${MOST} sessions are open there already. Close one first.`); else watch([...now, id]); }
+  if (id) localStorage.setItem(SHOW, id);
+  const w = window.open('watch.html', 'doppelgeist-watch', 'popup,width=1500,height=900'); if (w) w.focus(); else location.href = 'watch.html';
+}
+/** The items of the backlog an address asks for: `backlog.html?tool=<key>`. */
+export const backlogOf = (key: string): string => `backlog.html?tool=${encodeURIComponent(key)}`;
 export function watch(ids: string[]): void { localStorage.setItem(WATCH, JSON.stringify([...new Set(ids)].slice(0, MOST))); }

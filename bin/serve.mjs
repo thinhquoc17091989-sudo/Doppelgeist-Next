@@ -18,7 +18,9 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { doppelDevApi } from '../dev/api-plugin.mjs';
+import { refreshTool } from '../dev/backlog-tool.mjs';
 import { endChats } from '../dev/chat.mjs';
+import { closeProjects } from '../dev/projects.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -99,7 +101,8 @@ function serveStatic(distDir, req, res) {
  * `port` is a preference, not a promise: it steps forward when the port is taken, the same
  * as the dev server, so a second project does not fail to open with a stack trace.
  */
-export async function startDoppel({ root, packageDir, port = 5173, autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, onOpenDiff = null, onShowFolder = null, toRunningCli, clis, tries = 12 } = {}) {
+export async function startDoppel({ root, packageDir, port = 5173, autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, onOpenDiff = null, onShowFolder = null, toRunningCli, clis, tries = 12, part = false } = {}) {
+  if (!part) refreshTool(); // `part`: another project's page, served beside the one that was started (dev/projects.mjs)
   const distDir = resolve(packageDir, 'dist');
   const plugin = doppelDevApi(resolve(root), { autoOpen, onNeedsPage, onProposal, onGenerate, onOpenFile, onOpenDiff, onShowFolder, ...(toRunningCli !== undefined ? { toRunningCli } : {}), ...(clis !== undefined ? { clis } : {}) });
 
@@ -119,7 +122,7 @@ export async function startDoppel({ root, packageDir, port = 5173, autoOpen = tr
         url: `http://127.0.0.1:${tryPort}/`,
         port: tryPort,
         // An open review holds an event stream for as long as it is open; stopping must not wait for it.
-        close: () => new Promise((d) => { endChats(); httpServer.close(() => d()); httpServer.closeAllConnections?.(); }),
+        close: () => new Promise((d) => { if (!part) { endChats(); void closeProjects(); } httpServer.close(() => d()); httpServer.closeAllConnections?.(); }),
       };
     }
     httpServer.close();

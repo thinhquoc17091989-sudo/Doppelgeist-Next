@@ -1,7 +1,8 @@
 /** The ghosts page: every tool on this computer on one track, and a click to the session that needs you. */
 import { MORE, race, type Racer } from './circuit';
 import { Queue, STATES } from './queue';
-import { $, active, ago, button, DOES, doing, el, line, mini, MOST, runs, SHOW, watch, watched, type Answer, type Tool } from './common';
+import { $, active, ago, backlogOf, button, DOES, doing, el, line, mini, openWatch as openSessions, runs, type Answer, type Tool } from './common';
+import { ARCH, openProject, setUp } from './setup';
 import { portrait, type State } from './sprite';
 import { words } from './words';
 
@@ -32,12 +33,7 @@ async function poll(): Promise<void> {
 const FEW = 3;
 let every = false;
 function pick(key: string, id = ''): void { every = false; picked = key; session = id; editing = false; listed = null; draw(true); }
-/** The watch window, with this session added. An editor panel cannot open windows, so there it takes this page's place. */
-function openWatch(id = ''): void {
-  const now = watched(); if (id && !now.includes(id)) { if (now.length >= MOST) toast(`${MOST} sessions are open there already. Close one first.`); else watch([...now, id]); }
-  if (id) localStorage.setItem(SHOW, id);
-  const w = window.open('watch.html', 'doppelgeist-watch', 'popup,width=1500,height=900'); if (w) w.focus(); else location.href = 'watch.html';
-}
+const openWatch = (id = ''): void => openSessions(id, toast);
 function nextNeeding(): void { const l = onTrack().filter((t) => t.needs > 0), i = l.findIndex((t) => t.key === picked), t = l[(i + 1) % l.length]; if (t) pick(t.key); }
 
 function draw(force = false): void {
@@ -47,7 +43,7 @@ function draw(force = false): void {
   // The page is built again only when it says something new, so focus, scrolling and typing survive the polls.
   const now = JSON.stringify([tools, picked, session, every, editing, listed, showHidden, offline, busy, Math.floor(Date.now() / 60000)]); if (now === drawn || (editing && !force)) return; drawn = now;
   $('sum').textContent = offline ? 'Not connected' : l.length ? `${l.length} ${l.length === 1 ? 'tool' : 'tools'}, ${l.reduce((n, t) => n + t.sessions.filter((s) => s.live).length, 0)} open sessions` : '';
-  const n = $('needs'); n.hidden = !needs; n.textContent = needs === 1 ? '1 needs you' : `${needs} need you`;
+  $('arch').hidden = tools.find((t) => t.here)?.project?.arch === 'no'; const n = $('needs'); n.hidden = !needs; n.textContent = needs === 1 ? '1 needs you' : `${needs} need you`;
   const e = $('empty'); e.hidden = l.length > 0; e.textContent = offline ? 'Doppelgeist is not running any more. Open it again from VS Code.' : tools.length ? 'All your ghosts are hidden. Open “Hidden” on the right to show one again.' : 'No Claude Code sessions in the last seven days. Start one in any folder and its ghost appears here.';
   keepFocus($('more'), () => $('more').replaceChildren(...STATES.flatMap((s) => { const k = places[s].more.length; if (!k) return []; const b = button(`+${k}`, () => { listed = listed === s ? null : s; draw(true); }); b.dataset.k = s; b.ariaLabel = `${k} more: ${DOES[s]}`; b.style.left = `${MORE[s][0] * 100}%`; b.style.top = `${MORE[s][1] * 100}%`; return [b]; })));
   drawList(); drawPanel();
@@ -85,6 +81,7 @@ function drawPanel(): void {
   const all = active(t.sessions), s = all.find((x) => x.id === session) ?? all[0]!, out: Node[] = [], part = (title: string, ...kids: (Node | string)[]): void => { out.push(el('h2', '', title), ...kids.map((k) => typeof k === 'string' ? el('p', '', k) : k)); };
   const edit = button(editing ? 'Close' : 'Edit', () => { editing = !editing; draw(true); }); edit.dataset.k = 'edit'; edit.ariaLabel = editing ? 'Close editing' : `Edit ${t.name}`;
   const back = button('‹ All ghosts', () => pick('')); back.dataset.k = 'back'; const hide = button('Hide this tool', () => { editing = false; void send('/change', { key: t.key, hidden: true }, `${t.name} is hidden. “Hidden” under all ghosts shows it again.`).then((done) => { if (done && picked === t.key) pick(''); }); }); hide.dataset.k = 'hide'; hide.title = 'Take it off the track and out of the session window. Its sessions go on.'; hide.disabled = busy; out.push(el('div', 'back', back, hide), el('div', 'top', portrait(t.look, t.state), el('div', '', el('h1', '', t.name), el('div', 'folder', t.folder)), edit)); if (editing) out.push(form(t));
+  if (t.project) out.push(project(t, t.project));
   out.push(el('h2', '', t.sessions.length === 1 ? '1 session' : `${t.sessions.length} sessions`));
   const rest = all.slice(FEW).filter((x) => x !== s);
   for (const x of every ? all : all.filter((y) => !rest.includes(y))) { const b = button(x.title, () => { session = x.id; const fold = every; every = false; draw(true); if (fold) box.scrollTop = 0; }, `session ${x.state}`); b.dataset.k = x.id; b.setAttribute('aria-pressed', String(x === s)); b.append(el('span', '', line(x))); out.push(b); }
@@ -93,9 +90,16 @@ function drawPanel(): void {
   const go = s.chat ? button(s.question ? 'Answer it' : 'Open its chat', () => openWatch(s.id), 'main') : button(s.question ? 'Answer in VS Code' : s.live ? 'Go to this session' : 'Open this session again', () => void send('/jump', { id: s.id }, 'Opening it in VS Code…'), 'main'), does = el('div', 'does', go); go.dataset.k = 'go'; go.disabled = busy;
   if (s.state === 'needs' && !s.question) { const r = button('Let it rest', () => void send('/rest', { id: s.id })); r.dataset.k = 'rest'; r.title = 'It stops asking for you until it does something new'; r.disabled = busy; does.append(r); }
   const see = button(s.live ? 'Watch' : 'Continue here', () => openWatch(s.id)); see.dataset.k = 'watch'; see.title = 'See and chat with it in its own window, beside up to two others'; if (!s.chat) does.append(see);
-  if (t.here) { const a = el('a', 'button', 'Architecture') as HTMLAnchorElement; a.href = './'; a.dataset.k = 'arch'; does.append(a); } out.push(does);
+  out.push(does);
   if (s.asked) part('You asked', s.asked); if (s.steps.length) part('Latest steps', el('ul', '', ...s.steps.map((x) => el('li', '', x)))); if (s.said) part('It said', words(s.said));
   keepFocus(box, () => box.replaceChildren(...out));
+}
+/** The project behind a ghost: its architecture, when it has one or the person wants one, and its backlog. */
+const act = async (path: string, body: object, doing = ''): Promise<Answer & { url?: string }> => { if (doing) toast(doing); const a = await call(`/${path}`, body); if (!a.ok) toast(a.hint ?? 'That did not work.'); return a; };
+function project(t: Tool, p: NonNullable<Tool['project']>): HTMLElement {
+  const says = p.drawing ? 'A session draws the first map' : { on: 'Drawn and approved', check: 'A map waits for you to look at it', no: 'Not used' }[p.arch], b = button(ARCH[p.arch], () => { if (p.arch === 'no') setUp({ key: t.key, name: t.name, look: t.look, busy: t.sessions.find((s) => runs(s.state))?.title }, act, () => void call().then(take)); else void openProject(t.key, act); }, p.arch === 'check' ? 'main' : ''); b.dataset.k = 'arch'; b.hidden = p.drawing && p.arch === 'no';
+  const a = el('a', 'button', 'Open') as HTMLAnchorElement; a.href = backlogOf(t.key); a.dataset.k = 'backlog'; a.ariaLabel = `Open the backlog of ${t.name}`;
+  return el('div', 'project', el('div', p.arch, el('span', '', el('b', '', 'Architecture'), el('small', p.drawing ? 'go' : '', says)), b), el('div', '', el('span', '', el('b', '', 'Backlog'), el('small', '', p.next || p.ideas ? `${p.next} up next, ${p.ideas} ${p.ideas === 1 ? 'idea' : 'ideas'}` : 'Nothing planned yet')), a));
 }
 function form(t: Tool): HTMLElement {
   const name = el('input') as HTMLInputElement; name.id = 'name'; name.value = t.name; name.maxLength = 60; const label = el('label', '', 'Name') as HTMLLabelElement; label.htmlFor = 'name';
