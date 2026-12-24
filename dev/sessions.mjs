@@ -86,6 +86,37 @@ export function readTranscript(path, bytes = 262144) {
   return out;
 }
 
+/** The page shows a person's own words, not what the editor or Claude Code added around them. */
+const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim();
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
+const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => x.text).join('\n') : '');
+/** What happened in a session, oldest first: what you asked, what it said, and every step with its command and the end of its output. */
+export function feedOf(rows, most = 60) {
+  const out = [], steps = new Map();
+  for (const r of rows) {
+    if (r.isSidechain || r.isMeta || (r.type !== 'user' && r.type !== 'assistant')) continue;
+    const at = Date.parse(r.timestamp) || 0, c = r.message?.content, parts = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [];
+    for (const x of parts) {
+      if (x.type === 'text') { const text = r.type === 'user' ? own(x.text) : String(x.text ?? '').trim(); if (text) { if (r.type === 'user') for (const s of steps.values()) s.open = false; out.push({ kind: r.type === 'user' ? 'you' : 'said', at, text: cut(text, 1500) }); } }
+      if (r.type === 'assistant' && x.type === 'tool_use') { const s = { kind: 'step', at, text: stepOf(x.name, x.input) ?? (x.name === 'AskUserQuestion' ? 'Asked you a question' : x.name), command: x.name === 'Bash' || x.name === 'PowerShell' ? cut(String(x.input?.command ?? ''), 600) : '', output: '', failed: false, open: true }; steps.set(x.id, s); out.push(s); }
+      if (r.type === 'user' && x.type === 'tool_result') { const s = steps.get(x.tool_use_id); if (!s) continue; s.open = false; s.failed = x.is_error === true; if (s.command || s.failed) s.output = textOf(x.content).trim().split('\n').slice(-8).join('\n').slice(-800); }
+    }
+  }
+  return out.slice(-most);
+}
+/** The feed of one session, from the end of its transcript; empty when it has none. */
+export function readFeed(id, { home = CLAUDE() } = {}) {
+  if (!/^[\w-]{1,64}$/.test(id)) return [];
+  for (const d of list(join(home, 'projects'))) {
+    const path = join(home, 'projects', d.name, `${id}.jsonl`); let fd;
+    try {
+      fd = openSync(path, 'r'); const { size } = statSync(path);
+      for (let n = 524288; ; n *= 4) { const b = Buffer.alloc(Math.min(n, size)), got = readSync(fd, b, 0, b.length, Math.max(0, size - n)), feed = feedOf(b.toString('utf8', 0, got).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } })); if (feed.length >= 40 || n >= size || n > 8e6) return feed; }
+    } catch { /* not in this folder */ } finally { if (fd !== undefined) closeSync(fd); }
+  }
+  return [];
+}
+
 const RANK = ['needs', 'test', 'build', 'read', 'rest'];
 /** Where a session stands. One that finished its turn needs you, until you put it to rest or eight hours pass. */
 export function stateOf({ status, kind, question, since, id }, { seen = {}, now = Date.now() } = {}) {

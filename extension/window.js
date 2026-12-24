@@ -20,7 +20,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 /** The page's own title; app-mode windows show exactly this and nothing more. */
 const TITLE = 'Doppelgeist';
@@ -279,17 +279,21 @@ function fitWindow(mode, log, remember) {
  *
  * With a `target`, the IDE's own window instead, after Doppelgeist hands Kiro a request: one whose
  * title ends with `suffix` (" - Kiro") and names the workspace, owned by one of `processes`.
+ * With `target.folder`, the one window that has that folder open, waited for up to `target.wait` ms: it may still
+ * be opening. Its name must be a whole part of the title ("a.ts - shop - Visual Studio Code"), so "shop" is not "shop-2".
  */
 function buildRaiseScript(target) {
   const q = (s) => String(s).replace(/'/g, "''");
   const title = target ? '' : TITLE;
   const suffix = target ? target.suffix || '' : '';
   const contains = target ? target.contains || '' : '';
+  const folder = target ? target.folder || '' : '';
   const processes = target && target.processes && target.processes.length ? target.processes : ['msedge', 'chrome'];
   return `
 $title = '${q(title)}'
 $suffix = '${q(suffix)}'
 $contains = '${q(contains)}'
+$folder = '${q(folder)}'
 Add-Type @"
 using System;
 using System.Text;
@@ -304,15 +308,16 @@ public class DoppelRaise {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-  public static List<IntPtr> Find(string title, string suffix, string contains, uint[] pids) {
+  public static List<IntPtr> Find(string title, string suffix, string contains, string folder, uint[] pids) {
     var found = new List<IntPtr>();
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
       var sb = new StringBuilder(512); GetWindowText(h, sb, 512);
       var t = sb.ToString();
-      bool match = title.Length > 0 ? t == title : t.EndsWith(suffix) && t.Contains(contains);
+      bool match = title.Length > 0 ? t == title : folder.Length > 0 ? (" - " + t).IndexOf(" - " + folder + " - ", StringComparison.OrdinalIgnoreCase) >= 0 : t.EndsWith(suffix) && t.Contains(contains);
       if (!match) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (Array.IndexOf(pids, pid) >= 0) found.Add(h);
@@ -322,8 +327,16 @@ public class DoppelRaise {
   }
 }
 "@
-$pids = [uint32[]]@(Get-Process ${processes.map((p) => `'${q(p)}'`).join(', ')} -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-foreach ($h in [DoppelRaise]::Find($title, $suffix, $contains, $pids)) {
+$until = (Get-Date).AddMilliseconds(${Number(target && target.wait) || 0})
+do {
+  $pids = [uint32[]]@(Get-Process ${processes.map((p) => `'${q(p)}'`).join(', ')} -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+  $wins = @([DoppelRaise]::Find($title, $suffix, $contains, $folder, $pids))
+  if ($wins.Count -or (Get-Date) -ge $until) { break }
+  Start-Sleep -Milliseconds 200
+} while ($true)
+# Windows lists the last used window first: of two folders with one name, that is the one just asked for.
+if ($folder -and $wins.Count) { $wins = @($wins[0]) }
+foreach ($h in $wins) {
   # SW_RESTORE, only when minimized: restoring a maximized window would un-maximize it.
   if ([DoppelRaise]::IsIconic($h)) { [void][DoppelRaise]::ShowWindow($h, 9) }
   # HWND_TOPMOST then HWND_NOTOPMOST, with SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW.
@@ -334,6 +347,7 @@ foreach ($h in [DoppelRaise]::Find($title, $suffix, $contains, $pids)) {
   [DoppelRaise]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
   [void][DoppelRaise]::SetForegroundWindow($h)
 }
+if ($folder -and $wins.Count) { Start-Sleep -Milliseconds 150; if ([DoppelRaise]::GetForegroundWindow() -eq $wins[0]) { 'front' } else { 'behind' } }
 `;
 }
 
@@ -352,4 +366,15 @@ function raiseWindow(log, target) {
   }
 }
 
-module.exports = { fitWindow, buildScript, savedPlace, raiseWindow, buildRaiseScript, MODES, TITLE, WINDOW_SIZE };
+/** Brings the VS Code window with this folder open to the front. Resolves when done: 'front', 'behind' or '' (not found). */
+function showFolder(dir, log) {
+  if (process.platform !== 'win32') return Promise.resolve('');
+  const encoded = Buffer.from(buildRaiseScript({ folder: path.basename(dir), processes: ['Code'], wait: 6000 }), 'utf16le').toString('base64');
+  return new Promise((done) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { windowsHide: true, timeout: 12000 }, (err, out) => {
+    const got = String(out || '').trim();
+    if (log) log(`window: ${path.basename(dir)}: ${got || (err ? err.message : 'no VS Code window names it')}`);
+    done(got);
+  }));
+}
+
+module.exports = { fitWindow, buildScript, savedPlace, raiseWindow, showFolder, buildRaiseScript, MODES, TITLE, WINDOW_SIZE };

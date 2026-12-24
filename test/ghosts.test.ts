@@ -44,6 +44,10 @@ describe('a ghost per tool', () => {
 describe('jumping to a session', () => {
   const go = async (id: string, o: object = {}): Promise<{ hint: string | null; runs: [string, string[]][] }> => { const runs: [string, string[]][] = []; return { hint: await jumpTo(id, { tools: all(), code: 'Code.exe', wait: 0, run: (exe: string, args: string[]) => { runs.push([exe, args]); }, ...o }), runs }; };
   it('brings the folder’s window to the front, then opens the session', async () => expect(await go(ID)).toEqual({ hint: null, runs: [['Code.exe', [join(home, 'bikes')]], ['Code.exe', ['--open-url', '--', `vscode://anthropic.claude-code/open?session=${ID}`]]] }));
+  it('puts the window on top before it opens the session, and waits for that', async () => {
+    const did: string[] = []; await go(ID, { run: (_: string, a: string[]) => { did.push(a[0]!); }, show: async (dir: string) => { await new Promise((r) => setTimeout(r, 20)); did.push(`show ${dir}`); } });
+    expect(did).toEqual([join(home, 'bikes'), `show ${join(home, 'bikes')}`, '--open-url']);
+  });
   it('starts nothing for a session it does not know, a folder that is gone, or without VS Code', async () => {
     expect(await go('zzzzzzzz-9')).toMatchObject({ runs: [] }); expect(await go(ID, { code: null })).toMatchObject({ hint: expect.stringMatching(/not found/), runs: [] });
     const tools = all(); rmSync(join(home, 'bikes'), { recursive: true }); expect(await go(ID, { tools })).toMatchObject({ hint: expect.stringMatching(/is gone/), runs: [] });
@@ -59,6 +63,7 @@ describe('the API', () => {
   const ask = async (url: string, o: { method?: string; body?: string; headers?: object } = {}): Promise<{ handled: boolean; code: number; body: { ok?: boolean; tools?: T[] } }> => { let code = 0, body = {}; const handled = await ghostsApi({ url, method: o.method ?? 'GET', headers: { host: '127.0.0.1:5173', ...o.headers } }, { root: '', readBody: async () => o.body ?? '', send: (c: number, b: object) => { code = c; body = b; }, options: { home, file, isAlive } }); return { handled, code, body }; };
   it('answers with every tool, and leaves other addresses alone', async () => { expect((await ask('/api/ghosts')).body.tools).toHaveLength(2); expect((await ask('/api/ghostship')).handled).toBe(false); });
   it.each([{ host: 'evil.example' }, { host: '127.0.0.1.evil.example' }, { origin: 'https://evil.example' }, { origin: 'http://127.0.0.1:9' }])('refuses %j', async (headers) => expect(await ask('/api/ghosts', { headers })).toMatchObject({ code: 403, body: { ok: false } }));
+  it('gives the feeds of at most three known sessions', async () => { for (const n of [3, 4, 5]) session(n, `cccccccc-${n}`, join(home, 'bikes')); const r = await ask(`/api/ghosts/watch?ids=nobody,${ID},cccccccc-3,cccccccc-4,cccccccc-5`); expect(Object.keys((r.body as { feeds: object }).feeds)).toEqual([ID, 'cccccccc-3', 'cccccccc-4']); });
   it('changes only by POST, and says when a request is broken or unknown', async () => {
     expect((await ask('/api/ghosts/rest')).code).toBe(405); expect((await ask('/api/ghosts/rest', { method: 'POST', body: '{' })).code).toBe(400); expect((await ask('/api/ghosts/x', { method: 'POST' })).code).toBe(404);
     const r = await ask('/api/ghosts/rest', { method: 'POST', body: JSON.stringify({ id: ID }) }); expect(r.body.ok).toBe(true); expect(r.body.tools![1]!.state).toBe('rest');

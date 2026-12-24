@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { folderKey, kindOf, readRows, readSessions, readTranscript, runningSessions, stateOf, toolsFrom } from '../dev/sessions.mjs';
+import { feedOf, folderKey, kindOf, readFeed, readRows, readSessions, readTranscript, runningSessions, stateOf, toolsFrom } from '../dev/sessions.mjs';
 
 let home = '';
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'sessions-')); });
@@ -64,6 +64,18 @@ describe('transcripts', () => {
     const f = transcript('a', [{ type: 'user', cwd: '/work/bikes' }, says('Before.'), { type: 'x', text: 'y'.repeat(5000) }]);
     expect(readTranscript(f, 1000).said).toBe('Before.');
   });
+});
+
+describe('what the watch window shows', () => {
+  type F = { kind: string; text: string; command: string; output: string; failed: boolean; open: boolean };
+  const done = (id: string, content: unknown, is_error = false): object => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } });
+  it('lists words and steps in order, with the command and the end of its output', () => {
+    const l: F[] = feedOf([{ type: 'user', message: { content: 'Go <system-reminder>secret</system-reminder>' } }, says('On it.'), uses('1', 'Bash', { command: 'npm test' }), done('1', [{ type: 'text', text: Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n') }], true), uses('2', 'Bash', { command: 'npm run build' })]);
+    expect(l.map((x) => [x.kind, x.text])).toEqual([['you', 'Go'], ['said', 'On it.'], ['step', 'Ran a check'], ['step', 'Ran a command']]);
+    expect(l[2]).toMatchObject({ command: 'npm test', failed: true, open: false }); expect(l[2]!.output.split('\n')).toHaveLength(8); expect(l[3]).toMatchObject({ open: true });
+  });
+  it('counts nothing as running after a new request, and leaves out helpers', () => expect(feedOf([uses('1', 'Read', { file_path: 'a.ts' }), asks('stop'), { ...says('x'), isSidechain: true }]).map((x: F) => [x.kind, x.open])).toEqual([['step', false], ['you', undefined]]));
+  it('reads a session by its id only', () => { transcript('abc', [says('Hi')]); expect(readFeed('abc', { home })).toHaveLength(1); expect(readFeed('../work-bikes/abc', { home })).toEqual([]); expect(readFeed('none', { home })).toEqual([]); });
 });
 
 describe('every session', () => {

@@ -1,19 +1,8 @@
 /** The ghosts page: every tool on this computer on one track, and a click to the session that needs you. */
 import { MORE, W, H, race, type Racer } from './circuit';
 import { Queue, STATES } from './queue';
+import { $, ago, button, doing, DOES, el, MOST, watch, watched, type Answer, type Tool } from './common';
 import { portrait, type State } from './sprite';
-
-type Session = { id: string; title: string; live: boolean; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null };
-type Tool = { key: string; name: string; folder: string; look: string; state: State; hidden: boolean; here: boolean; sessions: Session[] };
-type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[] };
-
-const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-/** Everything shown comes from transcripts, so it only ever goes in as text. */
-const el = (tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
-const button = (text: string, act: () => void, cls = ''): HTMLButtonElement => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = act; return b; };
-const DOES: Record<State, string> = { needs: 'Needs you', test: 'Testing', build: 'Building', read: 'Reading', rest: 'Resting' };
-const ago = (t: number): string => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`; };
-const doing = (s: Session): string => s.state === 'needs' ? (s.question ? 'Has a question' : 'Finished, waiting for you') : s.state === 'rest' ? (s.live ? 'Resting' : 'Closed') : DOES[s.state];
 
 let tools: Tool[] = [], looks: string[] = [], picked = '', session = '', editing = false, listed: State | 'all' | null = null, drawn = '', offline = false, busy = false;
 const queue = new Queue();
@@ -39,6 +28,11 @@ async function poll(): Promise<void> {
 }
 
 function pick(key: string, id = ''): void { picked = key; session = id; editing = false; listed = null; draw(true); }
+/** The watch window, with this session added. An editor panel cannot open windows, so there it takes this page's place. */
+function openWatch(id = ''): void {
+  const now = watched(); if (id && !now.includes(id)) { if (now.length >= MOST) toast(`${MOST} sessions are in view already. Close one there first.`); else watch([...now, id]); }
+  const w = window.open('watch.html', 'doppelgeist-watch', 'popup,width=1500,height=900'); if (w) w.focus(); else location.href = 'watch.html';
+}
 function nextNeeding(): void { const l = onTrack().filter((t) => t.state === 'needs'), i = l.findIndex((t) => t.key === picked), t = l[(i + 1) % l.length]; if (t) pick(t.key); }
 
 function draw(force = false): void {
@@ -76,6 +70,7 @@ function drawPanel(): void {
   if (s.question) { const a = el('div', 'ask', el('b', '', 'It asks you'), el('p', '', s.question.text)); if (s.question.options.length) a.append(el('ul', '', ...s.question.options.map((o) => el('li', '', o)))); out.push(a); }
   const go = button(s.question ? 'Answer in VS Code' : s.live ? 'Go to this session' : 'Open this session again', () => void send('/jump', { id: s.id }, 'Opening it in VS Code…'), 'main'), does = el('div', 'does', go); go.dataset.k = 'go'; go.disabled = busy;
   if (s.state === 'needs' && !s.question) { const r = button('Let it rest', () => void send('/rest', { id: s.id })); r.dataset.k = 'rest'; r.title = 'It stops asking for you until it does something new'; r.disabled = busy; does.append(r); }
+  const see = button('Watch', () => openWatch(s.id)); see.dataset.k = 'watch'; see.title = 'See what it is doing, live, in its own window beside up to two others'; does.append(see);
   if (t.here) { const a = el('a', 'button', 'Architecture') as HTMLAnchorElement; a.href = './'; a.dataset.k = 'arch'; does.append(a); } out.push(does);
   if (s.asked) part('You asked', s.asked); if (s.steps.length) part('Latest steps', el('ul', '', ...s.steps.map((x) => el('li', '', x)))); if (s.said) part('It said', s.said);
   keepFocus(box, () => box.replaceChildren(...out));
@@ -88,6 +83,7 @@ function form(t: Tool): HTMLElement {
 }
 
 $('needs').onclick = nextNeeding;
+$('watch').onclick = () => openWatch();
 $('all').onclick = () => { listed = listed === 'all' ? null : 'all'; draw(true); };
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (listed) { listed = null; draw(true); $('all').focus(); } else if (editing) { editing = false; draw(true); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) { const at = turn; void call().then((a) => { if (at === turn && a.ok) take(a); }); } });

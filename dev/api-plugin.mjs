@@ -242,7 +242,7 @@ function changedBlocks(blocks) {
  * `onProposal(url, file, pages)` is the other case: a page IS open, but it may be behind the
  * editor or a terminal, where a banner inside it is never seen. The host can bring it forward.
  */
-export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, onOpenDiff = null,
+export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, onOpenDiff = null, onShowFolder = null,
   toRunningCli = process.platform === 'win32' ? sendToRunningCli : null,
   clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null,
   // Tests only: publish without a child process, and twg as a function (publish/job.mjs, publish/confluence.mjs).
@@ -847,7 +847,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       server.middlewares.use(async (req, res, next) => {
         try {
           // Every tool on this computer, for the ghosts page (dev/ghosts.mjs).
-          if (await ghostsApi(req, { root, readBody, send: (status, body) => sendJson(res, status, body) })) return;
+          if (await ghostsApi(req, { root, readBody, send: (status, body) => sendJson(res, status, body), options: { show: onShowFolder } })) return;
           if (req.url === '/api/state' && req.method === 'GET') {
             sendJson(res, 200, { ok: true, models: MODELS, ...currentState() });
             return;

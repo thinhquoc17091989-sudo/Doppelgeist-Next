@@ -145,3 +145,15 @@ describe('bringing the IDE to the front after a request is sent to Kiro', () => 
     expect(raise).toContain('t.EndsWith(suffix) && t.Contains(contains)');
   });
 });
+
+describe('bringing the VS Code window of a session to the front', () => {
+  const raise: string = buildRaiseScript({ folder: "O'Brien shop", processes: ['Code'], wait: 6000 });
+
+  it('asks for the folder as a whole part of the title, in VS Code only, and waits for a window that is opening', () => {
+    expect(raise).toContain("$folder = 'O''Brien shop'"); expect(raise).toContain("Get-Process 'Code'"); expect(raise).toContain('AddMilliseconds(6000)');
+    expect(raise).toContain('(" - " + t).IndexOf(" - " + folder + " - "');
+  });
+  it('raises one window only, and does not wait for the review or Kiro', () => {
+    expect(raise).toContain('if ($folder -and $wins.Count) { $wins = @($wins[0]) }'); expect(buildRaiseScript()).toContain('AddMilliseconds(0)');
+  });
+});

@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { folderKey, readSessions, toolsFrom } from './sessions.mjs';
+import { folderKey, readFeed, readSessions, toolsFrom } from './sessions.mjs';
 
 const KINDS = ['lantern', 'scholar', 'rider', 'tinker', 'gardener'];
 /** Fifteen looks: every kind in its first colour, then the second, then the third. */
@@ -52,11 +52,15 @@ export function findCode({ platform = process.platform, env = process.env, exist
   try { for (const l of where('code').split(/\r?\n/)) if (l.trim()) tries.push(join(dirname(dirname(l.trim())), 'Code.exe')); } catch { /* not on the path */ }
   return tries.find((p) => exists(p)) ?? null;
 }
-/** Brings the folder's window to the front, then opens the session in it: Claude Code opens a session in the window that is in front. */
-export async function jumpTo(id, { tools, code = findCode(), run = start, wait = 1500 } = {}) {
+/**
+ * Brings the folder's window to the front, then opens the session in it: Claude Code opens a session in the window
+ * that is in front. VS Code alone may not come forward (Windows only lets the program in front do that), so the
+ * extension's `show` does it, once the window is there.
+ */
+export async function jumpTo(id, { tools, code = findCode(), run = start, wait = 1500, show = null } = {}) {
   const t = tools.find((x) => x.sessions.some((y) => y.id === id)); if (!t || !/^[\w-]{8,64}$/.test(id)) return 'That session is gone.';
   if (!code) return `VS Code was not found. Open ${t.folder} yourself.`; if (!existsSync(t.folder)) return `${t.folder} is gone.`;
-  try { await run(code, [t.folder]); await new Promise((r) => setTimeout(r, wait)); await run(code, ['--open-url', '--', `vscode://anthropic.claude-code/open?session=${encodeURIComponent(id)}`]); return null; } catch (e) { return `VS Code did not start: ${e.message}`; }
+  try { await run(code, [t.folder]); await Promise.all([new Promise((r) => setTimeout(r, wait)), show?.(t.folder)]); await run(code, ['--open-url', '--', `vscode://anthropic.claude-code/open?session=${encodeURIComponent(id)}`]); return null; } catch (e) { return `VS Code did not start: ${e.message}`; }
 }
 function start(exe, args) {
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ELECTRON_|VSCODE_)/.test(k)) delete env[k]; // Inside the extension these turn Code.exe into plain Node
@@ -70,6 +74,10 @@ export async function ghostsApi(req, { root, readBody, send, options = {} }) {
   const path = (req.url ?? '').split('?')[0]; if (path !== '/api/ghosts' && !path.startsWith('/api/ghosts/')) return false;
   if (!ours(req)) { send(403, { ok: false, hint: 'Only Doppelgeist’s own page can do this.' }); return true; }
   const tools = ghosts({ ...options, root }); if (path === '/api/ghosts' && req.method === 'GET') { send(200, { ok: true, tools, looks: LOOKS }); return true; }
+  if (path === '/api/ghosts/watch' && req.method === 'GET') { // At most three, and only sessions the page knows
+    const known = new Set(tools.flatMap((t) => t.sessions.map((s) => s.id))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
+    send(200, { ok: true, tools, feeds: Object.fromEntries(ids.map((id) => [id, readFeed(id, options)])) }); return true;
+  }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
   let body = {}; try { body = plain(JSON.parse((await readBody(req)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
   const o = { ...options, tools }, act = { '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': () => jumpTo(String(body.id ?? ''), o) }[path];

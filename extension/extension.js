@@ -16,7 +16,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { spawn } = require('child_process');
-const { fitWindow, raiseWindow } = require('./window.js');
+const { fitWindow, raiseWindow, showFolder } = require('./window.js');
 const { isKiroChat, chooseTarget } = require('./send.js');
 const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 const openLink = require('./open-link.js');
@@ -144,6 +144,8 @@ async function ensureServer(context) {
     onOpenFile: (abs, { folder, line }) => openInEditor(abs, folder, line),
     // Compare's Code tab: one file at two versions, in the editor's own side-by-side diff.
     onOpenDiff: (left, right, title) => openDiff(left, right, title),
+    // Go to this session on the ghosts page: that folder's VS Code window, over this one.
+    onShowFolder: (dir) => showFolder(dir, say),
   });
   say(`server: listening at ${server.url} for ${root}`);
   showStatus();

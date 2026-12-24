@@ -53,4 +53,4 @@ form input { width: 100%; font: 14px var(--sans); padding: 7px 10px; border: 1px
 .looks .portrait { width: 100%; display: block; }
 .looks [aria-pressed="true"] { border-color: #1b1c20; box-shadow: 0 0 0 1px #1b1c20; }
 #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 10px; background: #1b1c20; color: #fff; }
-@media (max-width: 860px) { body { height: auto; min-height: 100vh; } main { flex-direction: column; } #stage { container-type: inline-size; padding: 10px; } #board { width: 100%; } #panel { width: auto; border-left: 0; border-top: 1px solid var(--line); } #sum { display: none; } }
+@media (max-width: 860px) { body { height: auto; min-height: 100vh; } main { flex-direction: column; } #stage { container-type: inline-size; padding: 10px; } #board { width: 100%; } #panel { width: auto; border-left: 0; border-top: 1px solid var(--line); } header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; } }
