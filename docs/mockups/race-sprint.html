@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: Race, Sprint</title>
+<link rel="stylesheet" href="ghost-kit.css"><link rel="stylesheet" href="ghost-action.css"><link rel="stylesheet" href="ghost-day.css"><link rel="stylesheet" href="ghost-theme.css"></head><body>
+<main><div class="scene"><div class="bar" id="bar"></div><div class="game"><canvas id="c" role="img" aria-label="Every tool has its own lane. The further right a ghost is, the further its task is."></canvas><div id="ui"></div></div><p class="hint">Every tool has its own lane. The coloured line shows how far the task is. Past the finish line, it needs you.</p></div><aside id="side"></aside></main>
+<script src="ghost-kit.js"></script><script src="ghost-art.js"></script><script src="ghost-action.js"></script><script src="ghost-day.js"></script><script src="ghost-sprite.js"></script><script src="race-kit.js"></script>
+<script>
+useArt('pixel');
+const X0 = 214, COL = { rest: [214, 334], read: [334, 536], build: [536, 738], test: [738, 940], needs: [964, 1200] }, TOP = 58, MAX = 8, tx = (v) => (v - X0) / (W - X0); let lanes = [];
+const h = () => (H - TOP - (G.length > MAX ? 56 : 10)) / Math.max(5, lanes.length), y = (k) => TOP + (lanes.indexOf(k.g) + .5) * h();
+raceView({ page: 'Sprint', theme: 'night', art: 'glow', u: () => (lanes.length > 5 ? 3.4 : 5), noNames: true, speed: .5, zone: { read: [tx(376), tx(494)], build: [tx(578), tx(696)], test: [tx(780), tx(898)], needs: [tx(1080), tx(1080)] },
+  at: (t, k) => [X0 + t * (W - X0), y(k) + h() * .36], rest: (i, k) => [272, y(k) + h() * .36, .85], chip: { all: [600, 690] },
+  places() { const l = [...G].sort((a, b) => RANK.indexOf(main(a).st) - RANK.indexOf(main(b).st)), s = l.slice(0, MAX), sel = ghost(ui.g); if (!s.includes(sel)) s[s.length - 1] = sel; lanes = G.filter((g) => s.includes(g)); return { all: { show: lanes, more: G.filter((g) => !s.includes(g)) } }; },
+  back(c) { c.fillStyle = '#10122a'; c.fillRect(0, 0, W, H); },
+  live(x, now) {
+    const lh = h(), end = TOP + lanes.length * lh; lanes.forEach((g, i) => { const Y = TOP + i * lh, sel = g.id === ui.g && !ui.place, st = main(g).st, a = ART[g.look].a; x.fillStyle = i % 2 ? '#1a1e42' : '#222754'; x.fillRect(0, Y, W, lh); if (sel) { x.fillStyle = '#ffffff14'; x.fillRect(0, Y, W, lh); }
+      x.fillStyle = a; x.fillRect(0, Y, sel ? 12 : 6, lh); x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = `700 16px ${FONT}`; x.fillText(g.name, 24, Y + lh / 2 + (lh > 60 ? -3 : 5)); if (lh > 60) { x.fillStyle = '#b9bedf'; x.font = `500 13px ${FONT}`; const n = g.s.length, w = g.s.filter((s) => s.st === 'needs').length; x.fillText(n > 1 ? `${n} sessions${w ? `, ${w} waiting` : ''}` : '1 session', 24, Y + lh / 2 + 16); } });
+    x.fillStyle = '#ffffff10'; for (const s of ['read', 'build', 'test']) for (let v = TOP; v < end; v += 18) x.fillRect(COL[s][0] - 3, v, 6, 9);
+    const glow = .16 + .05 * Math.sin(now / 500); x.globalAlpha = waiting().length ? glow : .05; x.fillStyle = '#ff9a4d'; x.fillRect(COL.needs[0], TOP, W, end - TOP); x.globalAlpha = 1; for (let j = 0; j * 12 < end - TOP; j++) for (let i = 0; i < 2; i++) { x.fillStyle = (i + j) % 2 ? '#fff' : '#10122a'; x.fillRect(940 + i * 12, TOP + j * 12, 12, Math.min(12, end - TOP - j * 12)); }
+    x.font = `700 16px ${FONT}`; x.textAlign = 'center'; for (const [s, [a, b]] of Object.entries(COL)) { x.fillStyle = s === 'needs' ? '#ff9a4d' : '#d5d8ee'; x.fillText(PLACE[s], (a + b) / 2, 37); }
+  },
+  under(x, k, st, u) { if (st === 'rest') return; const a = ART[k.g.look].a, Y = k.py - 5 * u, z = u * 1.6; x.fillStyle = a; for (let v = COL.read[0]; v < k.px - 9 * u; v += z * 2) { x.globalAlpha = k.al * (.35 + .6 * (v - COL.read[0]) / (k.px - COL.read[0])); x.fillRect(Math.round(v), Math.round(Y), z * 1.5, z); } x.globalAlpha = k.al; },
+  pickAt: (mx, my) => { const g = lanes[Math.floor((my - TOP) / h())]; return g && { g }; } });
+</script></body></html>

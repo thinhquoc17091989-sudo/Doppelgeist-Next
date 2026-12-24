@@ -31,6 +31,7 @@ import { symbolsOfChange } from '../dist-node/core/code-symbols.js';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
+import { ghostsApi } from './ghosts.mjs';
 import { cleanArchitecture } from '../bin/clean-architecture.mjs';
 import { EXPORT_REL, writeExport } from './export.mjs';
 import { publishDefaults, publishSettings, readPublishSettings, savePublishSettings, whereLink, whereOf } from '../publish/settings.mjs';
@@ -108,7 +109,7 @@ function buildTargetsOf(root, traced) {
 
 /** A settled build adopted into its diagram's drift snapshot (mcp/codemap.mjs adoptBuild). */
 /**
- * Each block's files as Generate recorded them in trace.json: a diagram designed first (in Ghost mode,
+ * Each block's files as Generate recorded them in trace.json: a diagram designed first (in Draw mode,
  * or a spec) names no Code, and this is where its blocks' code is.
  */
 /**
@@ -264,7 +265,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     // one to generate code (it names blocks) leads to none.
     if (!plan.ids?.length) noteRequest(root, plan.request);
     if (onGenerate) return { where: (await onGenerate({ ...plan, root })) ?? 'Kiro' };
-    // A quiet request (Ghost mode's) is typed in without bringing the CLI's window to the front.
+    // A quiet request (Draw mode's) is typed in without bringing the CLI's window to the front.
     const cli = toRunningCli ? await toRunningCli(root, plan.request, plan.cliPid, !plan.quiet) : null;
     // A CLI still starting, or asking whether to trust the folder, takes nothing typed into it: its
     // window was brought forward, and the request was held for the person to answer there.
@@ -276,7 +277,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   const archDir = join(root, 'architecture');
   /** A file the editor asked the review to show, kept briefly for a page that is still opening. */
   let pendingReveal = null;
-  // Ghost mode's new diagrams, one Mermaid file each, saved as they are drawn (src/ui/ghost.ts).
+  // Draw mode's new diagrams, one Mermaid file each, saved as they are drawn (src/ui/ghost.ts).
   // Outside architecture/, which means approved: Approve writes architecture/<name>.md from one.
   const draftsDir = join(root, 'drafts');
   // At the path the diagram has under architecture/, so a subsystem's draft is drafts/<feature>/<name>.md.
@@ -739,7 +740,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         draftWatcher.on('error', () => { try { draftWatcher.close(); } catch { /* gone */ } draftWatcher = null; });
       } catch { /* no live drafting note; publishing still shows the proposal */ }
 
-      // Ghost mode's drafts: the page saves one as it is drawn, and Kiro edits it when asked. Only a
+      // Draw mode's drafts: the page saves one as it is drawn, and Kiro edits it when asked. Only a
       // change the page did not make itself is news, and that is Kiro's answer: the page reloads it.
       let draftsWatcher = null;
       let draftsSettle = null;
@@ -766,7 +767,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       watchDrafts();
 
       // A block's behaviour views, which Kiro writes straight into architecture/ (bin/ghost-request.mjs):
-      // the page reloads to show them, and Ghost mode sees its answer arrive. Only those: a diagram
+      // the page reloads to show them, and Draw mode sees its answer arrive. Only those: a diagram
       // written there is Approve's, and the page reloads after it anyway.
       let viewsWatcher = null;
       let viewsSettle = null;
@@ -845,6 +846,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
 
       server.middlewares.use(async (req, res, next) => {
         try {
+          // Every tool on this computer, for the ghosts page (dev/ghosts.mjs).
+          if (await ghostsApi(req, { root, readBody, send: (status, body) => sendJson(res, status, body) })) return;
           if (req.url === '/api/state' && req.method === 'GET') {
             sendJson(res, 200, { ok: true, models: MODELS, ...currentState() });
             return;
@@ -1263,7 +1266,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
             }
           }
-          // A Ghost mode draft, saved as it is drawn.
+          // A Draw mode draft, saved as it is drawn.
           if (req.url === '/api/draft/save' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const path = String(body.path ?? '');
@@ -1365,14 +1368,14 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             writeFileSync(join(root, '.doppel', 'pack.json'), `${JSON.stringify({ pack: body.pack }, null, 2)}\n`, 'utf8');
             return sendJson(res, 200, { ok: true, path: '.doppel/pack.json' });
           }
-          // Ghost mode asks Kiro (src/ui/ghost.ts) about a new diagram being drawn. The draft on screen
+          // Draw mode asks Kiro (src/ui/ghost.ts) about a new diagram being drawn. The draft on screen
           // is saved first and Kiro edits that file itself, so it starts from what is on screen and its
           // answer comes back through the drafts watcher. The request names only what the ask is about
           // and caps what Kiro may add: a small answer is a cheap one.
           if (req.url === '/api/ghost-ask' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const path = String(body.path ?? '');
-            if (!DRAFT_FILE.test(path)) return sendJson(res, 400, { ok: false, hint: 'Ghost mode asks Kiro about a draft in drafts/.' });
+            if (!DRAFT_FILE.test(path)) return sendJson(res, 400, { ok: false, hint: 'Draw mode asks Kiro about a draft in drafts/.' });
             const ask = body.ask ?? {};
             // A block's behaviour views are written under architecture/, beside where its inner
             // diagram would be: there is no draft to send for them.

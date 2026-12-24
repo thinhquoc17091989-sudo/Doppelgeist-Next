@@ -1,5 +1,5 @@
 /**
- * Ghost mode (core/ghost.ts) and the two things it needed from the format: a block's subtype,
+ * Draw mode (core/ghost.ts) and the two things it needed from the format: a block's subtype,
  * written as `%% type:` (core/mermaid.ts), and the edits a palette makes (core/review.ts).
  */
 import { describe, expect, it } from 'vitest';

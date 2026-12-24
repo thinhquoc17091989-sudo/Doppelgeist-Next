@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: Turns (turn-based)</title>
+<link rel="stylesheet" href="ghost-kit.css">
+<style>
+.bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 12px; } .bar h2 { font-size: 22px; } .bar .grow { flex: 1; } .bar .btn { min-height: 42px; padding: 5px 22px; font-size: 15px; }
+.board { min-width: 850px; } .cols, .lane { display: grid; grid-template-columns: 150px minmax(0, 1fr) 270px; gap: 14px; align-items: center; } .cols { padding: 0 12px 6px; color: var(--muted); font-weight: 600; }
+.five { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
+.lane { padding: 9px 12px; border-radius: 12px; border: 2px solid transparent; } .lane.sel { background: #211b2d; border-color: #56497a; } .lane .nm { font-weight: 700; } .lane .nm small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+.path { position: relative; } .path i { height: 74px; border-radius: 10px; background: #2f2645; box-shadow: inset 0 -9px #251d38; display: block; } .path i:nth-child(4) { background: #46311f; box-shadow: inset 0 -9px #35241b; } .path i:nth-child(5) { background: #24402f; box-shadow: inset 0 -9px #1a3024; } .path i.been { background: #443864; }
+.piece { position: absolute; top: -10px; width: 20%; display: grid; place-items: center; transition: left .9s cubic-bezier(.5, 0, .3, 1); pointer-events: none; } .piece svg { width: 84px; }
+.cards { display: flex; gap: 7px; } .card { flex: 1; min-height: 76px; padding: 8px 10px; border-radius: 9px; background: #efe6d4; color: #2a2036; border: 2px solid #efe6d4; transition: transform .15s; } .card b { display: block; line-height: 1.25; } .card small { font-size: 13px; line-height: 1.3; display: block; color: #5b4f6e; }
+.card:hover { transform: translateY(-3px); } .card[aria-pressed=true] { border-color: var(--needs); background: #fff; transform: translateY(-6px); box-shadow: 0 5px 0 #a3541c; }
+.log { margin-top: 16px; padding: 12px 14px; } .log li { list-style: none; display: grid; grid-template-columns: 130px 1fr; padding: 2px 0; } .log b { font-weight: 600; } .log h3 { margin-top: 0; }
+</style></head><body>
+<main><div class="scene"><div class="bar"><h2 id="turn"></h2><p class="muted" id="hint"></p><span class="grow"></span><button class="btn primary" data-act="end" id="end">End turn</button></div>
+<div class="board"><div class="cols"><span>Tool</span><div class="five"><span>Read</span><span>Build</span><span>Test</span><span>Show you</span><span>Done</span></div><span>Your card this turn</span></div><div id="lanes"></div></div><div class="log" id="log"></div></div><aside id="side"></aside></main>
+<script src="ghost-kit.js"></script>
+<script>
+const COL = { read: 0, build: 1, test: 2, needs: 3 }, T = { n: 4, log: [['Bike Share', 'Added the late fee and moved on to testing.'], ['Phase Advisor', 'Stopped with a question for you.']], failed: false };
+for (const g of G) { g.cur = g.s.indexOf(main(g)); g.done = main(g).st === 'rest'; g.at = g.done ? 4 : COL[main(g).st]; g.card = null; if (g.s[g.cur].say === 'Which part?') g.at = 1; }
+const cur = (g) => g.s[g.cur];
+// The cards you can play on a ghost, and what each does
+const cards = (g) => { const s = cur(g);
+  if (g.done) return [['next', 'Next task', g.next], ['wait', 'Rest', 'Stays in bed']];
+  if (s.o && s.o[0] !== 'Accept') return s.o.map((o) => [o, o, 'Answers it']);
+  if (s.o) return [['Accept', 'Accept', 'The task is done'], ['Not yet', 'Not yet', 'Goes back to build']];
+  return [['go', 'Go on', { read: 'Then it builds', build: 'Then it tests', test: 'Then it shows you' }[s.st] || 'Continues'], ['show', 'Show me', 'Stops to show you'], ['wait', 'Rest', 'Skips this turn']]; };
+const chosen = (g) => g.card || (g.done ? 'wait' : cur(g).o ? null : 'go');
+$('lanes').innerHTML = G.map((g) => `<div class="lane" id="l-${g.id}"><button class="nm" data-act="pick" data-v="${g.id}">${g.name}<small></small></button><div class="path five">${'<i></i>'.repeat(5)}<div class="piece"></div></div><div class="cards"></div></div>`).join('');
+function draw() {
+  const open = G.filter((g) => !chosen(g)).length; $('turn').textContent = `Turn ${T.n}`; $('hint').textContent = open ? `${open} ghost${open > 1 ? 's wait' : ' waits'} for your card. The others go on by themselves.` : 'Every ghost knows what to do.';
+  for (const g of G) { const el = $(`l-${g.id}`), s = cur(g), p = el.querySelector('.piece'), st = g.done || chosen(g) === 'wait' ? 'rest' : s.st; el.classList.toggle('sel', ui.g === g.id); el.querySelector('small').textContent = s.t; p.style.left = `${g.at * 20}%`; if (p.dataset.st !== st) { p.dataset.st = st; p.innerHTML = icon(g.look, st); }
+    el.querySelectorAll('i').forEach((t, i) => t.classList.toggle('been', i < g.at && i < 3)); const k = document.activeElement?.dataset?.k;
+    el.querySelector('.cards').innerHTML = cards(g).map(([id, n, d]) => `<button class="card" data-act="card" data-v="${g.id}" data-a="${esc(id)}" data-k="c-${g.id}-${esc(id)}" aria-pressed="${chosen(g) === id}"><b>${esc(n)}</b><small>${esc(d)}</small></button>`).join(''); if (k?.startsWith(`c-${g.id}-`)) document.querySelector(`[data-k="${k}"]`)?.focus(); }
+  $('log').innerHTML = `<h3>What happened last turn</h3><ul>${T.log.map(([a, b]) => `<li><b>${a}</b><span>${esc(b)}</span></li>`).join('')}</ul>`;
+}
+function play(g) {
+  const c = chosen(g), s = cur(g), say = (m) => T.log.push([g.name, m]); g.card = null;
+  if (!c) return say('Still waits for your answer.'); if (c === 'wait') return g.done ? null : say('Rested.');
+  if (c === 'next') { g.s.push({ t: g.next, st: 'read', part: g.parts[0], now: NOW.read, asked: `${g.next}.`, did: [] }); g.cur = g.s.length - 1; g.done = false; g.at = 0; g.next = 'Your next idea'; return say(`Started "${cur(g).t}".`); }
+  if (s.o) { if (c === 'Accept') { accept(g, s); g.done = true; g.at = 4; return say(`"${s.t}" is done.`); } s.did.push(`You answered: ${c}`); set(s, 'build'); g.at = 1; return say(c === 'Not yet' ? 'Went back to build.' : `Got your answer "${c}" and goes on building.`); }
+  if (c === 'show') { showIt(s); s.need = 'You called. This is how far I am. Is it what you want?'; g.at = 3; return say('Stopped to show you how far it is.'); }
+  if (s.st === 'read') { s.did.push('Read the code'); set(s, 'build'); g.at = 1; return say('Read the code and started to build.'); }
+  if (s.st === 'build') { s.did.push('Made the change'); set(s, 'test'); g.at = 2; return say('Made the change and started to test.'); }
+  if (!T.failed && g.id === 'bik') { T.failed = true; s.did.push('A test failed: the receipt has no reason for the fee'); set(s, 'build'); g.at = 1; return say('A test failed, so it went back to build.'); }
+  s.did.push('Tests passed'); showIt(s); g.at = 3; say('Tests passed. It wants to show you the result.');
+}
+start({ page: 'Turns', turns: true, draw, act: {
+  card: (v, d) => { const g = ghost(v); g.card = g.card === d.a ? null : d.a; ui.g = v; ui.s = g.cur; changed(); },
+  pick: (v) => { ui.g = v; ui.s = ghost(v).cur; changed(); },
+  end: () => { T.log = []; G.forEach(play); T.n++; ui.s = ghost(ui.g).cur; changed(); if (!T.log.length) T.log.push(['Everyone', 'Rested.']), draw(); },
+} });
+</script></body></html>

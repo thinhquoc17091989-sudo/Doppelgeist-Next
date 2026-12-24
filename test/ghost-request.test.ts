@@ -1,5 +1,5 @@
 /**
- * What Ghost mode asks Kiro (bin/ghost-request.mjs). A sketch from a brief gives what Spec mode gives
+ * What Draw mode asks Kiro (bin/ghost-request.mjs). A sketch from a brief gives what Spec mode gives
  * from the same words: numbered requirements, each served by a block, and a top level of up to ten.
  * The small asks (what comes next, a check, a review) stay small.
  */

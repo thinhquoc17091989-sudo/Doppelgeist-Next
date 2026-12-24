@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: Race, Climb</title>
+<link rel="stylesheet" href="ghost-kit.css"><link rel="stylesheet" href="ghost-action.css"><link rel="stylesheet" href="ghost-day.css"><link rel="stylesheet" href="ghost-theme.css"></head><body>
+<main><div class="scene"><div class="bar" id="bar"></div><div class="game"><canvas id="c" role="img" aria-label="Ghosts climb a mountain road. The top means that they need you."></canvas><div id="ui"></div></div><p class="hint">The higher a ghost is, the further its task is. At the top it needs you. Resting ghosts are in the valley.</p></div><aside id="side"></aside></main>
+<script src="ghost-kit.js"></script><script src="ghost-art.js"></script><script src="ghost-action.js"></script><script src="ghost-day.js"></script><script src="ghost-sprite.js"></script><script src="race-kit.js"></script>
+<script>
+useArt('pixel');
+const U = 5, road = line([[34, 114], [90, 114], [150, 114], [206, 113], [222, 101], [204, 87], [150, 87], [90, 87], [46, 86], [30, 74], [48, 60], [100, 60], [150, 60], [190, 59], [204, 47], [186, 33], [150, 33], [110, 33], [78, 33]]), m = road.mark, STEP = 21 / road.len;
+raceView({ page: 'Climb', theme: 'night', art: 'ink', ink: '#1c1430', u: 4.6, speed: .3, zone: { read: [m[0] + .012, m[3] - .005], build: [m[5] + .005, m[8] + .002], test: [m[10] + .008, m[13]], needs: [m[15] + .008, .985] }, limit: { needs: 5, read: 6, build: 6, test: 5, rest: 6 }, gap: { read: STEP, build: STEP, test: STEP, needs: STEP * 1.08 },
+  at: (t) => { const [a, b] = road.at(t); return [a * U, b * U]; }, rest: (i) => [330 + i * 112, 694, .8], chip: { read: [76, 540], build: [1130, 412], test: [160, 282], needs: [1010, 142], rest: [1090, 676] },
+  back(c) {
+    const p = brush(c, U), sky = ['#2a1f55', '#3c2866', '#5a3476', '#85447d', '#b8597a', '#e27d6b', '#f3a868']; for (let j = 0; j < 144; j++) { const f = j / 144 * 8.5, k = Math.min(6, Math.floor(f)); p(0, j, 240, 1, sky[k]); if (k < 6 && f % 1 > .6) for (let i = j % 2; i < 240; i += 2) p(i, j, 1, 1, sky[k + 1]); }
+    for (let i = 0; i < 34; i++) p((i * 73) % 240, (i * 29) % 46, 1, 1, '#ffffffb0'); for (let j = -9; j <= 9; j++) { const w = Math.round(Math.sqrt(81 - j * j)); p(214 - w, 20 + j, w * 2, 1, '#ffe7b0'); }
+    const hill = (a, b, s, col) => { for (let j = b; j < 144; j++) { const w = (j - b) * s + ((j * 7) % 5); p(a - w, j, w * 2, 1, col); } }; hill(20, 84, 1.7, '#6b3a72'); hill(226, 78, 1.5, '#6b3a72');
+    const edge = (j, s) => (j < 26 ? 0 : 42 + (j - 26) * .86 + ((j * (s ? 5 : 7)) % 4)); for (let j = 24; j < 144; j++) { const l = edge(j + 2, 0), r = edge(j + 2, 1); p(134 - l * 1.28, j, (l + r) * 1.18, 1, j < 30 ? '#efe6f5' : j < 33 && j % 2 ? '#cfc2e0' : '#3b2a5c'); } for (let j = 34; j < 142; j++) for (let i = (j * 31) % 17; i < 240; i += 17) if (Math.abs(i - 132) < edge(j, 0) * 1.1) p(i, j, 3, 1, '#47346c');
+    for (let k = 0; k < road.pts.length - 1; k += 1) { const [a, b] = road.pts[k]; p(a - 4, b - 1, 9, 7, '#241a3d'); } for (const [a, b] of road.pts) p(a - 4, b - 1, 9, 5, '#d9b98a'); for (const [a, b] of road.pts) p(a - 4, b - 1, 9, 1, '#f6deb0'); 
+    p(0, 136, 240, 8, '#2b4a45'); p(0, 135, 240, 1, '#3f6b5e'); const pine = (a, b, k = 1) => { p(a, b - 3, 2, 3, '#3a2430'); for (let i = 0; i < 4; i++) p(a - 4 + i, b - 6 - i * 3 * k, 10 - i * 2, 3 * k, i % 2 ? '#2f5d52' : '#264d46'); }; pine(8, 137); pine(20, 139); pine(231, 137); pine(14, 113); 
+    p(40, 126, 14, 1, '#ff9a4d'); for (let i = 0; i < 9; i++) p(47 - i, 127 + i, i * 2 + 1, 1, i % 3 ? '#e2602b' : '#f0893a'); p(46, 131, 3, 5, '#1c1430'); // The tent
+    p(66, 14, 1, 19, '#fff'); p(67, 14, 12, 3, '#ff9a4d'); p(67, 17, 9, 3, '#ff9a4d'); p(67, 20, 6, 1, '#ff9a4d');
+    p(226, 74, 1, 14, '#f0c15a'); p(214, 74, 17, 1, '#f0c15a'); p(216, 75, 1, 6, '#c9cbe0'); p(214, 81, 5, 3, '#c9cbe0'); p(224, 88, 5, 2, '#1c1430');
+    plate(c, 'Reading', 118, 494, '#1c1430'); plate(c, 'Building', 1010, 358, '#1c1430'); plate(c, 'Testing', 268, 222, '#1c1430'); plate(c, 'Needs you', 236, 92, '#ff9a4d', '#1c1430'); plate(c, 'Resting', 84, 664, '#1c1430');
+  } });
+</script></body></html>

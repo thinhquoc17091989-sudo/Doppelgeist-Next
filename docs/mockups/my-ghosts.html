@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: My ghosts</title>
+<link rel="stylesheet" href="ghost-kit.css"><link rel="stylesheet" href="ghost-day.css"><link rel="stylesheet" href="ghost-theme.css"><style>main{grid-template-columns:minmax(0,1fr) 430px}.pg{padding:20px 26px 40px;min-width:0}.pg h2{margin:26px 0 8px}.pg h2:first-child{margin-top:0}
+.rowx{display:grid;grid-template-columns:58px minmax(0,1.3fr) minmax(0,1fr) 84px;gap:14px;align-items:center;width:100%;padding:9px 14px;border-bottom:1px solid var(--line)}button.rowx:hover{background:var(--line)}button.rowx[aria-pressed=true]{background:var(--panel);box-shadow:inset 0 0 0 2px var(--text);border-radius:10px}
+.rowx svg{width:54px;display:block}.rowx b{display:block;font-size:15px}.rowx small,.path{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.new{background:var(--panel);border:1px solid var(--needs);border-radius:12px;margin-bottom:8px;grid-template-columns:minmax(0,1fr) auto}.new .row{margin:0;align-items:center}
+select,.name{font:inherit;color:inherit;min-height:34px;padding:5px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--bg);max-width:100%}.name{width:100%;font-weight:600}
+.picks{display:flex;gap:8px;flex-wrap:wrap}.picks button{width:66px;padding:5px;border-radius:12px;border:2px solid transparent}.picks button:hover{background:var(--line)}.picks button[aria-pressed=true]{border-color:var(--text)}.picks button:disabled{opacity:.3;cursor:not-allowed}.picks svg{display:block;width:100%}
+.li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}.li>div{min-width:0}.li select{width:136px;flex:none}.li b{font-weight:600;display:block}.li small{color:var(--muted);font-size:13px}.link{color:var(--text);text-decoration:underline;text-underline-offset:3px;padding:4px 0}.top a.link{color:inherit}
+.sw{display:block;height:34px;border-radius:7px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}</style></head><body>
+<header class="top"><b>Doppelgeist</b><nav aria-label="Mockups" id="nav"></nav><span class="grow"></span><div class="seg" id="themes"></div></header>
+<main><div class="pg" id="list"></div><aside id="side"></aside></main><div class="toast" id="toast" role="status" hidden></div>
+<script src="ghost-kit.js"></script><script src="ghost-art.js"></script><script src="ghost-day.js"></script><script src="ghost-sprite.js"></script>
+<script>
+useArt('pixel'); const paint = (k) => { sprite = { night: 'glow', paper: 'ink', quiet: 'mono' }[k]; document.documentElement.dataset.theme = k; keepTheme(k); $('themes').innerHTML = [['night', 'Night'], ['paper', 'Paper'], ['quiet', 'Quiet']].map(([v, n]) => `<button data-act="theme" data-v="${v}" aria-pressed="${v === k}">${n}</button>`).join(''); }; paint(savedTheme());
+const S = (t, st, when) => ({ t, st, when }), TOOLS = [
+  { id: 1, name: 'Doppelgeist', look: 'lantern', dirs: ['Tools/Doppelgeist'], s: [S('Open code from a link', 'build', 'now'), S('Check drift on pull requests', 'read', 'now'), S('Dark theme', 'rest', '4 hours ago')], old: 9 },
+  { id: 2, name: 'Phase Advisor', look: 'scholar', dirs: ['Tools/PhaseAdvisor'], s: [S('Group lessons by part', 'needs', '12 minutes ago')], old: 3 },
+  { id: 3, name: 'Bike Share', look: 'rider', dirs: ['Tools/BikeShare', 'Tools/BikeShare-app'], s: [S('Charge late returns', 'test', 'now'), S('Show free docks', 'rest', 'yesterday')], old: 5 },
+  { id: 4, name: 'Log Viewer', look: 'tinker', dirs: ['Tools/LogViewer'], s: [S('Open large files faster', 'read', 'now')], old: 0 },
+  { id: 5, name: 'Report Maker', look: 'gardener', dirs: ['Tools/ReportMaker'], s: [S('Add a cover page', 'rest', '2 days ago')], old: 2 },
+];
+let fresh = [{ dir: 'Tools/QuizBuilder', s: [S('First version of the quiz', 'build', 'now')] }, { dir: 'Tools/BikeShare-docs', s: [S('Write the user guide', 'read', 'now')] }], away = [{ dir: 'Downloads/test-folder', s: [S('Try something', 'rest', 'last week')] }], cur = 1, nextId = 6;
+const KINDS = ['lantern', 'scholar', 'rider', 'tinker', 'gardener'], TINT = ['', '-b', '-c'], tool = () => TOOLS.find((t) => t.id === cur), top1 = (t) => [...t.s].sort((a, b) => RANK.indexOf(a.st) - RANK.indexOf(b.st))[0], used = (look) => TOOLS.find((t) => t.look === look && t.id !== cur), tell = (st) => DOING[st], many = (n) => `${n} session${n === 1 ? '' : 's'}`;
+const freeLook = () => TINT.flatMap((c) => KINDS.map((k) => k + c)).find((l) => !TOOLS.some((t) => t.look === l)) || KINDS[0];
+const opt = (l, v) => l.map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+function render() {
+  const f = document.activeElement?.dataset?.f;
+  $('list').innerHTML = `${fresh.length ? `<h2>New folders</h2>${fresh.map((n, i) => `<div class="rowx new"><div><b>${esc(n.dir)}</b><small>${many(n.s.length)}: ${esc(n.s[0].t)}</small></div><div class="row"><button class="btn primary" data-act="adopt" data-v="${i}">Give it a ghost</button><select data-c="join" data-v="${i}" aria-label="Add ${esc(n.dir)} to a tool">${opt([['', 'Add to a tool'], ...TOOLS.map((t) => [t.id, t.name])], '')}</select><button class="btn" data-act="hide" data-v="${i}">Ignore</button></div></div>`).join('')}` : ''}
+    <h2>My ghosts</h2>${TOOLS.map((t) => { const m = top1(t); return `<button class="rowx" data-act="edit" data-v="${t.id}" data-f="e${t.id}" aria-pressed="${t.id === cur}">${icon(t.look, m?.st || 'rest')}<span><b>${esc(t.name)}</b><small>${t.dirs.map(esc).join('<br>') || 'No folder'}</small></span><span>${m ? `<span class="dot ${color(m.st)}"></span> ${tell(m.st)}` : 'No sessions'}</span><span class="muted">${many(t.s.length)}</span></button>`; }).join('')}
+    ${away.length ? `<h2>Ignored folders</h2>${away.map((n, i) => `<div class="li"><div class="path">${esc(n.dir)}</div><button class="link" data-act="back" data-v="${i}">Show again</button></div>`).join('')}` : ''}`;
+  const t = tool(), [kind, c] = [t.look.split('-')[0], t.look.includes('-') ? t.look.slice(t.look.indexOf('-')) : ''];
+  $('side').innerHTML = `<div class="who">${icon(t.look, top1(t)?.st || 'rest')}<input class="name" id="nm" data-f="nm" value="${esc(t.name)}" aria-label="Name of the tool"></div>
+    <h3>Ghost</h3><div class="picks">${KINDS.map((k) => { const l = [c, ...TINT].map((x) => k + x).find((x) => !used(x)); return `<button data-act="look" data-v="${l || ''}" data-f="k${k}" ${l ? '' : 'disabled'} aria-pressed="${k === kind}" aria-label="${k}">${icon(l || k)}</button>`; }).join('')}</div>
+    <h3>Colour</h3><div class="picks">${TINT.map((x) => { const l = kind + x, u = used(l); return `<button data-act="look" data-v="${l}" data-f="c${x}" ${u ? `disabled title="Used by ${esc(u.name)}"` : ''} aria-pressed="${x === c}" aria-label="${u ? `Used by ${esc(u.name)}` : `Colour ${TINT.indexOf(x) + 1}`}"><i class="sw" style="background:${ART[l].a}"></i></button>`; }).join('')}</div>
+    <h3>Folders</h3>${t.dirs.map((d, i) => `<div class="li"><div class="path">${esc(d)}</div>${t.dirs.length > 1 ? `<button class="link" data-act="cut" data-v="${i}">Remove</button>` : ''}</div>`).join('')}<button class="link" data-act="folder">Add a folder</button>
+    <h3>Sessions</h3>${t.s.map((s, i) => `<div class="li"><div><b>${esc(s.t)}</b><small><span class="dot ${color(s.st)}"></span> ${tell(s.st)}, ${s.when === 'now' ? 'active now' : s.when}</small></div><select data-c="move" data-v="${i}" aria-label="Tool for ${esc(s.t)}">${opt(TOOLS.map((y) => [y.id, y.name]), t.id)}</select></div>`).join('') || '<p class="muted">Start Claude Code in this folder, and the session appears here.</p>'}${t.old ? `<button class="link" data-act="old">Show ${t.old} older than a week</button>` : ''}`;
+  if (f) document.querySelector(`[data-f="${f}"]`)?.focus();
+}
+const DO = {
+  theme: (v) => paint(v),
+  edit: (v) => { cur = +v; }, look: (v) => { if (v) tool().look = v; },
+  adopt: (v) => { const [n] = fresh.splice(v, 1), t = { id: nextId++, name: n.dir.split('/').pop().replace(/([a-z])([A-Z])/g, '$1 $2'), look: freeLook(), dirs: [n.dir], s: n.s, old: 0 }; TOOLS.push(t); cur = t.id; toast(`${t.name} has a ghost now. You can change its name and look.`); },
+  hide: (v) => { away.push(...fresh.splice(v, 1)); }, back: (v) => { fresh.push(...away.splice(v, 1)); },
+  cut: (v) => { const [d] = tool().dirs.splice(v, 1); fresh.push({ dir: d, s: [S('No open session', 'rest', '')] }); toast(`${d} is back under New folders.`); },
+  folder: () => toast('Would let you choose a folder on this computer.'), old: () => toast(`Would list the ${tool().old} older sessions.`),
+};
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && DO[b.dataset.act]) { DO[b.dataset.act](b.dataset.v); render(); } });
+document.addEventListener('change', (e) => { const { c, v } = e.target.dataset, to = TOOLS.find((t) => t.id === +e.target.value); if (e.target.id === 'nm') tool().name = e.target.value.trim() || tool().name; else if (c === 'join' && to) { const [n] = fresh.splice(v, 1); to.dirs.push(n.dir); to.s.push(...n.s); cur = to.id; toast(`${n.dir} belongs to ${to.name} now.`); } else if (c === 'move' && to) { const [s] = tool().s.splice(v, 1); to.s.push(s); toast(`"${s.t}" moved to ${to.name}.`); } render(); });
+$('nav').innerHTML = PAGES.map(([h, n]) => `<a href="${h}" ${n === 'My ghosts' ? 'aria-current="page"' : ''}>${n}</a>`).join(''); render();
+</script></body></html>

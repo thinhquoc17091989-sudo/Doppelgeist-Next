@@ -46,6 +46,7 @@
     "dist-node/",
     "samples/",
     "index.html",
+    "ghosts.html",
     "README.md"
   ]
 }

@@ -130,7 +130,7 @@ export interface Model {
   /** Empty when nobody wrote the requirements down, which is common and is not an error. */
   requirements: Requirement[];
   /**
-   * What the diagram is for, in the designer's words, written before drawing (Ghost mode's start
+   * What the diagram is for, in the designer's words, written before drawing (Draw mode's start
    * screen). Kept in the file as `%% brief:` lines, which Mermaid ignores and Kiro reads.
    */
   brief?: string;

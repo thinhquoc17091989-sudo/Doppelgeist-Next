@@ -1,0 +1,77 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+// @ts-expect-error plain JavaScript without types
+import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, LOOKS, restSession } from '../dev/ghosts.mjs';
+import { LIMIT, Queue } from '../src/ghosts/queue';
+import { move, newRunner, ZONE } from '../src/ghosts/circuit';
+import type { State } from '../src/ghosts/sprite';
+
+let home = '', file = '';
+type T = { key: string; name: string; look: string; state: State; hidden: boolean; here: boolean; folder: string; sessions: { id: string; state: string; since: number }[] };
+const isAlive = (): boolean => true, since = Date.now() - 1000, ID = 'aaaaaaaa-1';
+const session = (pid: number, id: string, folder: string): void => {
+  mkdirSync(join(home, 'sessions'), { recursive: true }); mkdirSync(join(home, 'projects', id), { recursive: true }); mkdirSync(folder, { recursive: true });
+  writeFileSync(join(home, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: id, cwd: folder, status: 'idle', statusUpdatedAt: since }));
+  writeFileSync(join(home, 'projects', id, `${id}.jsonl`), JSON.stringify({ type: 'user', cwd: folder }));
+};
+const all = (root = ''): T[] => ghosts({ home, file, root, isAlive });
+beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'ghosts-')); file = join(home, 'mine', 'ghosts.json'); session(1, ID, join(home, 'bikes')); session(2, 'bbbbbbbb-2', join(home, 'alarm')); });
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+describe('a ghost per tool', () => {
+  it('gives every folder its own look, and keeps it when a folder joins', () => {
+    const first = all(); expect(first.map((t) => [t.name, t.look])).toEqual([['alarm', LOOKS[0]], ['bikes', LOOKS[1]]]);
+    session(3, 'cccccccc-3', join(home, 'aaa')); expect(all().map((t) => [t.name, t.look])).toEqual([['aaa', LOOKS[2]], ['alarm', LOOKS[0]], ['bikes', LOOKS[1]]]);
+  });
+  it('knows the project it runs for', () => expect(all(join(home, 'bikes')).filter((t) => t.here).map((t) => t.name)).toEqual(['bikes']));
+  it('changes name, look and hidden, and an empty name gives the folder’s name back', () => {
+    const tools = all(), key = tools[1]!.key, now = (): T => all().find((t) => t.key === key)!;
+    expect(changeGhost({ key, name: '  City bikes ', look: LOOKS[9], hidden: true }, { file, tools })).toBeNull(); expect(now()).toMatchObject({ name: 'City bikes', look: LOOKS[9], hidden: true });
+    changeGhost({ key, name: ' ' }, { file, tools }); expect(now()).toMatchObject({ name: 'bikes', look: LOOKS[9] });
+  });
+  it('refuses a look or folder it does not know, and saves nothing', () => {
+    const tools = all(), before = readFileSync(file, 'utf8'); expect(changeGhost({ key: tools[0]!.key, look: '../x' }, { file, tools })).toMatch(/no such ghost/); expect(changeGhost({ key: '__proto__', name: 'x' }, { file, tools })).toMatch(/no sessions/); expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+  it('lets a finished session rest until it does something new', () => {
+    const tools = all(); expect(tools[1]!.state).toBe('needs'); expect(restSession(ID, { file, tools })).toBeNull(); expect(all()[1]!.state).toBe('rest'); expect(restSession('nobody', { file, tools })).toMatch(/gone/);
+    writeFileSync(join(home, 'sessions', '1.json'), JSON.stringify({ pid: 1, sessionId: ID, cwd: join(home, 'bikes'), status: 'idle', statusUpdatedAt: since + 500 })); expect(all()[1]!.state).toBe('needs');
+  });
+  it('starts again from a broken settings file', () => { all(); writeFileSync(file, '{"tools": [1'); expect(all()).toHaveLength(2); });
+});
+
+describe('jumping to a session', () => {
+  const go = async (id: string, o: object = {}): Promise<{ hint: string | null; runs: [string, string[]][] }> => { const runs: [string, string[]][] = []; return { hint: await jumpTo(id, { tools: all(), code: 'Code.exe', wait: 0, run: (exe: string, args: string[]) => { runs.push([exe, args]); }, ...o }), runs }; };
+  it('brings the folder’s window to the front, then opens the session', async () => expect(await go(ID)).toEqual({ hint: null, runs: [['Code.exe', [join(home, 'bikes')]], ['Code.exe', ['--open-url', '--', `vscode://anthropic.claude-code/open?session=${ID}`]]] }));
+  it('starts nothing for a session it does not know, a folder that is gone, or without VS Code', async () => {
+    expect(await go('zzzzzzzz-9')).toMatchObject({ runs: [] }); expect(await go(ID, { code: null })).toMatchObject({ hint: expect.stringMatching(/not found/), runs: [] });
+    const tools = all(); rmSync(join(home, 'bikes'), { recursive: true }); expect(await go(ID, { tools })).toMatchObject({ hint: expect.stringMatching(/is gone/), runs: [] });
+  });
+  it('says why VS Code did not start', async () => expect((await go(ID, { run: () => { throw new Error('denied'); } })).hint).toMatch(/denied/));
+  it('finds the program itself on Windows, never the .cmd, which needs a shell', () => {
+    expect(findCode({ platform: 'win32', env: {}, where: () => 'D:\\Code\\bin\\code\r\nD:\\Code\\bin\\code.cmd\r\n', exists: (p: string) => /Code\.exe$/.test(p) })).toMatch(/Code\.exe$/);
+    expect(findCode({ platform: 'win32', env: {}, where: () => { throw new Error('no'); }, exists: () => false })).toBeNull();
+  });
+});
+
+describe('the API', () => {
+  const ask = async (url: string, o: { method?: string; body?: string; headers?: object } = {}): Promise<{ handled: boolean; code: number; body: { ok?: boolean; tools?: T[] } }> => { let code = 0, body = {}; const handled = await ghostsApi({ url, method: o.method ?? 'GET', headers: { host: '127.0.0.1:5173', ...o.headers } }, { root: '', readBody: async () => o.body ?? '', send: (c: number, b: object) => { code = c; body = b; }, options: { home, file, isAlive } }); return { handled, code, body }; };
+  it('answers with every tool, and leaves other addresses alone', async () => { expect((await ask('/api/ghosts')).body.tools).toHaveLength(2); expect((await ask('/api/ghostship')).handled).toBe(false); });
+  it.each([{ host: 'evil.example' }, { host: '127.0.0.1.evil.example' }, { origin: 'https://evil.example' }, { origin: 'http://127.0.0.1:9' }])('refuses %j', async (headers) => expect(await ask('/api/ghosts', { headers })).toMatchObject({ code: 403, body: { ok: false } }));
+  it('changes only by POST, and says when a request is broken or unknown', async () => {
+    expect((await ask('/api/ghosts/rest')).code).toBe(405); expect((await ask('/api/ghosts/rest', { method: 'POST', body: '{' })).code).toBe(400); expect((await ask('/api/ghosts/x', { method: 'POST' })).code).toBe(404);
+    const r = await ask('/api/ghosts/rest', { method: 'POST', body: JSON.stringify({ id: ID }) }); expect(r.body.ok).toBe(true); expect(r.body.tools![1]!.state).toBe('rest');
+  });
+});
+
+describe('the track', () => {
+  const tools = (n: number, state: State = 'build'): { key: string; state: State }[] => Array.from({ length: n }, (_, i) => ({ key: `t${i}`, state }));
+  it('shows the first to arrive and counts the rest', () => { const p = new Queue().places(tools(15), ''); expect(p.build.show.map((t) => t.key)).toEqual(['t0', 't1', 't2']); expect(p.build.more).toHaveLength(15 - LIMIT.build); });
+  it('always shows the picked tool, and loses nobody', () => { const p = new Queue().places(tools(6), 't5'); expect(p.build.show.map((t) => t.key)).toEqual(['t0', 't1', 't5']); expect([...p.build.show, ...p.build.more]).toHaveLength(6); });
+  it('sends a tool that comes back to the end of the queue', () => { const q = new Queue(), l = tools(3); q.places(l, ''); q.places([{ key: 't0', state: 'test' }, l[1]!, l[2]!], ''); expect(q.places(l, '').build.show.map((t) => t.key)).toEqual(['t1', 't2', 't0']); });
+  it.each(['read', 'build', 'test', 'needs'] as const)('drives to %s from anywhere on the lap, and stays there', (st) => {
+    for (const from of [0, .2, .4, .6, .8, .99]) { const k = { ...newRunner(false), t: from }; for (let i = 0; i < 60 * 12; i++) move(k, st, 0, 1 / 60); expect(k.t).toBeGreaterThan(ZONE[st][0] - .02); expect(k.t).toBeLessThan(ZONE[st][1] + .02); }
+  });
+  it('goes there at once when animations are off', () => { const k = newRunner(true); move(k, 'test', 0, .016, true); expect(k).toMatchObject({ m: 0, t: ZONE.test[1] }); });
+});

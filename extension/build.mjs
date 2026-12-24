@@ -40,10 +40,12 @@ const INCLUDE = [
   'bin/cli-bridge.mjs',         // typing a request into the Kiro CLI a person already has open
   'bin/review-server.mjs',      // the review for a CLI-only session, with no IDE to open it
   'bin/clean-architecture.mjs',  // `Doppelgeist: Clean the architecture`, and the server's /api/clean
-  'bin/ghost-request.mjs',      // what Ghost mode asks Kiro (dev/api-plugin.mjs)
+  'bin/ghost-request.mjs',      // what Draw mode asks Kiro (dev/api-plugin.mjs)
   'dev/api-plugin.mjs',         // the API, shared with the CLI
   'dev/history.mjs',            // every version of a proposed diagram, to step through
   'dev/commits.mjs',            // the commits behind a diagram's changed code, from git
+  'dev/sessions.mjs',           // the AI sessions on this computer, by folder
+  'dev/ghosts.mjs',             // the ghosts page: its tools, looks and jumps
   'mcp/arch-files.mjs',
   'mcp/update-trace.mjs',
   'mcp/check-drift.mjs',
@@ -51,7 +53,7 @@ const INCLUDE = [
   'mcp/codemap.mjs',            // an existing project's code: its files, and what changed since approval
 ];
 
-const missing = ['dist/index.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));
+const missing = ['dist/index.html', 'dist/ghosts.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));
 if (missing.length) {
   console.error('Build Doppelgeist first — these are missing:');
   for (const m of missing) console.error(`  ${m}`);

@@ -30,7 +30,7 @@ const seen = new WeakMap<Model, Map<string, Model>>();
 /**
  * The model as it is drawn: its shared and its unlinked blocks each in a frame of their own.
  * `ports` are the context of a subsystem's diagram, never framed; `unlinked` false leaves blocks
- * with no links where they are (Ghost mode, where a block just drawn has none yet).
+ * with no links where they are (Draw mode, where a block just drawn has none yet).
  */
 export function withSharedBlocks(m: Model, ports: ReadonlySet<string> = new Set(), unlinked = true): Model {
   const key = `${[...ports].sort().join(',')}|${unlinked}`;
@@ -38,7 +38,7 @@ export function withSharedBlocks(m: Model, ports: ReadonlySet<string> = new Set(
   if (hit) return hit;
   // A subsystem of one block is drawn as the block alone: its frame only repeated what the block
   // said, a border and a title round one box (the haunted ride's "Guest experience" round its app).
-  // Not while it is being drawn (Ghost mode): a new subsystem gets its blocks one at a time.
+  // Not while it is being drawn (Draw mode): a new subsystem gets its blocks one at a time.
   const framed = unlinked ? m.groups.filter((g) => g.members.length > 1) : m.groups;
   const grouped = new Set(framed.flatMap((g) => g.members));
   const linked = new Set(m.links.flatMap((l) => [l.from, l.to]));

@@ -29,6 +29,9 @@ let server = null;
 let log = null;
 const say = (msg) => { if (log) log.appendLine(`${new Date().toLocaleTimeString()}  ${msg}`); };
 let panel = null;
+/** The address the panel was given (the review and the ghosts share it), and whether a link in the page led on from there. */
+let panelUrl = '';
+let panelMoved = false;
 let status = null;
 
 /**
@@ -158,19 +161,26 @@ async function ensureServer(context) {
 function showPanel(url) {
   if (panel) {
     panel.reveal(vscode.ViewColumn.One);
+    if (panelUrl !== url || panelMoved) { panelUrl = url; panelMoved = false; panel.webview.html = ''; panel.webview.html = panelPage(url); }
     return;
   }
+  panelUrl = url;
+  panelMoved = false;
   panel = vscode.window.createWebviewPanel('doppel.review', 'Architecture review', vscode.ViewColumn.One, {
     enableScripts: true,
     retainContextWhenHidden: true,
   });
   panel.onDidDispose(() => { panel = null; });
   panel.webview.onDidReceiveMessage((msg) => {
-    if (msg && msg.type === 'openExternal') vscode.env.openExternal(vscode.Uri.parse(url));
+    if (msg && msg.type === 'moved') panelMoved = true;
+    if (msg && msg.type === 'openExternal') vscode.env.openExternal(vscode.Uri.parse(panelUrl));
   });
+  panel.webview.html = panelPage(url);
+}
 
+function panelPage(url) {
   const origin = new URL(url).origin;
-  panel.webview.html = `<!doctype html>
+  return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -186,8 +196,9 @@ function showPanel(url) {
 </style>
 </head>
 <body>
-  <iframe src="${url}" title="Doppelgeist architecture review"></iframe>
-  <button class="bail" onclick="acquireVsCodeApi().postMessage({type:'openExternal'})">Open in browser</button>
+  <script>const ide = acquireVsCodeApi(); let loads = 0;</script>
+  <iframe src="${url}" title="Doppelgeist" onload="if (++loads > 1) ide.postMessage({type:'moved'})"></iframe>
+  <button class="bail" onclick="ide.postMessage({type:'openExternal'})">Open in browser</button>
 </body>
 </html>`;
 }
@@ -302,7 +313,7 @@ async function sendToKiro(plan, root) {
     try {
       const bridge = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
       notReadyHint = bridge.notReadyHint;
-      // A quiet request (Ghost mode's) leaves the CLI's window where it is; Generate brings it forward.
+      // A quiet request (Draw mode's) leaves the CLI's window where it is; Generate brings it forward.
       // One still starting, asking whether to trust the folder, at work on an earlier request or
       // waiting for a step of it to be approved is waited for, not typed into.
       took = await bridge.sendToRunningCli(root, typedFor(plan, root), plan.cliPid, !plan.quiet);
@@ -819,6 +830,11 @@ function activate(context) {
     vscode.commands.registerCommand('doppel.open', async () => {
       const s = await ensureServer(context);
       if (s) openReviewAt(s.url);
+    }),
+
+    vscode.commands.registerCommand('doppel.openGhosts', async () => {
+      const s = await ensureServer(context);
+      if (s) openReviewAt(new URL('ghosts.html', s.url).href);
     }),
 
     vscode.commands.registerCommand('doppel.openInBrowser', async () => {

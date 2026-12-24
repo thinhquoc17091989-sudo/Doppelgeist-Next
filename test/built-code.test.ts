@@ -1,7 +1,7 @@
 /**
- * A diagram designed first (Ghost mode, a spec) names no Code. Once Generate has built it, its blocks'
+ * A diagram designed first (Draw mode, a spec) names no Code. Once Generate has built it, its blocks'
  * code is what trace.json recorded, and the code as first built is its snapshot: later changes drift.
- * Found on a tool-lending app drawn in Ghost mode: after Generate, no code map and no drift at all.
+ * Found on a tool-lending app drawn in Draw mode: after Generate, no code map and no drift at all.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

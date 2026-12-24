@@ -46,7 +46,7 @@ developed with.
 | **MCP server** ([`mcp/server.mjs`](mcp/server.mjs)) | Gives Kiro `publish_proposal` (checks a draft and hands it to the reviewer with its reason), `check_drift`, `check_diagrams` and `list_trace`. |
 | **Specs** ([`.kiro/specs/`](.kiro/specs)) | A spec's design becomes a diagram to review. Doppelgeist's own review loop was planned as a Kiro spec. |
 | **Custom agent** ([`.kiro/agents/doppel.json`](.kiro/agents/doppel.json)) | Kiro's default agent plus Doppelgeist: a drift report before every prompt, and the review opens when Kiro proposes. |
-| **Kiro CLI** | Ghost mode sketches a diagram from a brief, "Ask Kiro to update the diagram" sends the code changes, and Generate asks for code. Each request is typed into a Kiro CLI you can watch. |
+| **Kiro CLI** | Draw mode sketches a diagram from a brief, "Ask Kiro to update the diagram" sends the code changes, and Generate asks for code. Each request is typed into a Kiro CLI you can watch. |
 | **Kiro IDE extension** | The review lives inside Kiro: open it from the command palette, jump from a diagram to the line of code, and from a file to its block. |
 
 ## What it does
@@ -54,7 +54,7 @@ developed with.
 - **Proposals in place.** A change Kiro proposes is drawn inside the approved diagram it
   changes, never in a separate view. Approving writes it to `architecture/` as Mermaid, which
   GitHub and any Mermaid viewer render too.
-- **Ghost mode.** Draw a new diagram with Kiro sketching it from a one-line brief, or right-click
+- **Draw mode.** Draw a new diagram with Kiro sketching it from a one-line brief, or right-click
   a block to have Kiro draw inside it. A block with several modules opens into a component
   diagram; a single module gets its behaviour views instead.
 - **Behaviour views.** State machines, sequences and activity flows, laid out for reading.
@@ -96,7 +96,7 @@ Without Kiro, see [Without Kiro](#without-kiro).
    the steering, hooks, MCP server and agent into `.kiro/`, merges into what is already there, and
    never overwrites steering you wrote.
 3. Press **Ctrl+Shift+P** and run **Doppelgeist: Open architecture review**. With code and no
-   architecture yet, ask Kiro to map it; with neither, start a diagram in Ghost mode.
+   architecture yet, ask Kiro to map it; with neither, start a diagram in Draw mode.
 
 Every Doppelgeist command is in the command palette (**Ctrl+Shift+P**, then type `Doppelgeist`):
 open the review (in Kiro or in a browser), set up a project, add hooks to a Kiro CLI agent, show
@@ -134,6 +134,17 @@ Review, approve, the "Code changed since approved" card, export and publish to C
 without Kiro. These need Kiro: the drift check before every prompt, design proposals without
 asking, Ghost sketches and code generation. Doppelgeist says this once, the first time it starts
 outside Kiro.
+
+## See all your AI sessions
+
+**Doppelgeist: Open ghosts (all your AI sessions)**, or a click on the Doppelgeist name in the review, shows every folder you use Claude Code in as one ghost on a race track. A ghost stands where its most urgent session stands: reading, building, testing, resting, or at the finish line when it needs you.
+
+- **Needs you:** a session asked a question, or finished its turn. The button at the top goes through them one by one.
+- **Go to this session** brings that folder's VS Code window to the front and opens the session there. You answer in Claude Code, not on this page.
+- **Let it rest** stops a finished session from asking for you until it does something new.
+- **Edit** changes a ghost's name or look, or hides it. This is saved in `~/.doppelgeist/ghosts.json`.
+
+There is nothing to set up. The page reads the files Claude Code already keeps in `~/.claude` (the last seven days), never changes them, and sends nothing off your computer. Claude Code does not document these files, so an update of it can break this page.
 
 ## Working as a team
 

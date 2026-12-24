@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: Run (action)</title>
+<link rel="stylesheet" href="ghost-kit.css">
+<style>
+.track { position: relative; min-width: 760px; border-radius: 14px; overflow: hidden; } canvas { display: block; width: 100%; height: auto; }
+.lane { position: absolute; left: 0; right: 0; height: 20%; pointer-events: none; } .lane > * { pointer-events: auto; position: absolute; }
+.lab { left: 10px; top: 10px; padding: 5px 11px; border-radius: 8px; background: #17131fcc; max-width: 200px; } .lab:hover { background: #3b3055; } .lab b { display: block; } .lab small { color: #cfc4e4; font-size: 13px; }
+.lab[aria-pressed=true] { box-shadow: 0 0 0 2px #fff; }
+.gate { right: 14px; top: 50%; transform: translateY(-50%); width: 25%; background: #35241bf2; border: 1px solid var(--needs); border-radius: 10px; padding: 9px 12px; } .gate b { font-size: 13.5px; line-height: 1.35; display: block; } .gate .row { margin-top: 6px; gap: 6px; } .gate .btn { min-height: 29px; padding: 2px 10px; }
+.help { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--muted); }
+</style></head><body>
+<main><div class="scene"><div class="track" id="track"><canvas id="c" width="1000" height="640" role="img" aria-label="Five lanes, one ghost for each tool"></canvas><div id="lanes"></div></div>
+<p class="help"><span>Pages: reading</span><span>Planks: building</span><span>Bugs: tests to beat</span><span>Stone wall: needs you</span><span>Keys 1 to 5 pick a ghost</span></p></div><aside id="side"></aside></main>
+<script src="ghost-kit.js"></script>
+<script>
+const W = 1000, H = 128, cv = $('c'), dpr = Math.min(2, devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * 5 * dpr; const x = cv.getContext('2d'); x.scale(dpr, dpr);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SKY = ['#2b2247', '#232549', '#2d2140', '#1f2a44', '#30223f'], AT = { read: 270, build: 350, test: 400, needs: 545, rest: 270 };
+const TESTS = ['the receipt shows the late fee', 'an on-time return is free', 'a link opens the right file', 'a large file opens', 'the panel shows each part'];
+const pics = {}; for (const l in LOOKS) for (const s of ['read', 'build', 'test', 'needs', 'rest']) { const i = new Image(); i.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="264" height="244" viewBox="-64 -66 132 122">${ghostSVG(l, s)}</svg>`)}`; pics[l + s] = i; }
+const L = G.map((g, i) => ({ g, i, x: AT[main(g).st], off: i * 170, things: [], shots: [], bits: [], wait: 0, hit: 0 }));
+const bug = (l, big) => ({ k: 'bug', x: W + 20, y: 62 + ((l.off * 7) % 24), hp: big ? 4 : 1, big, name: TESTS[Math.floor(l.off) % TESTS.length] });
+const burst = (l, px, py, c, n = 10) => { for (let i = 0; i < n; i++) l.bits.push({ x: px, y: py, vx: Math.cos(i * 2.4) * (60 + i * 14), vy: Math.sin(i * 2.4) * (50 + i * 8) - 40, t: .7, c }); };
+
+function step(l, dt) {
+  const st = main(l.g).st, speed = { read: 80, build: 60, test: 95 }[st] || 0;
+  l.x += (AT[st] - l.x) * Math.min(1, dt * 2.2); l.off += speed * dt; l.wait -= dt; l.hit -= dt;
+  if (l.wait < 0 && speed) { l.n = (l.n || 0) + 1; if (st === 'read') { l.things.push({ k: 'page', x: W + 20, y: 50 + (l.n * 17) % 34 }); l.wait = 1.1; } else if (st === 'test') { l.things.push(bug(l, l.n % 4 === 0)); l.wait = 1.25; } else l.wait = .5; }
+  for (const t of l.things) { t.x -= (speed + (t.k === 'bug' ? 45 : 60)) * dt; if (t.k === 'page' && t.x < l.x + 30) { t.gone = true; burst(l, t.x, t.y, '#fff', 5); } if (t.x < l.x + 40 && t.k === 'bug') t.x = l.x + 40; }
+  const target = l.things.find((t) => t.k === 'bug' && t.x < W - 40);
+  if (st === 'test' && target && l.hit < 0) { l.shots.push({ x: l.x + 44, y: 58, to: target }); l.hit = .42; }
+  for (const s of l.shots) { s.x += 620 * dt; s.y += (s.to.y - s.y) * Math.min(1, dt * 12); if (s.x >= s.to.x - 8) { s.gone = true; if (!s.to.gone && --s.to.hp <= 0) { s.to.gone = true; burst(l, s.to.x, s.to.y, '#7fdcae', 12); } else burst(l, s.to.x, s.to.y, '#ffcf5c', 3); } }
+  if (st !== 'test' && l.things.some((t) => t.k === 'bug')) l.things.forEach((t) => { if (t.k === 'bug') t.gone = true; });
+  for (const b of l.bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 160 * dt; b.t -= dt; }
+  l.things = l.things.filter((t) => !t.gone && t.x > -40); l.shots = l.shots.filter((s) => !s.gone && s.x < W); l.bits = l.bits.filter((b) => b.t > 0);
+}
+function paint(l, now) {
+  const st = main(l.g).st, top = l.i * H, R = (c, a, b, w, h) => { x.fillStyle = c; x.fillRect(a, b, w, h); };
+  x.save(); x.beginPath(); x.rect(0, top, W, H - 3); x.clip(); x.translate(0, top); R(SKY[l.i], 0, 0, W, H);
+  x.fillStyle = '#ffffff14'; for (let i = -1; i < 7; i++) { const a = i * 180 - (l.off * .25) % 180; x.beginPath(); x.moveTo(a, 108); x.lineTo(a + 90, 38 + (i & 1) * 14); x.lineTo(a + 180, 108); x.fill(); }
+  x.fillStyle = '#0d0a1655'; for (let i = -1; i < 9; i++) { const a = i * 140 - (l.off * .6) % 140; x.beginPath(); x.roundRect(a + 40, 82, 22, 30, [10, 10, 0, 0]); x.fill(); }
+  // The ground: laid plank by plank while building
+  const edge = st === 'build' ? l.x + 46 : W; R('#5b4632', 0, 107, edge, 21); x.fillStyle = '#7a5f45'; x.fillRect(0, 107, edge, 4); x.fillStyle = '#3b2c1f'; for (let a = -(l.off % 46); a < edge; a += 46) x.fillRect(a, 107, 3, 21);
+  if (st === 'build') { x.strokeStyle = '#ffffff44'; x.setLineDash([9, 9]); x.strokeRect(edge, 108, W, 30); x.setLineDash([]); if (Math.floor(now / 160) % 3 === 0) for (let i = 0; i < 4; i++) R('#ffcf5c', edge + (i * 13 + now / 9) % 24, 86 + (i * 7) % 18, 4, 4); }
+  for (const t of l.things) if (t.k === 'page') { x.save(); x.translate(t.x, t.y); x.rotate(Math.sin(now / 300 + t.y) * .25); R('#fff', -9, -12, 18, 24); R('#9d90b8', -5, -7, 10, 2); R('#9d90b8', -5, -2, 10, 2); R('#9d90b8', -5, 3, 7, 2); x.restore(); }
+  else { const r = t.big ? 19 : 12, k = Math.sin(now / 70 + t.x / 9) * 3; x.strokeStyle = '#d6455d'; x.lineWidth = 3; for (const d of [-1, 0, 1]) { x.beginPath(); x.moveTo(t.x + d * r * .6, t.y - r - 6 + k * d); x.lineTo(t.x + d * r * .6, t.y + r + 6 - k * d); x.stroke(); } x.fillStyle = t.big ? '#d6455d' : '#f0788c'; x.beginPath(); x.ellipse(t.x, t.y, r * 1.2, r, 0, 0, 7); x.fill(); R('#fff', t.x - r * .8, t.y - 5, 6, 6); R('#1b152a', t.x - r * .8, t.y - 3, 3, 3); }
+  for (const s of l.shots) { x.shadowColor = '#7fffc4'; x.shadowBlur = 12; R('#c9ffe6', s.x - 20, s.y - 2.5, 24, 5); x.shadowBlur = 0; }
+  if (st === 'needs') { for (let r = 0; r < 5; r++) for (let c = 0; c < 2; c++) { x.fillStyle = (r + c) % 2 ? '#8d86a3' : '#756e8c'; x.fillRect(615 + c * 27 - (r % 2) * 7, 6 + r * 21, 25, 19); } }
+  const bump = st === 'needs' ? Math.max(0, Math.sin(now / 170)) * 13 : 0, bob = st === 'rest' ? 8 : Math.sin(now / 260 + l.i) * 5;
+  if (st === 'rest') x.globalAlpha = .75; x.drawImage(pics[l.g.look + st], l.x - 52 + bump, 12 + bob, 104, 96); x.globalAlpha = 1;
+  for (const b of l.bits) { x.globalAlpha = Math.min(1, b.t * 2); R(b.c, b.x - 3, b.y - 3, 6, 6); } x.globalAlpha = 1;
+  if (st === 'rest') R('#0d0a1677', 0, 0, W, H); if (st === 'needs') { x.strokeStyle = '#ff9a4d'; x.lineWidth = 5; x.globalAlpha = .55 + .45 * Math.sin(now / 260); x.strokeRect(0, 0, W, H - 3); }
+  x.restore();
+}
+let last = 0; function frame(now) { const dt = still ? 0 : Math.min(.05, (now - last) / 1000); last = now; for (const l of L) { if (still) l.x = AT[main(l.g).st]; step(l, dt); paint(l, still ? 0 : now); } requestAnimationFrame(frame); }
+
+$('lanes').innerHTML = G.map((g, i) => `<div class="lane" style="top:${i * 20}%"><button class="lab" data-act="pick" data-v="${g.id}"><b>${i + 1}. ${g.name}</b><small></small></button><div class="gate" hidden></div></div>`).join('');
+start({
+  page: 'Run',
+  draw() { [...$('lanes').children].forEach((el, i) => { const g = G[i], s = main(g), gate = el.lastChild; el.firstChild.setAttribute('aria-pressed', ui.g === g.id); el.querySelector('small').textContent = s.now; gate.hidden = s.st !== 'needs'; if (s.need && gate.dataset.q !== s.need) { gate.innerHTML = `<b>${esc(s.need)}</b><div class="row">${s.o.map((o) => `<button class="btn" data-act="smash" data-v="${g.id}" data-a="${esc(o)}">${esc(o)}</button>`).join('')}</div>`; } gate.dataset.q = s.need || ''; }); },
+  answered(g) { const l = L.find((y) => y.g === g); burst(l, 635, 50, '#a59dbd', 26); },
+  act: { smash: (v, d) => { ui.g = v; const g = ghost(v); ui.s = g.s.indexOf(main(g)); answer(g, main(g), d.a); } },
+});
+cv.addEventListener('click', (e) => { const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H * 5, l = L[Math.min(4, Math.floor(py / H))], b = l.things.find((t) => t.k === 'bug' && Math.hypot(t.x - px, t.y - (py - l.i * H)) < 30); pick(l.g.id); if (b) toast(`Would open the test: ${b.name}.`); });
+document.addEventListener('keydown', (e) => { if (e.target.matches?.('input') || e.ctrlKey || e.altKey || e.metaKey) return; if (G[+e.key - 1]) pick(G[+e.key - 1].id); });
+requestAnimationFrame(frame);
+</script></body></html>

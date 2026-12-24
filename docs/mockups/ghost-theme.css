@@ -1,0 +1,6 @@
+/* Night, Paper and Quiet: the colours every page shares. Paper is what Doppelgeist looks like today. */
+:root{--bg:#12131f;--panel:#1a1c2c;--line:#2c2f47;--edge:#3a3e5c;--muted:#a9adc6;--say:#1f2236;--text:#f3eefa;--needs:#ff9a4d;--work:#7ab8ff;--rest:#8f86a3;--ok:#7fdcae;color-scheme:dark}
+[data-theme=paper]{--bg:#f6f6f3;--panel:#ffffff;--line:#e6e4dd;--edge:#d3d0c6;--text:#1b1c20;--muted:#62656e;--needs:#c84f17;--work:#2a6fb8;--rest:#96969c;--ok:#1f6f4a;--say:#ffffff;color-scheme:light}
+[data-theme=quiet]{--bg:#1b1b20;--panel:#232329;--line:#35353d;--edge:#45454f;--muted:#b0aebb;--work:#d6d3e0;--rest:#7c7987;--say:#26262d;--needs:#f0793a}
+.btn{border-color:var(--edge)}.btn:hover,.sess button:hover,.top nav a:hover{background:var(--line)}.btn[aria-pressed=true],.sess button[aria-pressed=true]{background:var(--line);box-shadow:none}.top nav a[aria-current]{background:var(--text);color:var(--bg)}.ask{background:none}input{border-color:var(--edge);background:var(--bg)}.btn{background:none}.btn.primary{background:var(--needs);border-color:var(--needs);color:#1d0f06}[data-theme=paper] .btn.primary{color:#fff}:focus-visible{outline-color:var(--text)}
+.toast{background:var(--text);color:var(--bg)}

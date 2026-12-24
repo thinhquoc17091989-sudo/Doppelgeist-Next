@@ -5,7 +5,7 @@
  *   happy   nothing needs a look: it wanders.
  *   nosy    something does: it circles it and pokes it, saying why, moving on to the next every few
  *           seconds (a drifted block, new code no block covers, a waiting proposal, a block not built
- *           yet, the map button of a project with no map; in Ghost mode, the brief's Sketch button and
+ *           yet, the map button of a project with no map; in Draw mode, the brief's Sketch button and
  *           Kiro's ghost blocks to keep or drop). Clicked, it selects what it is poking.
  *   angry   only when poked: chased too long, it scatters the diagram's blocks on screen only, by CSS
  *           on each block's group; the arrangement, the design and every file stay as they are.

@@ -103,7 +103,7 @@ public static class KiroBridge {
     try { Raise(GetConsoleWindow()); return "ok"; } finally { FreeConsole(); }
   }
   // raise: whether the console then comes to the front. Generate wants the person to watch Kiro
-  // work; a request from Ghost mode is answered on the canvas, and must not take the screen.
+  // work; a request from Draw mode is answered on the canvas, and must not take the screen.
   public static string Type(int pid, string text, bool raise) {
     FreeConsole();
     if (!AttachConsole(pid)) return "attach failed " + Marshal.GetLastWin32Error();

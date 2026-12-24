@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppelgeist mockups: manage several tools</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #fff; --line: #e3e1d9; --text: #1b1c20; --muted: #5f626b; --hover: #f4f3ef;
+  --accent: #c24c08; --accent-soft: #fff1e8; --paper: #faf9f5;
+  --work: #2a6fb8; --work-soft: #eaf2fb; --done: #1f6f4a; --proposed: #7a4bd6; --proposed-soft: #f3efff; --idle: #8b8e97;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font: 14px/1.5 var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; text-align: left; }
+:focus-visible { outline: 2px solid var(--work); outline-offset: 2px; }
+h1, h2, h3 { line-height: 1.3; text-wrap: balance; }
+h2 { font-size: 20px; } h3 { font-size: 14px; }
+.muted { color: var(--muted); }
+
+/* The mockup switcher: not part of the product */
+.mock { background: #23252c; color: #e9e9ec; padding: 8px 20px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 13px; }
+.mock .views { display: flex; gap: 4px; }
+.mock button { padding: 5px 12px; border-radius: 6px; color: #e9e9ec; white-space: nowrap; }
+.mock button:hover { background: #3a3d47; }
+.mock button[aria-pressed=true] { background: #fff; color: #1b1c20; font-weight: 600; }
+.mock .idea { flex: 1 1 260px; color: #c3c5cc; }
+
+/* Product header */
+.top { background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 20px; min-height: 56px; display: flex; align-items: center; gap: 20px; }
+.brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 9px; }
+.brand span { width: 26px; height: 26px; border-radius: 7px; background: #f26a1b; color: #fff; display: grid; place-items: center; font-size: 13px; }
+.top .grow { flex: 1; }
+.btn { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.1); }
+.n { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 700; }
+
+.dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--idle); }
+.dot.needs { background: var(--accent); } .dot.working { background: var(--work); } .dot.done { background: var(--done); }
+.dot.backlog { background: none; border: 2px solid var(--idle); }
+
+/* A: inbox */
+.inbox { flex: 1; display: grid; grid-template-columns: 210px minmax(280px, 1fr) minmax(400px, 1.35fr); }
+.side { padding: 18px 12px; border-right: 1px solid var(--line); }
+.side button { width: 100%; padding: 8px 10px; border-radius: 8px; display: flex; justify-content: space-between; gap: 8px; }
+.side button:hover { background: #ebe9e2; }
+.side button[aria-pressed=true] { background: var(--panel); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.list { padding: 18px 16px; }
+.list section + section { margin-top: 22px; }
+.list h3, .list summary { padding: 0 10px 6px; font-weight: 600; font-size: 14px; }
+.list summary { cursor: pointer; }
+.list details { margin-top: 18px; }
+.row { width: 100%; padding: 10px; border-radius: 8px; display: grid; grid-template-columns: 9px 1fr; gap: 0 11px; align-items: baseline; }
+.row:hover { background: #ebe9e2; }
+.row[aria-pressed=true] { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.row b { font-weight: 600; display: block; } .row small { font-size: 13px; color: var(--muted); }
+.pane { background: var(--panel); border-left: 1px solid var(--line); padding: 26px 30px; }
+
+/* Task detail, the same in all three */
+.detail .why { margin: 8px 0 18px; max-width: 60ch; font-size: 15px; }
+.detail .canvas { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.detail dl { margin: 18px 0; display: grid; grid-template-columns: 110px 1fr; gap: 7px 14px; }
+.detail dt { color: var(--muted); }
+.detail .extra { color: var(--accent); font-weight: 600; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.empty { padding: 30px 10px; color: var(--muted); max-width: 46ch; }
+
+/* Map */
+svg.map { display: block; width: 100%; height: auto; }
+.map .box { fill: var(--panel); stroke: #b9b7ae; stroke-width: 1.5; }
+.map .needs .box { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.5; }
+.map .working .box { fill: var(--work-soft); stroke: var(--work); stroke-width: 2.5; }
+.map .proposed .box { stroke: var(--proposed); fill: var(--proposed-soft); stroke-dasharray: 7 5; stroke-width: 2.5; }
+.map .dim { opacity: .5; }
+.map .sel .box { stroke-width: 4.5; }
+.map text { font-family: var(--sans); fill: var(--text); text-anchor: middle; }
+.map .name { font-weight: 600; } .map .sub, .map .verb { fill: var(--muted); font-size: 12.5px; }
+.map .needs .sub { fill: var(--accent); font-weight: 600; } .map .working .sub { fill: var(--work); font-weight: 600; } .map .proposed .sub { fill: var(--proposed); font-weight: 600; }
+.map line { stroke: #97958c; stroke-width: 1.5; }
+.map g[role=button] { cursor: pointer; }
+.map g[role=button]:hover .box { filter: brightness(.97); }
+.map g[role=button]:focus-visible { outline: none; } .map g[role=button]:focus-visible .box { stroke: var(--text); stroke-width: 4.5; }
+
+/* B: map */
+.tabs { display: flex; gap: 2px; align-self: stretch; overflow-x: auto; }
+.tabs button { padding: 0 14px; border-bottom: 3px solid transparent; white-space: nowrap; color: var(--muted); }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-pressed=true] { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.all { padding: 28px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-content: start; }
+.tool { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.tool:hover { border-color: #b9b7ae; }
+.tool .canvas { display: block; margin: 14px 0; padding: 12px; background: var(--paper); border-radius: 8px; }
+.tool strong { font-size: 17px; display: block; }
+.tool .stat { display: flex; align-items: center; gap: 8px; }
+.one { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
+.stage { padding: 26px; background: var(--paper); }
+.stage svg { max-width: 940px; margin: 18px auto 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 26px; justify-content: center; color: var(--muted); font-size: 13px; }
+.legend span { display: flex; align-items: center; gap: 7px; }
+.rail { background: var(--panel); border-left: 1px solid var(--line); padding: 22px 18px; }
+.rail .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; padding: 0 10px; }
+.link { color: var(--work); text-decoration: underline; text-underline-offset: 3px; }
+.rail .open { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 4px 0 10px; }
+.rail .open h2, .rail .open .tl { display: none; } .rail .open .why { font-size: 14px; margin: 0; }
+.rail .open .canvas { display: none; }
+.rail .open dl { grid-template-columns: 100px 1fr; margin: 14px 0; }
+
+/* C: board */
+.wrap { overflow-x: auto; padding: 20px 24px; }
+.board { min-width: 980px; display: grid; grid-template-columns: 190px repeat(4, minmax(0, 1fr)); }
+.board > .colh { padding: 4px 10px 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.board > .lane, .board > .cell { border-top: 1px solid var(--line); padding: 16px 10px; }
+.board > .lane { padding-left: 0; } .lane strong { font-size: 15px; display: block; }
+.cell { display: flex; flex-direction: column; gap: 8px; }
+.cell.needs { background: #fbf1ea; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; }
+.card:hover { border-color: #a9a79e; }
+.card b { font-weight: 600; display: block; } .card small { color: var(--muted); font-size: 13px; }
+.cell.needs .card small { color: var(--accent); }
+.add { color: var(--muted); padding: 6px 12px; border-radius: 8px; } .add:hover { background: #ebe9e2; color: var(--text); }
+
+dialog { border: 0; border-radius: 14px; padding: 26px 28px; width: min(600px, calc(100vw - 32px)); margin: auto; color: inherit; box-shadow: 0 20px 60px #0004; }
+dialog::backdrop { background: #1b1c2066; }
+dialog .close { float: right; margin: -6px -8px 0 12px; padding: 4px 10px; border-radius: 8px; } dialog .close:hover { background: var(--hover); }
+form label { display: block; margin-top: 14px; font-weight: 500; }
+form input, form select { display: block; width: 100%; height: 38px; margin-top: 5px; padding: 0 10px; border: 1px solid #b9b7ae; border-radius: 8px; background: #fff; font-weight: 400; }
+form .acts { margin-top: 20px; justify-content: flex-end; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #23252c; color: #fff; padding: 10px 18px; border-radius: 9px; display: flex; gap: 16px; max-width: calc(100vw - 32px); }
+.toast button { text-decoration: underline; font-weight: 600; } .toast[hidden] { display: none; }
+
+@media (max-width: 1050px) {
+  .inbox { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; } .side { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; } .side button { width: auto; white-space: nowrap; }
+  .pane { border-left: 0; border-top: 1px solid var(--line); padding: 22px 18px; } .one { grid-template-columns: 1fr; } .rail { border-left: 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 640px) { .top { flex-wrap: wrap; padding: 10px 14px; gap: 10px; } .top .tabs { order: 3; width: 100%; min-height: 40px; } .stage { padding: 16px 10px; } .detail dl { grid-template-columns: 84px 1fr; } }
+</style>
+</head>
+<body>
+<nav class="mock" aria-label="Mockups">
+  <span class="views" id="views"></span>
+  <span class="idea" id="idea"></span>
+  <button data-act="reset">Reset sample data</button>
+</nav>
+<div id="app" style="flex:1;display:flex;flex-direction:column"></div>
+<dialog id="taskDlg"></dialog>
+<dialog id="addDlg"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+// Sample data. Blocks sit on a 3-column, 2-row grid: [id, name, column, row, extra]
+const SAMPLE = () => ({
+  tools: [
+    { id: 'dop', name: 'Doppelgeist', note: 'Phase Advisor reads its architecture',
+      blocks: [['kiro', 'Kiro agent', 0, 0], ['files', 'Project files', 1, 0], ['tasks', 'Task list', 2, 0, 'proposed'], ['integ', 'Kiro integration', 0, 1], ['review', 'Review', 1, 1], ['setup', 'Setup', 2, 1]],
+      links: [['kiro', 'files', 'writes'], ['tasks', 'files', 'reads'], ['integ', 'kiro', 'runs'], ['review', 'files', 'saves'], ['review', 'integ', 'asks'], ['setup', 'review', 'opens']] },
+    { id: 'pha', name: 'Phase Advisor', note: 'Uses the architecture from Doppelgeist',
+      blocks: [['panel', 'Jira panel', 0, 0], ['match', 'Lesson matcher', 1, 0], ['store', 'Lesson store', 2, 0], ['page', 'Confluence page', 0, 1], ['reader', 'Design reader', 1, 1]],
+      links: [['panel', 'match', 'asks'], ['match', 'store', 'reads'], ['match', 'reader', 'finds parts'], ['reader', 'page', 'reads']] },
+    { id: 'bik', name: 'Bike Share', note: 'Not linked to another tool',
+      blocks: [['ride', 'Ride manager', 0, 0], ['dock', 'Dock network', 1, 0], ['disp', 'Station display', 2, 0], ['fare', 'Fare settlement', 0, 1], ['pay', 'Payments', 1, 1]],
+      links: [['ride', 'dock', 'parks'], ['disp', 'dock', 'reads'], ['ride', 'fare', 'ends trip'], ['fare', 'pay', 'charges']] },
+  ],
+  tasks: [
+    { id: 1, tool: 'dop', title: 'Open code from a link', state: 'needs', kind: 'extra', asked: ['setup'], touched: ['setup', 'review'], tests: '30 passed' },
+    { id: 2, tool: 'dop', title: 'Add tasks to blocks', state: 'needs', kind: 'design', asked: ['review', 'tasks'], adds: 'tasks' },
+    { id: 3, tool: 'pha', title: 'Lesson matcher changed outside a task', state: 'needs', kind: 'drift', asked: ['match'], touched: ['match'], tests: 'Not run' },
+    { id: 4, tool: 'bik', title: 'Charge late returns', state: 'needs', kind: 'result', asked: ['fare'], touched: ['fare'], tests: '12 passed' },
+    { id: 5, tool: 'dop', title: 'Check drift on pull requests', state: 'working', asked: ['integ'] },
+    { id: 6, tool: 'pha', title: 'Group lessons by part', state: 'working', asked: ['panel'] },
+    { id: 7, tool: 'bik', title: 'Reserve a bike for ten minutes', state: 'working', asked: ['ride', 'dock'] },
+    { id: 8, tool: 'dop', title: 'Show architecture health', state: 'backlog', asked: ['review'] },
+    { id: 9, tool: 'pha', title: 'Import older lessons', state: 'backlog', asked: ['store'] },
+    { id: 10, tool: 'bik', title: 'Show free docks at the station', state: 'backlog', asked: ['disp'] },
+    { id: 11, tool: 'dop', title: 'Publish to Confluence', state: 'done', asked: ['review'], touched: ['review'], tests: '18 passed' },
+    { id: 12, tool: 'bik', title: 'Refuse a bike at a full dock', state: 'done', asked: ['dock'], touched: ['dock'], tests: '9 passed' },
+  ],
+});
+const STATES = { needs: 'Needs you', working: 'Kiro is working', backlog: 'Backlog', done: 'Done' };
+const VIEWS = {
+  a: ['A: Inbox', 'Decisions first. One list across every tool; you handle what needs you, one at a time.'],
+  b: ['B: Map', 'Architecture first. Every tool is a map, and tasks live on the blocks they change.'],
+  c: ['C: Board', 'Progress first. One row per tool, one column per stage.'],
+};
+const KINDS = {
+  design: { short: 'Approve the design', acts: [['Approve design', 'working', 'Design approved. Kiro is starting.'], ['Send back', 'working', 'Sent back to Kiro.']] },
+  extra: { short: 'Changed more than you asked', acts: [['Accept the extra change', 'done', 'Change accepted.'], ['Have Kiro undo it', 'working', 'Kiro is undoing the extra change.']] },
+  drift: { short: 'Code no longer matches the design', acts: [['Update the design', 'working', 'Kiro is updating the design.'], ['Put the code back', 'working', 'Kiro is putting the code back.']] },
+  result: { short: 'Ready to accept', acts: [['Accept', 'done', 'Task done.'], ['Send back', 'working', 'Sent back to Kiro.']] },
+};
+
+let S = SAMPLE(), before = null, nextId = 100, toastTimer;
+const ui = { view: 'a', tool: 'all', sel: 1, block: null };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const toolOf = (id) => S.tools.find((t) => t.id === id);
+const nameOf = (tool, b) => tool.blocks.find((x) => x[0] === b)[1];
+const names = (t, ids) => ids.map((b) => nameOf(toolOf(t.tool), b)).join(', ');
+const by = (state, tool = 'all') => S.tasks.filter((t) => t.state === state && (tool === 'all' || t.tool === tool));
+const count = (tool) => by('needs', tool).length;
+const badge = (n) => (n ? `<span class="n" aria-label="${n} need you">${n}</span>` : '');
+const blocksOf = (t) => [...new Set([...t.asked, ...(t.touched || [])])];
+
+function why(t) {
+  const extra = (t.touched || []).filter((b) => !t.asked.includes(b));
+  if (t.state === 'working') return 'Kiro is working on this. Nothing for you to do yet.';
+  if (t.state === 'backlog') return 'Waiting to start.';
+  if (t.state === 'done') return 'Finished and accepted.';
+  return {
+    design: `Kiro wants to add a new block, ${names(t, [t.adds || t.asked[0]])}. No code is written until you approve.`,
+    extra: `Kiro finished, but it also changed ${names(t, extra)}, which was not part of the task.`,
+    drift: `Someone changed the code of ${names(t, t.asked)}, so the approved design no longer describes it.`,
+    result: 'Kiro finished. It changed only what you asked for, and the tests pass.',
+  }[t.kind];
+}
+
+function map(tool, { mini = false, focus = null, click = false } = {}) {
+  const W = 190, H = 84, X = (c) => 5 + c * 285, Y = (r) => 5 + r * 165, at = {};
+  for (const b of tool.blocks) at[b[0]] = { x: X(b[2]), y: Y(b[3]) };
+  const id = `ar${Math.random().toString(36).slice(2)}`;
+  const lines = tool.links.map(([f, t, verb]) => {
+    const a = at[f], b = at[t]; let x1, y1, x2, y2;
+    if (a.y === b.y) { const r = b.x > a.x; x1 = a.x + (r ? W : 0); x2 = b.x + (r ? -3 : W + 3); y1 = y2 = a.y + H / 2; }
+    else { const d = b.y > a.y; x1 = x2 = a.x + W / 2; y1 = a.y + (d ? H : 0); y2 = b.y + (d ? -3 : H + 3); }
+    const label = mini ? '' : a.y === b.y ? `<text class="verb" x="${(x1 + x2) / 2}" y="${y1 - 8}">${verb}</text>` : `<text class="verb" style="text-anchor:start" x="${x1 + 9}" y="${(y1 + y2) / 2 + 4}">${verb}</text>`;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" marker-end="url(#${id})"/>${label}`;
+  }).join('');
+  const boxes = tool.blocks.map(([bid, name, , , extra]) => {
+    const { x, y } = at[bid], cx = x + W / 2;
+    const mine = S.tasks.filter((t) => t.tool === tool.id && blocksOf(t).includes(bid));
+    const needs = mine.filter((t) => t.state === 'needs').length, work = mine.some((t) => t.state === 'working');
+    const waiting = mine.filter((t) => t.state === 'backlog').length;
+    let cls = needs ? 'needs' : work ? 'working' : '', sub = needs ? `${needs} need${needs > 1 ? '' : 's'} you` : work ? 'Kiro is working' : waiting ? `${waiting} in backlog` : '';
+    if (extra === 'proposed') { cls = 'proposed'; sub = 'Proposed'; }
+    if (focus) { if (!focus.includes(bid)) cls = extra === 'proposed' ? 'proposed dim' : 'dim'; }
+    const words = name.split(' ');
+    const label = mini
+      ? words.map((w, i) => `<text class="name" font-size="23" x="${cx}" y="${y + H / 2 + 8 + (i - (words.length - 1) / 2) * 27}">${w}</text>`).join('')
+      : `<text class="name" font-size="16" x="${cx}" y="${y + (sub ? 38 : 48)}">${name}</text>${sub ? `<text class="sub" x="${cx}" y="${y + 59}">${sub}</text>` : ''}`;
+    const btn = click ? `tabindex="0" role="button" aria-pressed="${ui.block === bid}" aria-label="${name}${sub ? ', ' + sub : ''}" data-act="block" data-v="${bid}" data-k="block-${bid}"` : '';
+    return `<g class="${cls} ${click && ui.block === bid ? 'sel' : ''}" ${btn}><rect class="box" x="${x}" y="${y}" width="${W}" height="${H}" rx="10"/>${label}</g>`;
+  }).join('');
+  return `<svg class="map" viewBox="0 0 770 259" ${click ? '' : `role="img" aria-label="Architecture of ${tool.name}"`}><defs><marker id="${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 8 4 0 8z" fill="#97958c"/></marker></defs>${lines}${boxes}</svg>`;
+}
+
+function detail(t) {
+  const extra = (t.touched || []).filter((b) => !t.asked.includes(b));
+  const ok = (t.touched || []).filter((b) => t.asked.includes(b));
+  const acts = t.state === 'needs' ? KINDS[t.kind].acts.map(([label], i) => `<button class="btn ${i ? '' : 'primary'}" data-act="decide" data-v="${t.id}" data-i="${i}">${label}</button>`).join('')
+    : t.state === 'backlog' ? `<button class="btn primary" data-act="move" data-v="${t.id}" data-to="working">Start with Kiro</button>`
+    : t.state === 'working' ? `<button class="btn" data-act="move" data-v="${t.id}" data-to="backlog">Stop and return to backlog</button>` : '';
+  return `<article class="detail"><h2>${esc(t.title)}</h2><p class="why">${why(t)}</p>
+    <div class="canvas">${map(toolOf(t.tool), { mini: true, focus: blocksOf(t) })}</div>
+    <dl><dt class="tl">Tool</dt><dd class="tl">${toolOf(t.tool).name}</dd>
+    <dt>${t.kind === 'drift' ? 'Affects' : 'You asked for'}</dt><dd>${names(t, t.asked)}</dd>
+    ${t.touched && t.kind !== 'drift' ? `<dt>Kiro changed</dt><dd>${names(t, ok)}${extra.length ? `, <span class="extra">${names(t, extra)} (not asked for)</span>` : ''}</dd>` : ''}
+    ${t.tests ? `<dt>Tests</dt><dd>${t.tests}</dd>` : ''}</dl>
+    <div class="acts">${acts}</div></article>`;
+}
+
+const row = (t, withTool, act = 'select') => `<button class="row" data-act="${act}" data-v="${t.id}" data-k="row-${t.id}" ${act === 'select' ? `aria-pressed="${ui.sel === t.id}"` : ''}><span class="dot ${t.state}"></span><span><b>${esc(t.title)}</b><small>${withTool ? toolOf(t.tool).name + ' · ' : ''}${t.state === 'needs' ? KINDS[t.kind].short : names(t, t.asked)}</small></span></button>`;
+const header = (mid) => `<header class="top"><div class="brand"><span aria-hidden="true">D</span>Doppelgeist</div>${mid || ''}<div class="grow"></div><button class="btn" data-act="add" data-k="add">Add task</button></header>`;
+const toolButtons = (all) => [['all', all], ...S.tools.map((t) => [t.id, t.name])].map(([id, name]) => `<button data-act="tool" data-v="${id}" data-k="tool-${id}" aria-pressed="${ui.tool === id}"><span>${name}</span> ${badge(count(id))}</button>`).join('');
+
+function viewA() {
+  const shown = (s) => by(s, ui.tool), t = S.tasks.find((x) => x.id === ui.sel && (ui.tool === 'all' || x.tool === ui.tool));
+  const all = ui.tool === 'all', sec = (s) => shown(s).map((x) => row(x, all)).join('');
+  const fold = (s) => (shown(s).length ? `<details data-fold="${s}" ${openFolds.has(s) || (t && t.state === s) ? 'open' : ''}><summary>${STATES[s]} (${shown(s).length})</summary>${sec(s)}</details>` : '');
+  return header() + `<main class="inbox"><nav class="side" aria-label="Tools">${toolButtons('All tools')}</nav>
+    <div class="list"><section><h3>Needs you</h3>${sec('needs') || '<p class="empty">Nothing needs you right now.</p>'}</section>
+    ${shown('working').length ? `<section><h3>Kiro is working</h3>${sec('working')}</section>` : ''}${fold('backlog')}${fold('done')}</div>
+    <div class="pane">${t ? detail(t) : '<p class="empty">You are up to date. Pick a task to see it on the architecture, or add a new one.</p>'}</div></main>`;
+}
+const openFolds = new Set();
+
+function viewB() {
+  const tabs = `<nav class="tabs" aria-label="Tools">${toolButtons('All tools')}</nav>`;
+  if (ui.tool === 'all') {
+    return header(tabs) + `<main class="all">${S.tools.map((t) => {
+      const n = count(t.id), w = by('working', t.id).length;
+      return `<button class="tool" data-act="tool" data-v="${t.id}" data-k="card-${t.id}"><strong>${t.name}</strong><span class="muted">${t.note}</span><span class="canvas">${map(t, { mini: true })}</span>
+        <span class="stat"><span class="dot ${n ? 'needs' : 'done'}"></span>${n ? `${n} need${n > 1 ? '' : 's'} you` : 'Nothing needs you'}</span><span class="stat"><span class="dot working"></span>${w} in progress</span></button>`;
+    }).join('')}</main>`;
+  }
+  const tool = toolOf(ui.tool), order = Object.keys(STATES);
+  const tasks = S.tasks.filter((t) => t.tool === tool.id && (!ui.block || blocksOf(t).includes(ui.block))).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+  return header(tabs) + `<main class="one"><div class="stage"><h2>${tool.name}</h2><p class="muted">Click a block to see its tasks.</p>${map(tool, { click: true })}
+    <div class="legend"><span><i class="dot needs"></i>Needs you</span><span><i class="dot working"></i>Kiro is working</span><span><i class="dot" style="background:var(--proposed)"></i>Proposed, not approved</span></div></div>
+    <aside class="rail"><div class="head"><h2>${ui.block ? nameOf(tool, ui.block) : 'All tasks'}</h2>${ui.block ? '<button class="link" data-act="block" data-v="">Show all tasks</button>' : ''}</div>
+    ${tasks.map((t) => row(t) + (ui.sel === t.id ? `<div class="open">${detail(t)}</div>` : '')).join('') || '<p class="empty">No tasks for this block yet.</p>'}
+    <button class="add" data-act="add">+ Add a task${ui.block ? ` for ${nameOf(tool, ui.block)}` : ''}</button></aside></main>`;
+}
+
+function viewC() {
+  const cols = ['backlog', 'working', 'needs', 'done'];
+  return header() + `<main class="wrap"><div class="board"><div></div>${cols.map((s) => `<div class="colh"><span class="dot ${s}"></span>${STATES[s]} <span class="muted">${by(s).length}</span></div>`).join('')}
+    ${S.tools.map((tool) => `<div class="lane"><strong>${tool.name}</strong><button class="link" data-act="openmap" data-v="${tool.id}">Open architecture</button></div>${cols.map((s) => `<div class="cell ${s}">${by(s, tool.id).map((t) => `<button class="card" data-act="open" data-v="${t.id}" data-k="card-${t.id}"><b>${esc(t.title)}</b><small>${s === 'needs' ? KINDS[t.kind].short : names(t, t.asked)}</small></button>`).join('')}${s === 'backlog' ? `<button class="add" data-act="add" data-v="${tool.id}">+ Add task</button>` : ''}</div>`).join('')}`).join('')}</div></main>`;
+}
+
+function render() {
+  const key = document.activeElement?.dataset?.k;
+  $('views').innerHTML = Object.entries(VIEWS).map(([k, [n]]) => `<button data-act="view" data-v="${k}" data-k="view-${k}" aria-pressed="${ui.view === k}">${n}</button>`).join('');
+  $('idea').textContent = VIEWS[ui.view][1];
+  $('app').innerHTML = { a: viewA, b: viewB, c: viewC }[ui.view]();
+  if (key) document.querySelector(`[data-k="${key}"]`)?.focus();
+}
+function toast(msg) {
+  $('toast').innerHTML = `<span>${esc(msg)}</span><button data-act="undo">Undo</button>`; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
+}
+const save = () => { before = JSON.stringify([S, ui.sel]); };
+const nextNeed = () => { ui.sel = (by('needs', ui.tool)[0] || {}).id ?? null; };
+
+function openAdd(toolId) {
+  const tid = toolId || (ui.view !== 'c' && ui.tool !== 'all' ? ui.tool : S.tools[0].id);
+  const opts = (id) => toolOf(id).blocks.map((b) => `<option value="${b[0]}" ${b[0] === ui.block ? 'selected' : ''}>${b[1]}</option>`).join('');
+  $('addDlg').innerHTML = `<form method="dialog" id="addForm"><h2>Add task</h2>
+    <label>What should change?<input name="title" required maxlength="80" autocomplete="off"></label>
+    <label>Tool<select name="tool">${S.tools.map((t) => `<option value="${t.id}" ${t.id === tid ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>
+    <label>Block<select name="block">${opts(tid)}</select></label>
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Add to backlog</button></div></form>`;
+  const f = $('addForm');
+  f.tool.onchange = () => { f.block.innerHTML = opts(f.tool.value); };
+  f.onsubmit = () => {
+    const title = f.title.value.trim(); if (!title) return;
+    save(); const t = { id: nextId++, tool: f.tool.value, title, state: 'backlog', asked: [f.block.value] };
+    S.tasks.push(t); openFolds.add('backlog'); if (ui.tool !== 'all') ui.tool = t.tool; if (ui.block && ui.block !== f.block.value) ui.block = null; ui.sel = t.id; render(); toast('Added to backlog.');
+  };
+  $('addDlg').showModal();
+}
+
+const ACT = {
+  view: (v) => { ui.view = v; ui.tool = 'all'; ui.block = null; if (v === 'a') nextNeed(); else ui.sel = null; history.replaceState(null, '', `#${v}`); },
+  tool: (v) => { ui.tool = v; ui.block = null; if (ui.view === 'a') nextNeed(); else ui.sel = (by('needs', v)[0] || {}).id ?? null; },
+  select: (v) => { ui.sel = ui.view === 'b' && ui.sel === +v ? null : +v; },
+  block: (v) => { ui.block = ui.block === v ? null : v || null; ui.sel = ui.block ? (S.tasks.find((t) => t.tool === ui.tool && t.state === 'needs' && blocksOf(t).includes(ui.block)) || {}).id ?? null : null; },
+  openmap: (v) => { ui.view = 'b'; ACT.tool(v); history.replaceState(null, '', '#b'); },
+  open: (v) => { $('taskDlg').innerHTML = `<button class="close" data-act="close">Close</button>${detail(S.tasks.find((t) => t.id === +v))}`; $('taskDlg').showModal(); return false; },
+  add: (v) => { openAdd(v); return false; },
+  close: () => { $('taskDlg').close(); $('addDlg').close(); return false; },
+  decide: (v, el) => {
+    save(); const t = S.tasks.find((x) => x.id === +v), [label, to, msg] = KINDS[t.kind].acts[+el.dataset.i];
+    if (label === 'Approve design' && t.adds) { const b = toolOf(t.tool).blocks.find((x) => x[0] === t.adds); b.length = 4; }
+    t.state = to; $('taskDlg').close(); if (ui.view === 'a') nextNeed(); else ui.sel = null; toast(msg);
+  },
+  move: (v, el) => { save(); const t = S.tasks.find((x) => x.id === +v); t.state = el.dataset.to; $('taskDlg').close(); toast(t.state === 'working' ? 'Kiro is starting.' : 'Returned to backlog.'); },
+  undo: () => { if (before) [S, ui.sel] = JSON.parse(before); before = null; $('toast').hidden = true; },
+  reset: () => { S = SAMPLE(); before = null; openFolds.clear(); $('toast').hidden = true; ACT.view(ui.view); },
+};
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && ACT[el.dataset.act](el.dataset.v, el) !== false) render(); });
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('g[role=button]')) { e.preventDefault(); ACT.block(e.target.dataset.v); render(); } });
+document.addEventListener('toggle', (e) => { const f = e.target.dataset?.fold; if (f) openFolds[e.target.open ? 'add' : 'delete'](f); }, true);
+
+const [v0, t0] = location.hash.slice(1).split('/');
+ACT.view(VIEWS[v0] ? v0 : 'a'); if (t0 && toolOf(t0)) ACT.tool(t0);
+render();
+</script>
+</body>
+</html>

@@ -1,10 +1,10 @@
 /**
- * Ghost mode: drawing a diagram by hand, with suggestions drawn as ghosts beside it.
+ * Draw mode: drawing a diagram by hand, with suggestions drawn as ghosts beside it.
  *
  * Off until the Ghost switch is turned on, and it changes as little of the page as it can. The
  * left panel keeps the file tree and gains a tab beside it; the inspector stays on the right:
  *
- *   Files          the file tree, exactly as without Ghost mode.
+ *   Files          the file tree, exactly as without Draw mode.
  *   Draw · Kiro    the six kinds in the project's pack words, to drag or click onto the canvas; under
  *                  them Kiro: the CLI requests go to, the suggestion settings, the budget and the asks,
  *                  and what was kept or dropped.
@@ -47,9 +47,9 @@ const nearestDot = (node: Element, x: number, y: number): PinnedEnd | undefined 
   return dotEnd(best);
 };
 
-/** What Ghost mode needs from the page. Kept small so main.ts stays the one owner of its state. */
+/** What Draw mode needs from the page. Kept small so main.ts stays the one owner of its state. */
 export interface GhostHost {
-  /** The diagram Ghost mode works on, or nothing when the open one cannot be drawn on. */
+  /** The diagram Draw mode works on, or nothing when the open one cannot be drawn on. */
   file(): { name: string; label: string; model: Model } | undefined;
   /** Replaces the diagram's model: saves the draft, lays out and redraws. `select` picks out a block
    *  in the same redraw, which is what a block just placed wants. */
@@ -107,7 +107,7 @@ export interface GhostHost {
    * confirms which when some are. False when there is none to ask.
    */
   ensureCli(): Promise<boolean>;
-  /** Something else has the keyboard (a sheet, a menu, the compare view): Ghost mode stays out of it. */
+  /** Something else has the keyboard (a sheet, a menu, the compare view): Draw mode stays out of it. */
   busyElsewhere(): boolean;
   /** The pack's words for the kinds, for the renderer; null for the generic pack. */
   setKindWords(words: Record<string, string> | null): void;
@@ -132,9 +132,9 @@ export interface GhostHost {
   innerKind(id: string): 'component' | 'behaviour';
   /** Kiro drew block `id`'s behaviour views (`names`, under architecture/): the block opens into the first. */
   viewsDrawn(diagram: string, id: string, names: string[]): void;
-  /** Turns Ghost mode on for the open diagram, when it can be drawn on: a menu item picked outside it. */
+  /** Turns Draw mode on for the open diagram, when it can be drawn on: a menu item picked outside it. */
   enterGhost(): boolean;
-  /** The open diagram when Ghost mode could be turned on for it, whether or not it is on. */
+  /** The open diagram when Draw mode could be turned on for it, whether or not it is on. */
   drawable(): { name: string; label: string; model: Model } | undefined;
 }
 
@@ -458,7 +458,7 @@ export function createGhostMode(host: GhostHost) {
    * `force` asks again for a block that has one, which Kiro then redraws as a change to review.
    */
   function drawInside(id: string, force = false, deep?: number) {
-    // Asked from the right-click menu, which works with Ghost mode off: the diagram on screen, drawn on or not.
+    // Asked from the right-click menu, which works with Draw mode off: the diagram on screen, drawn on or not.
     const f = host.file() ?? host.drawable();
     const e = f?.model.elements.find((x) => x.id === id);
     if (!f || !e) return;
@@ -733,8 +733,8 @@ export function createGhostMode(host: GhostHost) {
   // ------------------------------------------------------------ the right-click menu
   /** Right-click: what can be done to the block (or ghost, or empty canvas) under the pointer. */
   function openMenu(ev: MouseEvent) {
-    // Outside Ghost mode the menu is offered as it is in it; picking an item that changes the
-    // diagram or asks Kiro turns Ghost mode on first. Right-clicking alone never does.
+    // Outside Draw mode the menu is offered as it is in it; picking an item that changes the
+    // diagram or asks Kiro turns Draw mode on first. Right-clicking alone never does.
     const off = !host.file();
     const f = host.file() ?? host.drawable();
     if (!f) return;
@@ -742,7 +742,7 @@ export function createGhostMode(host: GhostHost) {
     const id = (ev.target as Element).closest('.node')?.getAttribute('data-id') ?? null;
     const g = id ? ghostAt(f.name, id) : null;
     const e = id && !g ? f.model.elements.find((x) => x.id === id) : undefined;
-    // The fourth entry marks an item that works without Ghost mode.
+    // The fourth entry marks an item that works without Draw mode.
     const items: Array<[string, string, () => void, boolean?] | null> = [];
     if (g) {
       items.push(['Keep', 'Tab', () => keep(f.name, g.unit, [g.key])],
@@ -779,7 +779,7 @@ export function createGhostMode(host: GhostHost) {
       b.addEventListener('click', () => { closeMenu(); run(); });
       return b;
     }));
-    if (off) menu.prepend(div('gMenuNote', 'Editing turns Ghost mode on'));
+    if (off) menu.prepend(div('gMenuNote', 'Editing turns Draw mode on'));
     menu.hidden = false;
     const pane = host.pane.getBoundingClientRect();
     menu.style.left = `${Math.max(6, Math.min(ev.clientX - pane.left, pane.width - menu.offsetWidth - 6))}px`;
@@ -787,13 +787,13 @@ export function createGhostMode(host: GhostHost) {
     (menu.querySelector<HTMLButtonElement>('.gMenuItem'))?.focus();
   }
   function closeMenu() { menu.hidden = true; }
-  // A press anywhere outside it closes the menu. With Ghost mode off it can still be open (a
-  // right-click on a block), and then no press on the canvas reaches Ghost mode to close it.
+  // A press anywhere outside it closes the menu. With Draw mode off it can still be open (a
+  // right-click on a block), and then no press on the canvas reaches Draw mode to close it.
   document.addEventListener('pointerdown', (ev) => {
     if (!menu.hidden && !(ev.target instanceof Node && menu.contains(ev.target))) closeMenu();
   }, true);
   host.svg.addEventListener('contextmenu', (ev) => {
-    // Outside Ghost mode, a block of a diagram that can be drawn on has the same menu (see openMenu).
+    // Outside Draw mode, a block of a diagram that can be drawn on has the same menu (see openMenu).
     if (!host.file() && !((ev.target as Element).closest('.node') && host.drawable())) return;
     ev.preventDefault();
     openMenu(ev);
@@ -1380,7 +1380,7 @@ export function createGhostMode(host: GhostHost) {
     /** The model the canvas should draw for this diagram: the real one, plus its ghosts. */
     decorate,
 
-    /** Ghost mode was switched on: it opens on Draw, the toolbox. */
+    /** Draw mode was switched on: it opens on Draw, the toolbox. */
     opened() { tab = 'draw'; cliRowEl = null; editingBrief = false; moreOpen = false; confirming = false; },
 
     /** A new diagram was just made: its name is ready to type. */
@@ -1633,7 +1633,7 @@ export function createGhostMode(host: GhostHost) {
       for (const u of undo) if (u.file === from) u.file = to;
     },
 
-    /** Ctrl+Z: the last Ghost mode action. False when there is none, and the page undoes its own. */
+    /** Ctrl+Z: the last Draw mode action. False when there is none, and the page undoes its own. */
     undo(): boolean {
       const f = host.file();
       const last = undo.at(-1);
@@ -1644,7 +1644,7 @@ export function createGhostMode(host: GhostHost) {
       return true;
     },
 
-    /** Keys while the canvas has them. True when Ghost mode used the key. */
+    /** Keys while the canvas has them. True when Draw mode used the key. */
     key(ev: KeyboardEvent): boolean {
       const f = host.file();
       if (!f || host.busyElsewhere()) return false;
@@ -1702,7 +1702,7 @@ export function createGhostMode(host: GhostHost) {
       if (!ring.hidden) closeRing();
     },
 
-    /** Redraws the tabs, Draw, Kiro, the header name and the info bar, while Ghost mode is on. */
+    /** Redraws the tabs, Draw, Kiro, the header name and the info bar, while Draw mode is on. */
     draw(on: boolean) {
       if (!on) { editor.hidden = true; startEl.hidden = true; closeRing(); host.showFiles(true); return; }
       redrawUi();

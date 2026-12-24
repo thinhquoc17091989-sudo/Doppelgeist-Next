@@ -179,7 +179,7 @@ server.registerTool(
         + 'e.g. "Safety: stops when an obstacle is nearer than the braking distance (a3f9c1e, 7e20b4d)."'),
       asked: z.string().optional().describe('The person\'s request this change answers, in their own words: its first sentence or two, '
         + 'e.g. "Add a ground control station command link to the flight controller." Leave it out when Doppelgeist asked you '
-        + '(an update because the code changed, a sketch in Ghost mode): Doppelgeist keeps its own requests.'),
+        + '(an update because the code changed, a sketch in Draw mode): Doppelgeist keeps its own requests.'),
     },
   },
   async ({ why, asked }) => {

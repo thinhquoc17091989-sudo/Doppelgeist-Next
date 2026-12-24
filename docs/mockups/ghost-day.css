@@ -1,0 +1,19 @@
+/* For the second Studio and Race: the switches, the "+N" button, design pictures and the review screen */
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.seg { display: inline-flex; border: 1px solid var(--edge); border-radius: 9px; padding: 2px; gap: 2px; } .seg button { padding: 4px 12px; border-radius: 7px; color: var(--muted); } .seg button:hover { color: var(--text); } .seg button[aria-pressed=true] { background: var(--text); color: var(--bg); font-weight: 600; }
+.many button { padding: 4px 10px; } .many button > span:last-child { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; } .many small { flex: none; }
+.people button { grid-template-columns: 44px 1fr; align-items: center; } .people svg { width: 44px; }
+.strip { display: flex; gap: 6px; align-items: center; margin-top: 10px; width: 100%; } .strip svg { flex: 1; min-width: 0; border-radius: 5px; box-shadow: 0 0 0 1px #0003; } .strip:hover svg { filter: brightness(.95); } .strip span { font-weight: 700; padding: 0 4px; }
+dialog { width: min(1240px, calc(100vw - 40px)); height: calc(100vh - 40px); margin: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--text); flex-direction: column; } dialog[open] { display: flex; } dialog::backdrop { background: #0009; }
+dialog header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); } dialog header > svg { width: 46px; } dialog .ttl { flex: 1; min-width: 200px; }
+dialog footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); } dialog footer input { min-width: 200px; }
+.rbody { flex: 1; overflow: auto; padding: 18px 20px; display: flex; flex-direction: column; min-height: 0; } .rbody b { display: block; } .rbody small { font-size: 13px; color: var(--muted); display: block; }
+.rgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; } .pic { display: block; width: 100%; }
+.rcard svg { display: block; width: 100%; border-radius: 9px; box-shadow: 0 0 0 1px #0002; } .rcard.keep svg { box-shadow: 0 0 0 3px var(--ok); } .rcard.drop svg { opacity: .35; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; margin-top: 9px; } .cap > div:first-child { flex: 1; min-width: 130px; } .cap .row { margin: 0; }
+.rone { flex: 1; min-height: 220px; display: flex; gap: 14px; align-items: center; justify-content: center; } .rone .big { height: 100%; flex: 1; min-width: 0; } .rone .big svg { height: 100%; width: auto; max-width: 100%; margin: auto; aspect-ratio: 8 / 5; } .arrow { font-size: 24px; min-width: 44px; min-height: 60px; text-align: center; }
+.under { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; margin: 12px 58px; } .under .row { margin: 0; }
+.film { display: flex; gap: 10px; justify-content: center; } .film button { width: 112px; padding: 3px; border-radius: 11px; } .film button[aria-pressed=true] { background: var(--text); }
+.rside { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px; } .empty { margin: auto; color: var(--muted); max-width: 420px; text-align: center; }
+.embed .top, .embed .bar, .embed .hint { display: none; } .embed .scene { padding: 14px; } aside .btn.wide { width: 100%; text-align: center; margin-top: 8px; min-height: 40px; }
+.more{transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--edge);border-radius:18px;padding:3px 13px 3px 7px;display:flex;align-items:center;font-weight:700;white-space:nowrap}.more:hover{border-color:var(--text)}.more svg{width:26px;margin-right:-6px}.more span{margin-left:12px}

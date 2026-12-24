@@ -74,7 +74,7 @@ interface OpenFile {
    *  Approve will write it. */
   isNew?: boolean;
   /**
-   * A new diagram drawn in Ghost mode: its Mermaid file in drafts/, saved as it is drawn. Shown
+   * A new diagram drawn in Draw mode: its Mermaid file in drafts/, saved as it is drawn. Shown
    * where Approve will write it (`name`), and deleted once it is approved.
    */
   draft?: string;
@@ -164,7 +164,7 @@ const state: State = { files: [], openTabs: [], activeName: null, selected: null
   direction: readSetting('doppel.direction', ['across', 'down'], 'auto'), allLabels: readSetting('doppel.allLabels', ['on'], 'off') === 'on' };
 
 /**
- * Ghost mode (src/ui/ghost.ts): drawing by hand on a component diagram, with free hints and Kiro's
+ * Draw mode (src/ui/ghost.ts): drawing by hand on a component diagram, with free hints and Kiro's
  * answers drawn as ghosts to keep or drop. It owns none of the page's state; this is all it is given.
  */
 const ghost = createGhostMode({
@@ -231,7 +231,7 @@ const ghost = createGhostMode({
   hud: $('#ghostHud'),
   head: $('#ghostHead'),
   showFiles(on) {
-    // Ghost mode's panel, or with it off the one question (which Kiro CLI) while it is being asked.
+    // Draw mode's panel, or with it off the one question (which Kiro CLI) while it is being asked.
     const panel = (ghostOn && !on) || (!ghostOn && !!cliChooser);
     $('#tree').classList.toggle('showTools', panel);
     $('#ghostLeft').hidden = !panel;
@@ -350,7 +350,7 @@ const ghost = createGhostMode({
   },
 });
 
-/** The diagram Ghost mode works on: the open one, when it is a component diagram on screen as it is now. */
+/** The diagram Draw mode works on: the open one, when it is a component diagram on screen as it is now. */
 function ghostFile(): OpenFile | undefined {
   const f = active();
   if (!ghostOn || !f || !f.editable || f.platform || f.dialect !== 'static' || versionView || state.view !== 'doppel') return undefined;
@@ -358,7 +358,7 @@ function ghostFile(): OpenFile | undefined {
 }
 
 /**
- * Where a diagram drawn in Ghost mode is saved as it changes: drafts/ beside architecture/, at the
+ * Where a diagram drawn in Draw mode is saved as it changes: drafts/ beside architecture/, at the
  * same path. A new diagram has its draft from the start; an approved one gets a working copy there
  * with its first change, and architecture/ is only written by Approve.
  */
@@ -367,7 +367,7 @@ const draftPathOf = (f: OpenFile): string => f.draft ?? `drafts/${archPath(f.nam
 const isNewDraft = (f: OpenFile): boolean => !!f.draft && !!f.isNew;
 
 /**
- * Ghost mode is a mode of its own: off until the Ghost switch is turned on. It works on the diagram
+ * Draw mode is a mode of its own: off until the Ghost switch is turned on. It works on the diagram
  * that is open; with none open (or one that cannot be drawn on), it starts a new one. The page keeps
  * its layout: the left panel gains Draw and Kiro beside Files, the inspector stays on the right.
  */
@@ -385,7 +385,7 @@ async function toggleGhost(): Promise<void> {
   draw();
 }
 function applyGhost(): void {
-  // The diagram stays as it was on screen: same scale, same part of it in the middle. Ghost mode
+  // The diagram stays as it was on screen: same scale, same part of it in the middle. Draw mode
   // used to start again at life size on a freshly fitted sheet, which looked like the diagram had
   // been laid out anew. A new, empty diagram still starts on a fresh sheet.
   const before = viewOnScreen();
@@ -398,7 +398,7 @@ function applyGhost(): void {
   $('#leftTabs').hidden = !ghostOn;
   $('#ghostHud').hidden = !ghostOn;
   $('#ghostHead').hidden = !ghostOn;
-  // The left panel stays docked in Ghost mode (style.css), so its drawer and button are not needed.
+  // The left panel stays docked in Draw mode (style.css), so its drawer and button are not needed.
   document.body.classList.remove('treeOpen');
   if (!ghostOn && !cliChooser) { $('#tree').classList.remove('showTools'); $('#ghostLeft').hidden = true; }
   if (changed) showGhostNote();
@@ -420,7 +420,7 @@ function applyGhost(): void {
     redrawCanvasOnly();
   });
 }
-/** Whether Ghost mode is drawn on screen as on: the note says so only when that changes. */
+/** Whether Draw mode is drawn on screen as on: the note says so only when that changes. */
 let ghostShown = false;
 
 /** The middle of what the canvas shows, and its scale, in diagram units. */
@@ -436,7 +436,7 @@ let ghostNoteTimer = 0;
 function showGhostNote(): void {
   let note = document.getElementById('ghostNote');
   if (!note) { note = elt('div', 'ghostNote'); note.id = 'ghostNote'; note.setAttribute('role', 'status'); document.body.append(note); }
-  note.replaceChildren(elt('b', '', ghostOn ? 'Ghost mode on' : 'Ghost mode off'),
+  note.replaceChildren(elt('b', '', ghostOn ? 'Draw mode on' : 'Draw mode off'),
     document.createTextNode(ghostOn
       ? ' · Draw on this diagram: drag a kind from Draw, link from a block’s dots, right-click a block for Kiro. Changes are kept as a draft until you Approve.'
       : ' · Back to reviewing. Your draft is kept; turn Ghost on again to go on drawing.'));
@@ -509,7 +509,7 @@ async function newDraft(): Promise<void> {
 }
 
 /**
- * Deletes a draft. A new diagram is gone with it, and Ghost mode stops, since nothing it drew is
+ * Deletes a draft. A new diagram is gone with it, and Draw mode stops, since nothing it drew is
  * left; a working copy takes only the changes away, and the approved diagram shows as it was.
  */
 async function discardDraft(f: OpenFile): Promise<void> {
@@ -693,13 +693,13 @@ function pressBlock(id: string, ev: PointerEvent): void {
   onDragStart(id, ev);
 }
 
-/** A double-click on a block: edited in place (name, kind, subtype), or renamed where Ghost mode is off. */
+/** A double-click on a block: edited in place (name, kind, subtype), or renamed where Draw mode is off. */
 function editBlock(id: string): void {
   if (ghostFile() && ghost.edit(id)) return;
   doRename(id);
 }
 
-// Ghost mode's keys (Tab keeps, Esc drops, 1–6 pick a kind, K and R ask Kiro) come first, and a
+// Draw mode's keys (Tab keeps, Esc drops, 1–6 pick a kind, K and R ask Kiro) come first, and a
 // key it uses goes no further; anything it does not use reaches the page as before.
 window.addEventListener('keydown', (e) => { if (ghostFile() && ghost.key(e)) e.stopImmediatePropagation(); }, true);
 // With a kind picked (1–6, or a click in Draw), pressing on empty canvas puts that block there at
@@ -1331,7 +1331,7 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
           if (!isApprovedArchitectureFile(a.name) && archPath(a.name).dialect !== 'platform') continue;
           files.push(toFile(`architecture/${a.name}`, a.text));
         }
-        // Ghost mode's drafts, each shown where Approve will write it: a new diagram, or the working
+        // Draw mode's drafts, each shown where Approve will write it: a new diagram, or the working
         // copy of one that is approved, which is then what the canvas shows for it.
         for (const d of data.drafts ?? []) {
           const name = `architecture/${d.name.replace(/^drafts\//, '')}`;
@@ -1480,7 +1480,7 @@ function openFile(name: string) {
   if (!state.openTabs.includes(name)) state.openTabs.push(name);
   arrivedTabs.delete(name);
   seenFiles.add(name);
-  // A draft is being drawn by hand: going to one goes into Ghost mode, which draws it. Switched off
+  // A draft is being drawn by hand: going to one goes into Draw mode, which draws it. Switched off
   // while a draft is open, it stays off until another draft is opened.
   const moving = state.activeName !== name;
   // Where the reviewer was goes on the way back, unless they are stepping along it.
@@ -1543,7 +1543,7 @@ function closeTab(name: string) {
 }
 
 /**
- * Ghost mode follows the diagram that is open: a new, empty diagram opens in it, since there is
+ * Draw mode follows the diagram that is open: a new, empty diagram opens in it, since there is
  * nothing to review yet, only to draw. Any other diagram opens without it, a draft with blocks
  * included, and the Ghost switch turns it on there when it is wanted.
  */
@@ -1903,7 +1903,7 @@ function drawTabs() {
     // Two views of one block both read "temp-scan": the kind of view tells them apart.
     const twin = VIEW_DIALECTS.has(f.dialect) && state.openTabs.some((n) => n !== name && state.files.find((x) => x.name === n)?.label === f.label);
     (tab.querySelector('span') as HTMLElement).textContent = twin ? `${f.label} · ${VIEW_WORD[f.dialect] ?? f.dialect}` : f.label;
-    // Ghost mode: the open draft's tab is where its name is changed and where it says it is saved.
+    // Draw mode: the open draft's tab is where its name is changed and where it says it is saved.
     if (f === g) {
       const b = draftBadge(f);
       const x = tab.querySelector('.x')!;
@@ -2646,7 +2646,7 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
   list('Receives from', 'in', incoming);
   list('Sends to', 'out', outgoing);
   // Where it lives in an existing project's code, and what changed there since approval.
-  // A block designed first (a spec, Ghost mode) names no Code: its code is what Kiro recorded building it.
+  // A block designed first (a spec, Draw mode) names no Code: its code is what Kiro recorded building it.
   const built = withBuiltCode([e])[0]!;
   if (built.code?.length && codeMap) {
     const zone = elt('section', 'iZone code');
@@ -2678,7 +2678,7 @@ function handlersFor(f: OpenFile): RenderHandlers {
   if (f.platform) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   return f.editable
     ? { onSelect, onRename: editBlock, onDragStart: pressBlock, onNoteDragStart, onFrameDragStart, ...(f === ghostFile() ? { onLinkStart: (id: string, ev: PointerEvent) => ghost.linkStart(id, ev), onEndDrag: (line, ev) => ghost.endDrag(line, ev) } : {}),
-      // Kiro drawing inside a block is shown with Ghost mode off too: it is asked from the right-click menu either way.
+      // Kiro drawing inside a block is shown with Draw mode off too: it is asked from the right-click menu either way.
       ...(f.dialect === 'static' ? { inside: (id: string) => ghost.inside(f.name, id) } : {}), ...go }
     : { onSelect, onRename() {}, onDragStart: selectOnRelease, ...go };
 }
@@ -2722,7 +2722,7 @@ function stubClick(otherId: string): void {
 /** Draws the open component diagram. The one call every redraw goes through, so the canvas
  *  can never be painted with a different set of options by one path than by another. */
 function paint(f: OpenFile): void {
-  // Ghost mode draws its suggestions with the diagram: placed beside what they hang off, never saved.
+  // Draw mode draws its suggestions with the diagram: placed beside what they hang off, never saved.
   const ghosting = f === ghostFile();
   const m = ghosting ? ghost.decorate(f.name, f.model) : f.model;
   const layout = m === f.model ? f.layout : mergeLayout(innerOf(f, m), f.layout);
@@ -2732,11 +2732,11 @@ function paint(f: OpenFile): void {
   // three subscribers) lost its dots. Each frame starts from the one before while the links are
   // the same, so moving a block re-routes only its own lines.
   const links = ghosting ? JSON.stringify(m.links.map((l) => [l.from, l.to, l.label ?? ''])) : '';
-  // Ghost mode shows the drawing the review shows, its lettered connectors and lines kept apart on
+  // Draw mode shows the drawing the review shows, its lettered connectors and lines kept apart on
   // their own connection points: routing every line again ran several into one track and brought
   // long lines back across the diagram. Only the lines of a block moved or added are routed again
   // (render: keep-routes.ts), one per link.
-  // Ghost mode's last frame is kept while the links and the review's drawing are the same: a new
+  // Draw mode's last frame is kept while the links and the review's drawing are the same: a new
   // drawing (Use it, Arrange, a layout landing) starts it again.
   const drawing = ghosting ? (ghostDrawn?.file === f && ghostDrawn.links === links && ghostDrawn.from === f.geometry ? ghostDrawn.g : f.geometry ?? null)
     : m === f.model ? f.geometry : null;
@@ -2800,7 +2800,7 @@ function markDrift(f: OpenFile): void {
   lone.title = [`New code no block covers, since approved ${driftNew.when}:`, ...driftNew.files.slice(0, 6).map((x) => `+ ${x}`),
     ...(n > 6 ? [`… and ${n - 6} more`] : []), 'Click for the drift card: Ask Kiro to update the diagram gives it a block.'].join('\n');
 }
-/** What Ghost mode last drew, and for which links: the next frame keeps it (paint). */
+/** What Draw mode last drew, and for which links: the next frame keeps it (paint). */
 let ghostDrawn: { file: OpenFile; links: string; g: Geometry; from?: Geometry | null } | null = null;
 
 function draw() {
@@ -3653,12 +3653,12 @@ const viewOf = () => {
   paperRefit = false;
   return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, ...(insetBottom !== undefined ? { insetBottom } : {}), insetRight, hold: holdView, ...(g ? { paper: g.name, refit } : {}) };
 };
-/** Ghost mode's sheet is fitted again on the next drawing: Fit, Arrange, or Ghost mode turned on. */
+/** Draw mode's sheet is fitted again on the next drawing: Fit, Arrange, or Draw mode turned on. */
 let paperRefit = false;
 
 /** Keeps the visible window inside the fitted box, so panning cannot lose the diagram. */
 function clampPan(): void {
-  if (!fitted || ghostFile()) return; // on Ghost mode's sheet the view goes wherever the blocks are
+  if (!fitted || ghostFile()) return; // on Draw mode's sheet the view goes wherever the blocks are
   // The view can always be moved a good way, even fitted: the reviewer decides what to look
   // at, and the window is kept from losing the diagram altogether.
   const slackX = Math.max((fitted.w * (1 - 1 / state.zoom)) / 2, fitted.w * 0.35);
@@ -4382,7 +4382,7 @@ function arrangeActive(): void {
   void layOut(f, layoutRound, true).then(() => {
     f.layoutDirty = true; // an explicit arrange is a choice worth keeping
     persistLayout(f, { byEngine: true });
-    if (f === ghostFile()) { paperRefit = true; redrawCanvasOnly(); } // Ghost mode's sheet fits the new arrangement
+    if (f === ghostFile()) { paperRefit = true; redrawCanvasOnly(); } // Draw mode's sheet fits the new arrangement
     toast(`arranged: ${f.laidOutBy ?? 'Doppelgeist'} · Ctrl+Z to undo`);
   });
 }
@@ -5696,7 +5696,7 @@ function historyForCompare(): Record<string, Recorded[]> {
       why: `Changed outside Doppelgeist${who ? ` (${who})` : e.uncommitted ? ' (not committed yet)' : ''}, not approved yet.`,
       ...(e.commits[0] ? { head: e.commits[0].hash } : {}) }].sort((a, b) => a.at.localeCompare(b.at));
   }
-  // A diagram being drawn in Ghost mode (drafts/), as it is on screen: compared before it is published.
+  // A diagram being drawn in Draw mode (drafts/), as it is on screen: compared before it is published.
   // Only in the history once approved, the Layout engine's inner diagram, drawn there, was nowhere in
   // Compare, nor in Now. Each comes after its diagram's versions, against the code as it is.
   for (const f of state.files) {
@@ -5709,7 +5709,7 @@ function historyForCompare(): Record<string, Recorded[]> {
     if (vs.length && unlinked(parse(vs[vs.length - 1]!.text)) === unlinked(f.model)) continue;
     const last = vs.length ? Date.parse(vs[vs.length - 1]!.at) : 0;
     const at = new Date(Math.max(f.draftAt ?? Date.now(), last + 1000)).toISOString();
-    out[title] = [...vs, { at, text: print(f.model), ghost: true, why: 'Drawn in Ghost mode, not published or approved yet.', ...(codeMap?.head ? { head: codeMap.head } : {}) }];
+    out[title] = [...vs, { at, text: print(f.model), ghost: true, why: 'Drawn in Draw mode, not published or approved yet.', ...(codeMap?.head ? { head: codeMap.head } : {}) }];
   }
   return out;
 }
@@ -6171,7 +6171,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
       acts.append(partsBtn);
     }
   }
-  // Which Kiro CLI the request is typed into, said before it is pressed, as in Ghost mode: the
+  // Which Kiro CLI the request is typed into, said before it is pressed, as in Draw mode: the
   // one found running here (Show brings it forward), or Start when there is none. Sent, that CLI
   // comes to the front, so the person watches Kiro take it.
   const dest = destinationRow({ compact: true });
@@ -11248,7 +11248,7 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
       pick.addEventListener('change', () => { chosenCli = Number(pick.value); });
       where.replaceChildren(pick);
     }
-    // Ghost mode waits for the reviewer to say which CLI: the row flashes, with the choice and its button.
+    // Draw mode waits for the reviewer to say which CLI: the row flashes, with the choice and its button.
     if (cliWaiting && opts.compact) {
       row.classList.add('confirm');
       const use = elt('button', 'wsDestShow wsDestStart', '✓ Use this one');
@@ -11283,7 +11283,7 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
 }
 
 /**
- * Before Ghost mode asks Kiro (Generate inner diagram, and the other asks): a Kiro CLI to type
+ * Before Draw mode asks Kiro (Generate inner diagram, and the other asks): a Kiro CLI to type
  * into. None running: one is started in a window of its own and the ask waits for it to come
  * up. Some running: the reviewer confirms which, once a session, in the Kiro section on the left,
  * which flashes until they do. Without the bridge (Kiro in the IDE) the server finds the target.
@@ -11329,7 +11329,7 @@ async function ensureCli(): Promise<boolean> {
 }
 
 /**
- * With Ghost mode off there is no Kiro section, so the left panel shows up for the one question,
+ * With Draw mode off there is no Kiro section, so the left panel shows up for the one question,
  * which Kiro CLI, and goes again once it is answered (or the ask is dropped).
  */
 let cliChooser: HTMLElement | null = null;
@@ -11560,7 +11560,7 @@ function drawMapStart(): void {
       acts.replaceChildren(elt('span', 'mapStartBusy', say('Kiro is reading the code. The review opens here when its map is published.', `${SPOOKY.kiroWorking} The review opens here when its map is published.`)));
     } catch { toast('could not reach the project server'); map.removeAttribute('disabled'); }
   });
-  const draft = elt('button', 'ghost', 'Draw it myself in Ghost mode');
+  const draft = elt('button', 'ghost', 'Draw it myself');
   draft.addEventListener('click', () => { mapStart = null; drawMapStart(); void newDraft(); });
   acts.append(map, draft);
   card.append(acts);
@@ -11577,7 +11577,7 @@ async function init() {
   void refreshKiroStatus(); // free, and decides what the Generate button is allowed to claim
   listenForProposals();
   void refreshPublishStatus();
-  // A project with nothing in it yet opens on a new diagram in Ghost mode, not an empty page: draw
+  // A project with nothing in it yet opens on a new diagram in Draw mode, not an empty page: draw
   // it, or give Kiro a brief and let a Kiro CLI sketch it. Its draft is saved, so the next opening
   // finds it and opens it, rather than starting another.
   if (!state.files.length && !proposals.length && state.source !== 'no project server') {
@@ -11587,7 +11587,7 @@ async function init() {
     await newDraft();
     return;
   }
-  // A new, empty diagram opens in Ghost mode, as it will the next time while it is still empty.
+  // A new, empty diagram opens in Draw mode, as it will the next time while it is still empty.
   const first = active();
   if (first) ghostFollows(first);
 }
@@ -11606,7 +11606,7 @@ startBoo($('#canvasWrap'), {
     const block = (kind: BooTarget['kind'], id: string) => { const el = svg.querySelector(`g.node[data-id="${CSS.escape(id)}"]`); if (el) out.push({ kind, el, id }); };
     const map = document.querySelector('#mapStart button.primary');
     if (map) out.push({ kind: 'map', el: map });
-    // Ghost mode: the brief waiting to be written, or Kiro's sketch waiting to be kept or dropped.
+    // Draw mode: the brief waiting to be written, or Kiro's sketch waiting to be kept or dropped.
     // The visible one: a hidden copy of the brief has no size to circle.
     const brief = [...document.querySelectorAll<HTMLElement>('.gStartGo')].find((e) => e.offsetWidth > 0);
     if (brief) out.push({ kind: 'brief', el: brief });

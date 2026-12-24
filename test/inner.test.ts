@@ -1,5 +1,5 @@
 /**
- * Ghost mode's brief (`%% brief:`) and a block's inner diagram, drawn by Kiro in its own draft.
+ * Draw mode's brief (`%% brief:`) and a block's inner diagram, drawn by Kiro in its own draft.
  */
 import { describe, expect, it } from 'vitest';
 import { parse, print } from '../src/core/mermaid.ts';

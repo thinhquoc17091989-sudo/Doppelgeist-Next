@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: Race, second version</title>
+<link rel="stylesheet" href="ghost-kit.css"><link rel="stylesheet" href="ghost-action.css"><link rel="stylesheet" href="ghost-day.css"><link rel="stylesheet" href="ghost-theme.css"><style>
+#card{left:38%;top:32.500%;width:41%}#card .in{background:var(--say);border:1px solid var(--edge);border-radius:12px;padding:12px 16px}#card .top2{display:flex;justify-content:space-between;gap:10px;align-items:baseline}#card .strip{max-width:330px}#card .calm{text-align:center;color:var(--muted);padding:44px 0}
+.link{color:var(--muted);text-decoration:underline;text-underline-offset:3px}</style></head><body>
+<main><div class="scene"><div class="bar" id="bar"></div><div class="game"><canvas id="c" role="img" aria-label="Ghosts go around a track. One lap is one task."></canvas><div id="ui"></div></div><p class="hint">One lap is one task: read, build, test, then it stops at the bottom until you answer. Click a ghost to see its sessions.</p></div><aside id="side"></aside></main>
+<script src="ghost-kit.js"></script><script src="ghost-art.js"></script><script src="ghost-action.js"></script><script src="ghost-day.js"></script><script src="ghost-sprite.js"></script>
+<script>
+const THEME = { night: { n: 'Night', art: 'glow', bg: '#171929', lane: '#20233a', edge: '#363b5c', text: '#8187ab', tag: '#0f101bdd', tagt: '#fff', sel: '#fff', selt: '#14151f', hot: '#ff9a4d' }, paper: { n: 'Paper', art: 'ink', bg: '#ffffff', lane: '#f1efe8', edge: '#d3d0c6', text: '#74747c', tag: '#ffffffee', tagt: '#1b1c20', sel: '#1b1c20', selt: '#fff', hot: '#c84f17' }, quiet: { n: 'Quiet', art: 'mono', bg: '#222227', lane: '#2b2b32', edge: '#43434d', text: '#8f8c9a', tag: '#17171bdd', tagt: '#e9e7ef', sel: '#e9e7ef', selt: '#1b1b20', hot: '#f0793a' } };
+let th = THEME.night; const W = 1200, H = 720, x = canvas('c', W, H), CX = 600, CY = 346, AA = 304, RR = 212, TW = 138, C1 = Math.PI * RR, LEN = 2 * C1 + 4 * AA, GAP = { read: 162 / LEN, build: 134 / LEN, test: 162 / LEN, needs: 127 / LEN };
+/** Along the lap, 0 to 1: right bend up, top straight, left bend down, bottom straight. */
+function along(t, o = 0) { let d = ((t % 1) + 1) % 1 * LEN; const r = RR + o; if (d < C1) { const a = Math.PI / 2 - d / RR; return [CX + AA + Math.cos(a) * r, CY + Math.sin(a) * r]; } d -= C1; if (d < 2 * AA) return [CX + AA - d, CY - r]; d -= 2 * AA; if (d < C1) { const a = -Math.PI / 2 - d / RR; return [CX - AA + Math.cos(a) * r, CY + Math.sin(a) * r]; } d -= C1; return [CX - AA + d, CY + r]; }
+const b1 = C1 / LEN, b2 = (C1 + 2 * AA) / LEN, b3 = (2 * C1 + 2 * AA) / LEN, ZONE = { read: [.02, b1 - .025], build: [b1 + .03, b2 - .025], test: [b2 + .03, b3 - .025], needs: [b3 + .03, .985] }, LIMIT = { needs: 4, read: 3, build: 3, test: 3, rest: 3 };
+let R = [], fade = 0;
+const reset = () => { came.clear(); R = G.map((g) => ({ g, t: null, m: main(g).st === 'rest' ? 1 : 0, al: 1, next: 1, v: 0, px: 0, py: 0 })); };
+function track() {
+  x.fillStyle = th.bg; x.fillRect(0, 0, W, H); const path = (w, c) => { x.beginPath(); for (let i = 0; i < 200; i++) { const [a, b] = along(i / 200); i ? x.lineTo(a, b) : x.moveTo(a, b); } x.closePath(); x.lineWidth = w; x.strokeStyle = c; x.lineJoin = 'round'; x.stroke(); }; path(TW, th.lane);
+  x.fillStyle = th.edge; for (const o of [-TW / 2, TW / 2]) { const n = Math.round((LEN + 2 * Math.PI * o) / 18); for (let i = 0; i < n; i++) { const [a, b] = along(i / n, o); x.fillRect(Math.round(a) - 3, Math.round(b) - 3, 6, 6); } }
+  for (const t of [0, b1, b2, b3]) for (let i = -3; i <= 3; i++) { const [a, b] = along(t, i * 18); x.fillRect(Math.round(a) - 3, Math.round(b) - 3, 6, 6); }
+  x.textAlign = 'center'; x.font = '700 17px Inter, "Segoe UI", sans-serif'; x.fillStyle = th.text; x.fillText('Building', CX, CY - RR - TW / 2 - 20); x.textAlign = 'right'; x.fillText('Reading', CX + AA + RR - TW / 2 - 18, CY + 6); x.textAlign = 'left'; x.fillText('Testing', CX - AA - RR + TW / 2 + 18, CY + 6); x.textAlign = 'center';
+  const n = waiting().length; if (n) { const [a, b] = along(b3), [c] = along(.99999); x.globalAlpha = .13; x.fillStyle = th.hot; x.fillRect(a + 6, b - TW / 2 + 5, c - a - 9, TW - 10); x.globalAlpha = 1; x.fillStyle = th.hot; } x.fillText(n ? `Needs you: ${n}` : 'Needs you', CX, CY + RR + TW / 2 + 34);
+}
+const lerp = (a, b, k) => a + (b - a) * Math.min(1, k);
+function move(k, st, i, dt) {
+  const [z0, z1] = ZONE[st] || [0, 0], rest = st === 'rest', hid = i < 0; k.al = lerp(k.al, hid ? 0 : 1, STILL ? 1 : dt * 5); k.m = lerp(k.m, rest ? 1 : 0, STILL ? 1 : dt * 3);
+  if (rest) { k.v = 0; k.t = null; return; } const end = hid ? z0 : z1 - i * GAP[st]; if (k.t === null) { k.t = Math.max(z0, end - (st === 'needs' ? 0 : .02)); if (hid) k.al = 0; } if (STILL) { k.t = end; return; }
+  let d = end - k.t; if (d < -.4) d += 1; const far = d > z1 - z0 || d < -.02; k.next -= dt; if (far) k.v = Math.sign(d) * .24; else if (st === 'needs') k.v = d * 3; else { k.v *= Math.pow(.25, dt); if (k.next < 0) { k.next = 2.6 + (k.g.name.length % 5) * .5; k.v = Math.min(.03, d * .8); } } const s = k.v * dt; k.t += d > 0 ? Math.min(d, s) : Math.max(d, Math.min(0, s)); if (k.t >= 1) k.t -= 1;
+}
+function ghostAt(k, st, i, now) {
+  if (k.al < .02) return; const [tx, ty] = k.t === null ? [k.px, k.py] : along(k.t), rx = 278 + Math.max(0, i) * 70, u = 7 - k.m * 3.6; k.px = tx + (rx - tx) * k.m; k.py = ty + (CY + 6 - ty) * k.m; const f = Math.floor(now / 420 + k.g.name.length) % 2, hop = STILL ? 0 : st === 'needs' ? -Math.round(Math.abs(Math.sin(now / 260 + i)) * 2) * 4 : f * -3, w = 28 * u, h = 24 * u;
+  x.globalAlpha = k.al * (st === 'rest' ? .75 : 1); if (Math.abs(k.v) > .1 && k.t !== null) { x.fillStyle = sprite === 'mono' ? GREY.a : ART[k.g.look].a; for (let j = 1; j < 6; j++) { const [a, b] = along(k.t - Math.sign(k.v) * (.018 + j * .009)), q = 16 - j * 2; x.globalAlpha = k.al * (.6 - j * .1); x.fillRect(a - q / 2, b + 6 - q / 2, q, q); } x.globalAlpha = k.al; }
+  x.fillStyle = '#00000026'; x.fillRect(k.px - 5 * u, k.py + 7.5 * u, 10 * u, u * 1.2); x.imageSmoothingEnabled = true; x.drawImage(pic(k.g.look, st, f), Math.round(k.px - 14 * u), Math.round(k.py - 13.500 * u + hop), w, h);
+}
+/** Names go on last, so no hat covers one. */
+function nameTag(k, st) {
+  if (k.al < .02) return; const sel = ui.g === k.g.id && !ui.place, u = 7 - k.m * 3.6; x.globalAlpha = k.al; const n = k.g.s.length; x.font = `600 ${st === 'rest' ? 13 : 14}px Inter, "Segoe UI", sans-serif`; const nm = st === 'rest' ? k.g.name.split(' ')[0] : k.g.name, tw = x.measureText(nm).width, bw = tw + 18 + (n > 1 ? 22 : 0), y = k.py + (st === 'rest' ? 45 : 7.5 * u + 8); x.fillStyle = sel ? th.sel : th.tag; x.beginPath(); x.roundRect(k.px - bw / 2, y - 11, bw, 22, 5); x.fill(); x.fillStyle = sel ? th.selt : th.tagt; x.textAlign = 'left'; x.fillText(nm, k.px - bw / 2 + 9, y + 5); if (n > 1) { x.fillStyle = k.g.s.some((s) => s.st === 'needs') ? th.hot : th.text; x.fillRect(k.px + bw / 2 - 23, y - 8, 17, 16); x.fillStyle = th.bg; x.textAlign = 'center'; x.font = '700 12px Inter, "Segoe UI", sans-serif'; x.fillText(n, k.px + bw / 2 - 14.500, y + 4.5); } x.globalAlpha = 1;
+}
+function card() {
+  const w = waiting(), g = w.find((y) => y.id === ui.g) || w[0]; if (!g) return '<p class="calm">Nobody needs you right now.</p>'; const s = main(g);
+  return `<div class="in"><div class="top2"><b>${g.name}</b>${w.length > 1 ? `<button class="link" data-act="next">Next of ${w.length}</button>` : ''}</div><p>${esc(s.need)}</p>${asks(g, s)}</div>`;
+}
+let places = crowd(LIMIT);
+function draw() {
+  places = crowd(LIMIT); put($('card'), card()); const at = { ...Object.fromEntries(['read', 'build', 'test', 'needs'].map((s) => [s, along(ZONE[s][0] + (s === 'needs' ? -.009 : -.004))])), rest: [348, CY + 86] };
+  put($('chips'), RANK.map((st) => (places[st].more.length ? `<button class="over more" style="left:${at[st][0] / W * 100}%;top:${at[st][1] / H * 100}%" data-act="place" data-v="${st}" aria-label="${places[st].more.length} more: ${PLACE[st]}">${places[st].more.slice(0, 2).map((g) => icon(g.look)).join('')}<span>+${places[st].more.length}</span></button>` : '')).join(''));
+}
+function theme(k) { th = THEME[k]; sprite = th.art; document.documentElement.dataset.theme = k; document.querySelectorAll('[data-act=theme]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === k)); if ($('chips')?._h) $('chips')._h = null; keepTheme(k); }
+ACT.theme = (k) => { theme(k); changed(); };
+$('ui').innerHTML = '<div class="over" id="card"></div><div id="chips"></div>';
+$('bar').innerHTML = `${dayBar()}<div class="seg" role="group" aria-label="Theme">${Object.entries(THEME).map(([k, t]) => `<button data-act="theme" data-v="${k}" aria-pressed="${k === 'night'}">${t.n}</button>`).join('')}</div>`;
+theme(savedTheme()); reset(); start({ page: 'Oval', pages: PAGES, draw, reset });
+$('c').addEventListener('click', (e) => { const r = $('c').getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W, my = (e.clientY - r.top) / r.height * H, near = R.filter((k) => k.al > .5).map((k) => [Math.hypot(k.px - mx, k.py - my), k]).sort((a, b) => a[0] - b[0])[0]; if (near && near[0] < 72) pick(near[1].g.id); });
+$('c').addEventListener('pointermove', (e) => { const r = $('c').getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W, my = (e.clientY - r.top) / r.height * H; $('c').style.cursor = R.some((k) => k.al > .5 && Math.hypot(k.px - mx, k.py - my) < 72) ? 'pointer' : ''; });
+loop((dt, now) => { track(); const l = R.map((k) => { const st = main(k.g).st, i = places[st].show.indexOf(k.g); move(k, st, i, dt); return [k, st, i]; }).sort((a, b) => a[0].py - b[0].py); for (const [k, st, i] of l) ghostAt(k, st, i, now); for (const [k, st] of l) nameTag(k, st); });
+</script></body></html>

@@ -1,5 +1,5 @@
 /**
- * What Ghost mode asks Kiro, word for word: the request /api/ghost-ask sends for each kind of ask
+ * What Draw mode asks Kiro, word for word: the request /api/ghost-ask sends for each kind of ask
  * (dev/api-plugin.mjs). Kept apart from the server so the evaluation harness sends Kiro exactly
  * what the page does (DoppelEval/tools/eval.mjs, stage `inner`).
  */
@@ -91,7 +91,7 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
   const pack = PACKS[isPackId(packId) ? packId : 'generic'];
   const types = pack.id === 'generic' ? ''
     : ` and a "%% type:" line in ${pack.label} terms (${KINDS.flatMap((k) => pack.subtypes[k] ?? []).join(', ')})`;
-  const request = `Doppelgeist Ghost mode: the reviewer is drawing a new diagram in ${path}. ${what} `
+  const request = `Doppelgeist Draw mode: the reviewer is drawing a new diagram in ${path}. ${what} `
     + 'Edit that file directly, in the format .kiro/steering/architecture.md describes: keep every block and link already in it, and its "%% brief:" lines, '
     + `add or change at most ${most} blocks, each with Status proposed and a one-line responsibility${types}. Save the file; do not publish a proposal.`;
   return { request, scope };

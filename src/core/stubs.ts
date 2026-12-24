@@ -402,7 +402,7 @@ export const stubbedLinks = (g: Geometry): Set<number> => new Set(g.lines.filter
 
 /**
  * The links of `m` that `g` drew as connectors, found by their ends rather than their place in
- * the list: still the right ones after a link is added or taken away (Ghost mode, drawing by hand).
+ * the list: still the right ones after a link is added or taken away (Draw mode, drawing by hand).
  */
 export function stubbedIn(m: Model, g: Geometry): Set<number> {
   const ends = new Set(g.lines.filter((l) => l.stub).map((l) => `${l.from}>${l.to}`));

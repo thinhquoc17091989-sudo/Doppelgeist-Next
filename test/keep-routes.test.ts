@@ -51,7 +51,7 @@ describe('moving a block', () => {
   });
 });
 
-// Ghost mode draws without merging lines, and an edit there used to bring every lettered
+// Draw mode draws without merging lines, and an edit there used to bring every lettered
 // connector back as a long line. The ones already drawn stay; none are chosen afresh.
 describe('connectors while drawing by hand', () => {
   const layout = arrangeAll(m);

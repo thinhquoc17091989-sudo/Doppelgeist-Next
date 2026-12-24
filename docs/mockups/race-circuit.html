@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: Race, Circuit</title>
+<link rel="stylesheet" href="ghost-kit.css"><link rel="stylesheet" href="ghost-action.css"><link rel="stylesheet" href="ghost-day.css"><link rel="stylesheet" href="ghost-theme.css"></head><body>
+<main><div class="scene"><div class="bar" id="bar"></div><div class="game"><canvas id="c" role="img" aria-label="Ghosts on a winding track seen from above. One lap is one task."></canvas><div id="ui"></div></div><p class="hint">One lap is one task. A ghost stops on the bottom straight when it needs you. Resting ghosts are in the middle.</p></div><aside id="side"></aside></main>
+<script src="ghost-kit.js"></script><script src="ghost-art.js"></script><script src="ghost-action.js"></script><script src="ghost-day.js"></script><script src="ghost-sprite.js"></script><script src="race-kit.js"></script>
+<script>
+useArt('pixel');
+const U = 6, track = line([[34, 101], [70, 103], [130, 103], [166, 101], [186, 82], [184, 44], [168, 23], [142, 23], [122, 42], [100, 48], [78, 42], [58, 23], [32, 23], [16, 44], [14, 82]], true), m = track.mark, STEP = 21 / track.len;
+const zone = { read: [m[3] + .035, m[6] + .012], build: [m[7] + .005, m[10] + .03], test: [m[11] + .03, m[14] + .012], needs: [m[0] + .012, m[3] - .036] };
+raceView({ page: 'Circuit', theme: 'paper', art: 'ink', u: 5.4, loop: true, zone, limit: { needs: 5, read: 3, build: 3, test: 3, rest: 4 }, gap: { read: STEP * 1.12, build: STEP, test: STEP * 1.12, needs: STEP },
+  at: (t) => { const [a, b] = track.at(t); return [a * U, b * U + 30]; }, rest: (i) => [420 + i * 122, 474, .74], chip: { read: [1118, 690], build: [905, 62], test: [292, 62], needs: [84, 688], rest: [905, 470] },
+  back(c) {
+    const p = brush(c, U), noise = (i, j) => { const v = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453; return v - Math.floor(v); };
+    for (let j = 0; j < 120; j++) for (let i = 0; i < 200; i++) { // Sand, then the track by its distance from the middle line
+      let d = 99, w = 0; for (let k = 0; k < track.pts.length; k += 2) { const q = Math.hypot(track.pts[k][0] - i, track.pts[k][1] - j); if (q < d) { d = q; w = k; } }
+      const turn = Math.floor(w / 5) % 2; p(i, j, 1, 1, d < 10.2 ? '#3a3e4e' : d < 11.2 ? '#f7f3e8' : d < 13 ? (turn ? '#e2602b' : '#f7f3e8') : d < 14 ? '#c9a566' : noise(i, j) > .965 ? '#d4b478' : '#e6cb94'); if (d < 10.2 && noise(i, j) > .97) p(i, j, 1, 1, '#454a5c'); }
+    for (let k = 0; k < track.pts.length; k += 10) { const [a, b] = track.pts[k]; p(a - 1, b, 3, 1, '#ffffff66'); }
+    const tree = (a, b) => { p(a - 3, b + 1, 9, 2, '#c9a566'); p(a, b - 2, 2, 4, '#6b4a32'); p(a - 3, b - 6, 8, 4, '#2f6b4f'); p(a - 2, b - 9, 6, 3, '#3a8160'); p(a, b - 11, 2, 2, '#4c9a75'); }; for (const [a, b] of [[8, 16], [190, 18], [100, 15], [113, 19], [87, 18], [46, 58], [155, 60], [150, 78], [52, 80], [195, 117]]) tree(a, b);
+    p(58, 60, 84, 28, '#d4b478'); p(59, 61, 82, 26, '#dcbf87'); for (let i = 0; i < 4; i++) p(61 + i * 20, 77, 18, 5, '#c9a566'); // The paddock
+    const [fx] = track.at(m[3]); for (let j = 0; j < 7; j++) for (let i = 0; i < 2; i++) p(fx - 1 + i * 3, 92 + j * 3, 3, 3, (i + j) % 2 ? '#fff' : '#14151f');
+    plate(c, 'Reading', 1010, 372); plate(c, 'Building', 600, 184); plate(c, 'Testing', 190, 372); plate(c, 'Resting', 600, 378, '#7a5a2c'); plate(c, 'Needs you', 600, 700, '#ff9a4d', '#14151f');
+  } });
+</script></body></html>

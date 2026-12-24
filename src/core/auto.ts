@@ -398,7 +398,7 @@ export function doppelThinned(m: Model, layout: Layout, o: GeometryOptions, keep
   m = settleLinks(m, o.ports);
   const seat = (g: Geometry) => seatPills(m, g, o.ports, pinsOf(layout), o.style);
   const full = doppelGeometry(m, layout, o);
-  // Without merging (Ghost mode) no connector is chosen afresh, but the ones already drawn stay:
+  // Without merging (Draw mode) no connector is chosen afresh, but the ones already drawn stay:
   // otherwise the first edit brought every long line back.
   if (!o.merge && !keep?.size) return seat(full);
   const drop = keep ?? (isDense(m) ? chooseStubs(full, (l) => flat(l.points, l.curve)) : new Set<number>());

@@ -1,0 +1,126 @@
+/**
+ * The AI sessions on this computer, grouped into tools: one tool is one folder, and a session belongs to the
+ * folder it started in (many move to another folder while they work). Only reads. Claude Code writes both
+ * sources and documents neither, so anything missing or odd is skipped and never an error:
+ *   ~/.claude/sessions/<pid>.json        one file per running session: its name, folder, and busy or idle
+ *   ~/.claude/projects/<folder>/*.jsonl  one transcript per session, kept after it ends
+ */
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+
+const HOUR = 36e5, CLAUDE = () => join(homedir(), '.claude');
+const list = (dir) => { try { return readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
+/** Two spellings of one Windows folder (c:\ and C:\, / and \) are the same folder. */
+export const folderKey = (dir, platform = process.platform) => { const d = resolve(dir).replace(/[\\/]+$/, ''); return platform === 'win32' ? d.replace(/\//g, '\\').toLowerCase() : d; };
+
+function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+
+/** The sessions that run now. A file whose process is gone was left behind by a crash. */
+export function runningSessions({ home = CLAUDE(), isAlive = alive } = {}) {
+  const out = [];
+  for (const f of list(join(home, 'sessions'))) {
+    if (!f.isFile() || !f.name.endsWith('.json')) continue;
+    try {
+      const s = JSON.parse(readFileSync(join(home, 'sessions', f.name), 'utf8'));
+      if (typeof s.sessionId !== 'string' || typeof s.cwd !== 'string' || !s.cwd || !Number.isInteger(s.pid) || !isAlive(s.pid)) continue;
+      out.push({ id: s.sessionId, name: typeof s.name === 'string' ? s.name : '', folder: s.cwd, status: s.status === 'busy' || s.status === 'waiting' ? s.status : 'idle', since: Number(s.statusUpdatedAt) || Number(s.updatedAt) || 0 });
+    } catch { /* being written, or not ours */ }
+  }
+  return out;
+}
+
+const TESTS = /\b(vitest|jest|pytest|mocha|playwright|cypress|ctest|gtest|tsc|eslint|ruff|mypy)\b|\b(npm|pnpm|yarn|cargo|go|dotnet|mvn|gradle|make)\b[^|;&\n]*\btest\b|\bnode --(test|check)\b|--headless/i;
+const WRITES = /(^|[\s;&|(])(sed -i|tee|mv|cp|mkdir|touch|git (add|commit|apply)|npm (i|install)|patch)\b|(^|[^0-9&>])>{1,2}\s*["']?[\w./~$]|<<\s*['"]?\w+/;
+/** What one tool call is: read, build or test; null when it says nothing about that. */
+export function kindOf(name, input = {}) {
+  if (/^(Edit|Write|NotebookEdit|MultiEdit)$/.test(name)) return 'build';
+  if (/^(Read|Grep|Glob|WebFetch|WebSearch|LS)$/.test(name)) return 'read';
+  if (name === 'Bash' || name === 'PowerShell') { const c = String(input.command ?? '').replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\2(?=\n|$)/g, '<<$2$3'); /* not what it writes */ return TESTS.test(c) ? 'test' : WRITES.test(c) || /\b(Set|Add|New|Out)-(Content|Item|File)\b/.test(c) ? 'build' : 'read'; }
+  return null;
+}
+const file = (p) => basename(String(p ?? '').replace(/\\/g, '/')), clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
+/** One step in plain words, for the panel. */
+function stepOf(name, input = {}) {
+  const f = file(input.file_path ?? input.notebook_path);
+  if (name === 'Read') return `Read ${f}`; if (kindOf(name) === 'build') return `${name === 'Write' ? 'Wrote' : 'Changed'} ${f}`;
+  if (name === 'Bash' || name === 'PowerShell') return input.description ? clip(input.description, 90) : { test: 'Ran a check', build: 'Changed files from the terminal', read: 'Ran a command' }[kindOf(name, input)];
+  if (name === 'Grep' || name === 'Glob') return `Searched for ${clip(input.pattern, 50)}`; if (name === 'WebSearch') return `Searched the web: ${clip(input.query, 60)}`; if (name === 'WebFetch') return 'Read a web page';
+  return null;
+}
+
+/** What a transcript's last lines say: what was asked, the last steps, the last words, and a question left open. */
+export function readRows(rows) {
+  const out = { asked: '', steps: [], said: '', kind: 'read', question: null }, open = new Map(); let kind = null;
+  for (const r of rows) {
+    if (r.isSidechain) continue; // A helper agent's own work
+    if (r.type === 'last-prompt' && typeof r.lastPrompt === 'string') out.asked = r.lastPrompt;
+    const c = r.message?.content; if (!Array.isArray(c)) continue;
+    for (const x of c) {
+      if (r.type === 'assistant' && x.type === 'text' && x.text?.trim()) out.said = x.text;
+      if (r.type === 'assistant' && x.type === 'tool_use') { open.set(x.id, x); const k = kindOf(x.name, x.input), s = stepOf(x.name, x.input); if (k) kind = k; if (s && out.steps.at(-1) !== s) out.steps.push(s); }
+      if (r.type === 'user' && x.type === 'tool_result') open.delete(x.tool_use_id);
+    }
+    if (r.type === 'user' && !r.isMeta && c.some((x) => x.type === 'text')) { open.clear(); out.steps = []; kind = null; } // A new request starts a new list
+  }
+  for (const x of open.values()) {
+    const q = x.name === 'AskUserQuestion' && x.input?.questions?.[0];
+    if (q?.question) out.question = { text: clip(q.question, 400), options: (Array.isArray(q.options) ? q.options : []).map((o) => clip(o?.label, 80)).filter(Boolean).slice(0, 4) };
+    else if (x.name === 'ExitPlanMode') out.question = { text: 'The plan is ready. Should it start?', options: [] };
+  }
+  return { ...out, kind: kind ?? 'read', asked: clip(out.asked, 400), said: clip(out.said, 500), steps: out.steps.slice(-5) };
+}
+
+/** A transcript from its two ends: it can be 100 MB. The end grows when one long line fills it. */
+export function readTranscript(path, bytes = 262144) {
+  const out = { folder: '', title: '', ...readRows([]) }; let fd;
+  try {
+    fd = openSync(path, 'r'); const size = statSync(path).size;
+    const part = (at, n) => { const b = Buffer.alloc(Math.min(n, size)); return b.toString('utf8', 0, readSync(fd, b, 0, b.length, at)).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); }; // The cut line at an end does not parse
+    const start = part(0, bytes); let end = start;
+    for (let n = bytes; size > bytes; n *= 4) { end = part(Math.max(0, size - n), n); if (n >= size || n > 4e6 || end.some((r) => r.type === 'assistant')) break; }
+    out.folder = start.find((r) => typeof r.cwd === 'string' && r.cwd)?.cwd ?? '';
+    for (const [type, key] of [['ai-title', 'aiTitle'], ['custom-title', 'customTitle']]) for (const r of [...start, ...end]) if (r.type === type && typeof r[key] === 'string' && r[key]) out.title = r[key];
+    Object.assign(out, readRows(end));
+  } catch { /* unreadable: no folder, so it is left out */ } finally { if (fd !== undefined) closeSync(fd); }
+  return out;
+}
+
+const RANK = ['needs', 'test', 'build', 'read', 'rest'];
+/** Where a session stands. One that finished its turn needs you, until you put it to rest or eight hours pass. */
+export function stateOf({ status, kind, question, since, id }, { seen = {}, now = Date.now() } = {}) {
+  if (status === 'ended') return 'rest';
+  if (question || status === 'waiting') return 'needs';
+  if (status === 'busy') return kind;
+  return (seen[id] ?? 0) >= since || now - since > 8 * HOUR ? 'rest' : 'needs';
+}
+
+const cache = new Map();
+/** Every session of the last `days` days, the running ones first. Transcripts that did not change are not read again. */
+export function readSessions({ home = CLAUDE(), days = 7, now = Date.now(), isAlive = alive, seen = {} } = {}) {
+  const run = new Map(runningSessions({ home, isAlive }).map((s) => [s.id, s])), out = [];
+  for (const d of list(join(home, 'projects'))) {
+    if (!d.isDirectory()) continue;
+    for (const f of list(join(home, 'projects', d.name))) {
+      if (!f.isFile() || !f.name.endsWith('.jsonl')) continue;
+      const id = f.name.slice(0, -6), path = join(home, 'projects', d.name, f.name), live = run.get(id);
+      try {
+        const st = statSync(path); if (!live && now - st.mtimeMs > days * 24 * HOUR) continue;
+        const mark = `${st.mtimeMs}:${st.size}`; let t = cache.get(path); if (t?.mark !== mark) { t = { mark, ...readTranscript(path) }; cache.set(path, t); }
+        if (!t.folder || (!live && !t.title && !t.asked)) continue; run.delete(id); // Opened and never used
+        const s = { id, status: live?.status ?? 'ended', since: live?.since ?? st.mtimeMs, kind: t.kind, question: live ? t.question : null };
+        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question });
+      } catch { /* gone since it was listed */ }
+    }
+  }
+  for (const s of run.values()) out.push({ id: s.id, title: s.name || 'New session', folder: s.folder, live: true, since: s.since, state: s.status === 'busy' ? 'read' : 'rest', asked: '', steps: [], said: '', question: null }); // Nothing said yet
+  return out;
+}
+
+/** One entry per folder. A tool stands where its most urgent session stands. */
+export function toolsFrom(sessions, platform = process.platform) {
+  const by = new Map(), rank = (s) => RANK.indexOf(s.state);
+  for (const s of sessions) { const k = folderKey(s.folder, platform); if (!by.has(k)) by.set(k, { key: k, folder: s.folder, name: basename(s.folder.replace(/\\/g, '/')) || s.folder, sessions: [] }); by.get(k).sessions.push(s); }
+  for (const t of by.values()) { t.sessions.sort((a, b) => rank(a) - rank(b) || Number(b.live) - Number(a.live) || b.since - a.since); t.state = t.sessions[0].state; }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+}

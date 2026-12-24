@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: Town (building)</title>
+<link rel="stylesheet" href="ghost-kit.css">
+<style>
+svg.town { display: block; width: 100%; min-width: 820px; border-radius: 14px; background: #1b2740; } svg text { font-family: var(--sans); }
+.home { cursor: pointer; } .home:focus { outline: none; } .home .pad { fill: #2f5648; } .home:hover .pad { fill: #3b6b59; } .home.sel .pad, .home:focus-visible .pad { stroke: #fff; stroke-width: 3; stroke-dasharray: 7 6; }
+.nm { fill: #fff; font-size: 16px; font-weight: 700; text-anchor: middle; } .sm { fill: #d5e3dc; font-size: 13px; text-anchor: middle; } .nm, .sm, .part { paint-order: stroke; stroke: #1c3029; stroke-width: 5px; stroke-linejoin: round; } .part { fill: #fff; font-size: 13px; text-anchor: end; } .part.on { fill: #ffc58f; font-weight: 700; }
+.bubble rect, .bubble path { fill: #fff3e8; } .bubble text { fill: #4a2207; font-size: 13.5px; font-weight: 700; text-anchor: middle; }
+.lit { animation: lit 1.6s steps(2) infinite; } @keyframes lit { 50% { opacity: .35; } } .scan { animation: scan 1.8s ease-in-out infinite alternate; } @keyframes scan { to { transform: translateY(24px); } }
+.grow { animation: growup .8s cubic-bezier(.3, 1.5, .5, 1); } @keyframes growup { from { transform: translateY(-46px); opacity: 0; } }
+.help { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--muted); }
+</style></head><body>
+<main><div class="scene"><svg class="town" id="town" viewBox="0 0 1200 720" role="group" aria-label="A town. Each house is one tool, each floor is one part of it."></svg>
+<p class="help"><span>House: a tool</span><span>Floor: a part of the tool</span><span>Scaffold: being changed</span><span>Dashed floor: a new part, not accepted yet</span><span>Road: one tool uses the other</span></p></div><aside id="side"></aside></main>
+<script src="ghost-kit.js"></script>
+<script>
+const HW = 70, HD = 35, FH = 38, POS = { pha: [610, 235], dop: [270, 330], bik: [950, 350], log: [450, 560], rep: [790, 580] };
+const TONE = { dop: ['#c9763f', '#a4582a', '#e39a63'], pha: ['#8a72c9', '#6b55a8', '#ab95e0'], bik: ['#3f9a74', '#2c7859', '#63bd96'], log: ['#4c86bd', '#38699a', '#74a9da'], rep: ['#c9617f', '#a34964', '#e58ba4'] };
+const pt = (a) => a.map((p) => p.join(',')).join(' '), poly = (a, f, more = '') => `<polygon points="${pt(a)}" fill="${f}" ${more}/>`;
+/** One floor, y is the middle of its top. */
+const faces = (x, y) => [[[x - HW, y], [x, y + HD], [x, y + HD + FH], [x - HW, y + FH]], [[x + HW, y], [x, y + HD], [x, y + HD + FH], [x + HW, y + FH]], [[x - HW, y], [x, y - HD], [x + HW, y], [x, y + HD]]];
+const pane = (x, y, side, i) => { const a = 12 + i * 29, b = a + 17, sl = (d) => y + HD * (1 - d / HW), X = (d) => x + side * d; return poly([[X(a), sl(a) + 11], [X(b), sl(b) + 11], [X(b), sl(b) + 27], [X(a), sl(a) + 27]], '#ffe2a1'); };
+let grown = {};
+function home(g) {
+  const [x, base] = POS[g.id], s = main(g), c = TONE[g.id], sel = ui.g === g.id, n = g.parts.length, extra = s.fresh ? 1 : 0, dark = s.st === 'rest', busy = !dark;
+  const names = extra ? [...g.parts, s.part] : g.parts, on = names.indexOf(s.part), top = (i) => base - (i + 1) * FH; let o = poly([[x - 125, base + HD - 4], [x, base - 62 + HD], [x + 125, base + HD - 4], [x, base + 62 + HD]].map(([a, b]) => [a, b - HD]), '#2f5648', 'class="pad"');
+  g.parts.forEach((p, i) => { const f = faces(x, top(i)), glow = i === on && s.st === 'read' ? 'class="lit"' : ''; o += `<g ${grown[g.id] === p ? 'class="grow"' : ''}>${poly(f[0], c[0])}${poly(f[1], c[1])}${poly(f[2], c[2])}<g ${glow} ${dark ? 'opacity=".22"' : ''}>${[0, 1].map((k) => pane(x, top(i), -1, k) + pane(x, top(i), 1, k)).join('')}</g></g>`; });
+  if (extra) o += faces(x, top(n)).map((f) => poly(f, '#ffffff1c', 'stroke="#ffc58f" stroke-width="2.5" stroke-dasharray="7 6"')).join('');
+  else { const y = top(n - 1); o += poly([[x - HW - 7, y], [x, y + HD + 4], [x, y - 58]], '#54405f') + poly([[x + HW + 7, y], [x, y + HD + 4], [x, y - 58]], '#3e2e48'); }
+  const fy = top(on);
+  if (busy && s.st !== 'read') { const L = x - HW - 9, R = x + HW + 9; o += `<g stroke="#e9c27c" stroke-width="4" fill="none"><path d="M${L} ${fy - 8}V${base + 8}M${R} ${fy - 8}V${base + 8}M${x} ${fy + HD + 2}V${base + HD + 10}"/><path d="M${L} ${fy + FH - 4}L${x} ${fy + HD + FH + 4}L${R} ${fy + FH - 4}" stroke-width="6"/></g>`; }
+  if (s.st === 'test') o += `<path class="scan" d="M${x - HW} ${fy + 4}L${x} ${fy + HD + 4}L${x + HW} ${fy + 4}" stroke="#7fffc4" stroke-width="5" fill="none"/>`;
+  if (sel) o += names.map((p, i) => `<text class="part ${i === on && busy ? 'on' : ''}" x="${x - HW - 16}" y="${top(i) + FH - 4}">${esc(p)}</text>`).join('');
+  const gx = dark ? x : x + 120, gy = dark ? top(n - 1) - 66 : fy + 12, b = s.st === 'needs' ? s.say : '', bw = b.length * 8 + 22;
+  o += `<g transform="translate(${gx} ${gy}) scale(.86)"><g class="float">${ghostSVG(g.look, s.st)}${b ? `<g class="bubble"><rect x="${-bw / 2}" y="-106" width="${bw}" height="28" rx="10"/><path d="M-6 -79h14L0 -67z"/><text y="-87">${esc(b)}</text></g>` : ''}</g></g>`;
+  o += `<text class="nm" x="${x}" y="${base + 72}">${g.name}</text><text class="sm" x="${x}" y="${base + 90}">${esc(s.now)}</text>`;
+  return `<g class="home ${sel ? 'sel' : ''}" tabindex="0" role="button" data-act="pick" data-v="${g.id}" aria-label="${g.name}, ${n} parts. ${DOING[s.st]}: ${esc(s.now)}">${o}</g>`;
+}
+function draw() {
+  const had = document.activeElement?.closest?.('.home')?.dataset.v, P = POS;
+  const road = ([a, b], [c, d], w) => `<path d="M${a} ${b + 10}L${c} ${d + 10}" stroke="#8b7a63" stroke-width="${w}" stroke-linecap="round"/>`;
+  $('town').innerHTML = `<rect width="1200" height="720" fill="#1b2740"/><circle cx="1090" cy="80" r="34" fill="#ffe9b8"/><path d="M0 170Q300 90 620 130T1200 150V720H0z" fill="#24443a"/><path d="M0 400Q500 330 1200 430V720H0z" fill="#284c40"/>
+    ${road(P.dop, P.pha, 26)}<path d="M${P.dop[0]} ${P.dop[1] + 10}L${P.pha[0]} ${P.pha[1] + 10}" stroke="#d8c8a8" stroke-width="3" stroke-dasharray="14 12"/>
+    ${[[60, 250], [120, 610], [640, 420], [1130, 560], [960, 690], [250, 660], [800, 200]].map(([x, y]) => `<path d="M${x} ${y}v-14" stroke="#4a3526" stroke-width="8"/><path d="M${x - 26} ${y - 10}L${x} ${y - 74}L${x + 26} ${y - 10}z" fill="#1d3a30"/>`).join('')}
+    ${Object.keys(POS).map((id) => home(ghost(id))).join('')}
+    <g class="home" tabindex="0" role="button" data-act="plot" aria-label="Add a tool"><polygon points="1010,560 1100,515 1190,560 1100,605" transform="translate(-20 60)" fill="none" stroke="#d5e3dc" stroke-width="2.5" stroke-dasharray="8 7"/><text class="nm" x="1080" y="626">+ Add a tool</text></g>`;
+  if (had) document.querySelector(`.home[data-v="${had}"]`)?.focus(); grown = {};
+}
+start({ page: 'Town', draw, answered(g, s, v) { if (v === 'Accept') grown[g.id] = s.part; }, act: { plot: () => toast('Would let you choose a project folder and give it a ghost.') } });
+</script></body></html>

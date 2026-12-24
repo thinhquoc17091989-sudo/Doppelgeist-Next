@@ -535,7 +535,7 @@ export function runInit(projectRoot, packageDir) {
   write('proposals.md', PROPOSALS_SCRATCHPAD);
   // What each person keeps to themselves, kept out of git: caches that differ on every machine
   // (committed, they changed on every run and conflicted on every merge), the last request and
-  // reason (each person's own), Ghost mode's sketches and the steering backups. The design, its
+  // reason (each person's own), Draw mode's sketches and the steering backups. The design, its
   // history, the code baselines and the layouts stay shared: the team reviews the same ones.
   const ignoreRel = '.gitignore';
   const ignoreAbs = join(projectRoot, ignoreRel);

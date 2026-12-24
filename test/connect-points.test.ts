@@ -115,7 +115,7 @@ describe('ends the reviewer chose', () => {
 
 describe('a block many links fan out of, drawn by hand', () => {
   // SOME/IP with three subscribers in one row: with buses on, the three links are one trunk, which
-  // has no ends of its own, so the dots they were drawn to were lost. Ghost mode draws without buses.
+  // has no ends of its own, so the dots they were drawn to were lost. Draw mode draws without buses.
   const text = '```mermaid\nflowchart TD\n  SomeIp>SOME/IP event]\n  Door[Door]\n  Seat[Seat]\n  Mirror[Mirror]\n  SomeIp --> Door\n  SomeIp --> Seat\n  SomeIp --> Mirror\n```\n';
   const m = parse(text);
   const layout = { 'some-ip': { x: 300, y: 0 }, door: { x: 0, y: 260 }, seat: { x: 300, y: 260 }, mirror: { x: 600, y: 260 } };

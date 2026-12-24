@@ -195,7 +195,7 @@ export interface View {
    * larger than life size; after that only zoom and pan move it.
    */
   paper?: string;
-  /** Fit Ghost mode's sheet again (Fit, Arrange). */
+  /** Fit Draw mode's sheet again (Fit, Arrange). */
   refit?: boolean;
 }
 
@@ -226,7 +226,7 @@ export interface RenderHandlers {
   onFrameDragStart?(groupId: string, ev: PointerEvent): void;
   /** A block that opens into another diagram was asked to. Absent where nothing can open. */
   onOpenDetail?(id: string, path: string): void;
-  /** Ghost mode: Kiro is drawing this block's inner diagram, or it waits its turn. Shown where "open" goes. */
+  /** Draw mode: Kiro is drawing this block's inner diagram, or it waits its turn. Shown where "open" goes. */
   inside?(id: string): 'drawing' | 'queued' | null;
   /** A context pill (its centre at `at`) was pressed: dragging slides it along the frame's
    *  edge; a press that never moves goes to where that block lives, one level up, instead. */
@@ -242,7 +242,7 @@ export interface RenderHandlers {
   onLinkStart?(id: string, ev: PointerEvent): void;
   /**
    * The handle at one end of a line was pressed: the reviewer is moving that end to another point,
-   * on its block or on another one (Ghost mode). `anchor` is the line's other end, where it stays.
+   * on its block or on another one (Draw mode). `anchor` is the line's other end, where it stays.
    */
   onEndDrag?(line: { from: string; to: string; links: number[]; end: 'from' | 'to'; anchor: Pos }, ev: PointerEvent): void;
 }
@@ -295,7 +295,7 @@ interface RenderState {
   h: RenderHandlers;
   /** The box the view was last fitted to, kept while the view is held (View.hold). */
   fitted?: Box;
-  /** Ghost mode's sheet: where its view starts and its scale, fitted once per diagram (View.paper). */
+  /** Draw mode's sheet: where its view starts and its scale, fitted once per diagram (View.paper). */
   paper?: { key: string; x: number; y: number; k: number; empty?: boolean };
   nodeOrder: string;
   linkOrder: string;
@@ -615,7 +615,7 @@ function setLines(text: SVGTextElement, lines: string[], x: number, y: number): 
 /** The drawing each canvas last showed, before its ends were put on connection points. */
 const lastDrawn = new WeakMap<SVGSVGElement, Geometry>();
 /**
- * What `render` last drew on `svg`. Ghost mode passes it back as the next frame's drawing, so a
+ * What `render` last drew on `svg`. Draw mode passes it back as the next frame's drawing, so a
  * drag re-routes only the moved block's lines and every other line stays exactly where it was.
  */
 export const drawnOn = (svg: SVGSVGElement): Geometry | undefined => lastDrawn.get(svg);
@@ -831,7 +831,7 @@ export function render(
       parts.hit.remove();
       delete parts.hit;
     }
-    // Ghost mode: a handle just off each end, to drag that end to another connection point. Set
+    // Draw mode: a handle just off each end, to drag that end to another connection point. Set
     // back from the block along the line, so it never sits on the block's own dots.
     const ends = st.h.onEndDrag && !line.stub && !line.port && line.points.length > 1 && g.boxes.has(line.from) && g.boxes.has(line.to);
     if (ends) {
@@ -1226,7 +1226,7 @@ export function render(
     const free = Math.max(200, pane.width - inset - right);
     const below = Math.min(BOTTOM_BAR, pane.height * 0.15);
     const w = maxX - minX, h = maxY - minY;
-    // Ghost mode's sheet is never enlarged: a block is drawn at the size it is placed at.
+    // Draw mode's sheet is never enlarged: a block is drawn at the size it is placed at.
     const k = Math.min(free / w, (pane.height - below) / h, view?.paper ? 1 : MAX_SCALE);
     const vw = pane.width / k, vh = pane.height / k;
     fitted = { x: minX - inset / k - (free / k - w) / 2, y: minY - ((pane.height - below) / k - h) / 2, w: vw, h: vh };

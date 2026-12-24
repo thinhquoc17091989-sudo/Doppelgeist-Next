@@ -1,5 +1,5 @@
 /**
- * Ghost mode: suggestions drawn on the canvas as faint blocks, kept with Tab and dropped with Esc.
+ * Draw mode: suggestions drawn on the canvas as faint blocks, kept with Tab and dropped with Esc.
  *
  * A ghost is not part of the diagram. Keeping one makes it a block like any the reviewer drew
  * (`proposed`, so Approve still decides what reaches architecture/), and dropping one is
@@ -11,7 +11,7 @@
  *          reader, an outside system needs a port, a screen goes through an interface. No call
  *          to Kiro, so no tokens.
  *   kiro   what Kiro proposed when it was asked. Those blocks are already in the model (Kiro's
- *          answer arrives as a proposal like any other); Ghost mode only shows them as ghosts
+ *          answer arrives as a proposal like any other); Draw mode only shows them as ghosts
  *          until the reviewer has decided on each.
  *
  * Kiro is asked sparingly (Budget): never on a drag or a selection, a change at a time is
