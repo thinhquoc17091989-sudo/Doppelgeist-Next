@@ -100,6 +100,7 @@ describe('the review server and a draft', () => {
   it('says whether Kiro is drafting, or stopped without publishing', async () => {
     server = await startDoppel({ root, packageDir: process.cwd(), port: 5490, autoOpen: false });
     expect((await state()).draft).toEqual({ exists: false, waiting: false });
+    expect(existsSync(join(root, '.doppel'))).toBe(false); // running alone leaves nothing in the project
     writeDraft();
     expect((await state()).draft).toEqual({ exists: true, waiting: false });
     // The turn ended after the draft's last change.

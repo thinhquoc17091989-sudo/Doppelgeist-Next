@@ -19,16 +19,6 @@ const GUIDE_REL = '.doppel/ai/map-architecture.md';
 /** What the person pastes into their AI. */
 const PROMPT = `Read ${GUIDE_REL} in this project and follow it.`;
 
-/** Said once, in an editor that is not Kiro: what works, and what needs Kiro. */
-const WITHOUT_KIRO = 'Doppelgeist without Kiro: review, approve, the code-changed card, export and publish work. '
-  + 'Needs Kiro: the drift check before every prompt, design proposals without asking, Ghost sketches and code generation. '
-  + 'For a first architecture, map this project with the AI you use.';
-
-/** Whether the editor is Kiro, from vscode.env.appName. */
-function isKiro(appName) {
-  return /\bkiro\b/i.test(String(appName ?? ''));
-}
-
 /** The guide as shipped with the extension. */
 function guideText(dir = __dirname) {
   return fs.readFileSync(path.join(dir, 'map-architecture.md'), 'utf8');
@@ -53,4 +43,4 @@ function hasArchitecture(root) {
   return walk(dir);
 }
 
-module.exports = { GUIDE_REL, PROMPT, WITHOUT_KIRO, isKiro, guideText, writeGuide, hasArchitecture };
+module.exports = { GUIDE_REL, PROMPT, guideText, writeGuide, hasArchitecture };

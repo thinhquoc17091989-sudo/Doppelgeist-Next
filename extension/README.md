@@ -20,8 +20,8 @@ nothing is generated until you approve it.
 - **Doppelgeist: Open architecture review in browser**
 - **Doppelgeist: Stop the review server**
 
-There is also a **Doppelgeist** item in the status bar once a project has an `architecture/`
-folder or a `proposals.md`.
+There is also a **Doppelgeist** item in the status bar. In a project with architecture it opens the
+review; in any other it opens your ghosts, the page with all your AI sessions.
 
 ## Where it opens
 
@@ -40,11 +40,10 @@ now syncing your browsing data" dialog, and no flag turns that off.
 
 ## Setting a project up
 
-Installing the extension does not touch any project. Kiro's steering, hooks and MCP server live
-in the project, so the first time you open one Doppelgeist asks whether to set it up, and nothing is
-written unless you say yes. The status bar reads **Doppelgeist: set up** until it has been. Setup
-never overwrites a file that already exists, and **Doppelgeist: Set up this project** does the same
-thing on demand.
+Architecture is a choice for each project. Installing the extension does not touch any project, and
+opening one without architecture asks nothing. When you want it, run **Doppelgeist: Set up this
+project**: it writes Kiro's steering, hooks and MCP server into the project, and never overwrites a
+file that already exists.
 
 Once it is set up Kiro proposes an architecture before it writes code, a proposal opens the
 review by itself, and a drift check runs before each prompt. If you upgrade the extension, the
@@ -63,8 +62,7 @@ Doppelgeist also runs in VS Code, Cursor or any editor built on VS Code. For a f
 
 Review, approve, the "Code changed since approved" card, export and publish to Confluence work
 without Kiro. These need Kiro: the drift check before every prompt, design proposals without
-asking, Ghost sketches and code generation. Doppelgeist says this once, the first time it starts
-outside Kiro.
+asking, Ghost sketches and code generation.
 
 ## What it needs
 

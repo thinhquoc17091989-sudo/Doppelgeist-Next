@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain CommonJS module, loaded by the extension host, no types
-import { GUIDE_REL, PROMPT, WITHOUT_KIRO, isKiro, guideText, writeGuide, hasArchitecture } from '../extension/any-ai.js';
+import { GUIDE_REL, PROMPT, guideText, writeGuide, hasArchitecture } from '../extension/any-ai.js';
 import { parse, parseRequirementStatements } from '../src/core/mermaid.ts';
 
 let root: string;
@@ -18,14 +18,6 @@ beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'doppel-any-ai-')); });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
 describe('map this project with your AI', () => {
-  it('tells Kiro from other editors by its app name', () => {
-    expect(isKiro('Kiro')).toBe(true);
-    expect(isKiro('Kiro - Insiders')).toBe(true);
-    expect(isKiro('Visual Studio Code')).toBe(false);
-    expect(isKiro('Cursor')).toBe(false);
-    expect(isKiro(undefined)).toBe(false);
-  });
-
   it('writes the shipped guide into the project, and the prompt names it', () => {
     const file = writeGuide(root);
     expect(file).toBe(join(root, '.doppel', 'ai', 'map-architecture.md'));
@@ -68,18 +60,11 @@ describe('map this project with your AI', () => {
     expect(hasArchitecture(root)).toBe(true);
   });
 
-  it('says once what works without Kiro and what needs it', () => {
-    expect(WITHOUT_KIRO).toMatch(/review, approve, the code-changed card, export and publish work/);
-    expect(WITHOUT_KIRO).toMatch(/Needs Kiro: the drift check before every prompt, design proposals without asking, Ghost sketches and code generation/);
-  });
-
   it('is a command in the palette, registered by the extension', () => {
     const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'extension', 'package.json'), 'utf8'));
     expect(pkg.contributes.commands).toContainEqual({ command: 'doppel.mapWithAnyAi', title: 'Doppelgeist: Map this project with your AI' });
     const ext = readFileSync(join(__dirname, '..', 'extension', 'extension.js'), 'utf8');
     expect(ext).toMatch(/registerCommand\('doppel\.mapWithAnyAi'/);
-    // Kiro keeps its setup offer; any other editor gets the notice instead
-    expect(ext).toMatch(/if \(anyAi\.isKiro\(vscode\.env\.appName\)\) \{\s*offerSetup/);
     expect(existsSync(join(__dirname, '..', 'extension', 'map-architecture.md'))).toBe(true);
   });
 });

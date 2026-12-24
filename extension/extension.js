@@ -632,16 +632,20 @@ async function addCliHooks(context) {
     : `Doppelgeist: added its hooks to ${path.basename(file)}. Start a new Kiro CLI session with that agent to use them.`);
 }
 
-/** The status bar says what clicking it will do: set up the project, or open the review. */
+/**
+ * The status bar says what clicking it will do. Architecture is a choice, project by project: one
+ * without it gets the ghosts page and is never called unfinished.
+ */
 function showStatus() {
   if (!status) return;
   const root = workspaceRoot();
-  const ready = !!root && isSetUp(root).ready;
+  if (!root) { status.hide(); return; } // nothing to open without a folder
+  const ready = isSetUp(root).ready;
   const stale = ready ? outdatedParts(root) : [];
-  if (!ready) {
-    status.text = '$(circuit-board) Doppelgeist: set up';
-    status.tooltip = 'Not set up in this project yet: Kiro will not propose architecture before writing code. Click to set up.';
-    status.command = 'doppel.init';
+  if (!ready && !anyAi.hasArchitecture(root)) {
+    status.text = '$(circuit-board) Doppelgeist';
+    status.tooltip = 'Doppelgeist: open your ghosts (all your AI sessions)';
+    status.command = 'doppel.openGhosts';
   } else if (stale.length) {
     status.text = '$(circuit-board) Doppelgeist: update';
     status.tooltip = `This project's Doppelgeist setup is older than the extension (${stale.join(', ')}). Click to update it.`;
@@ -788,30 +792,6 @@ async function mapWithAnyAi(context) {
   if (pick === 'Open the guide') await vscode.window.showTextDocument(vscode.Uri.file(file));
 }
 
-/** Not Kiro: say once what works without it, and offer the way to a first architecture. */
-async function noticeWithoutKiro(context) {
-  if (context.globalState.get('doppel.toldWithoutKiro')) return;
-  await context.globalState.update('doppel.toldWithoutKiro', true);
-  const root = workspaceRoot();
-  const offer = root && !anyAi.hasArchitecture(root);
-  const pick = await vscode.window.showInformationMessage(anyAi.WITHOUT_KIRO, ...(offer ? ['Map this project with your AI'] : []));
-  if (pick === 'Map this project with your AI') await mapWithAnyAi(context);
-}
-
-/** Once per project: ask, and remember the answer. Never writes without a yes. */
-async function offerSetup(context) {
-  const root = workspaceRoot();
-  if (!root || isSetUp(root).ready) return;
-  if (context.workspaceState.get('doppel.declinedSetup')) return;
-
-  const pick = await vscode.window.showInformationMessage(
-    "Doppelgeist isn't set up in this project. Without it Kiro won't propose an architecture before it writes code, and nothing watches for drift.",
-    'Set up', 'Not now', "Don't ask again",
-  );
-  if (pick === 'Set up') await setUpProject(context);
-  else if (pick === "Don't ask again") await context.workspaceState.update('doppel.declinedSetup', true);
-}
-
 function activate(context) {
   packageDir = path.join(context.extensionPath, 'doppel');
   windowPlaceFile = path.join(context.globalStorageUri.fsPath, 'window-place.json');
@@ -918,13 +898,8 @@ function activate(context) {
   if (root && isSetUp(root).ready) {
     ensureServer(context).catch((err) => say(`server failed to start: ${err && err.message ? err.message : err}`));
   }
-  // Kiro's setup (steering, hooks, MCP) only helps in Kiro. Elsewhere: one notice, and the way in.
-  if (anyAi.isKiro(vscode.env.appName)) {
-    offerSetup(context).catch((err) => say(`setup offer failed: ${err && err.message ? err.message : err}`));
-  } else {
-    say(`editor is ${vscode.env.appName}, not Kiro`);
-    noticeWithoutKiro(context).catch((err) => say(`notice failed: ${err && err.message ? err.message : err}`));
-  }
+  // A project without architecture is left alone: no question, no notice. The commands are in the
+  // palette for whoever wants it.
 }
 
 async function deactivate() {

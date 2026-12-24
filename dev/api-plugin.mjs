@@ -614,8 +614,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       // Watch the whole project root shallowly; fs.watch on a single file misses rewrites
       // that replace the inode, which is exactly how many editors and agents save.
       let watcher = null;
+      let watchDoppelDir = () => { /* set below, with what it does */ };
       try {
         watcher = watch(root, { recursive: false }, (_event, filename) => {
+          if (filename === '.doppel') { watchDoppelDir(true); return; }
           if (!filename || !String(filename).endsWith('.md')) return;
           clearTimeout(settle);
           settle = setTimeout(notify, 250); // coalesce a burst of writes into one notification
@@ -694,9 +696,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           specWatcher.on('error', () => { try { specWatcher.close(); } catch { /* gone */ } specWatcher = null; });
         }
       } catch { /* no safety net; the steering still asks Kiro to publish */ }
-      try {
-        mkdirSync(join(root, '.doppel'), { recursive: true });
-        draftWatcher = watch(join(root, '.doppel'), { recursive: false }, (_event, filename) => {
+      const doppelDir = join(root, '.doppel');
+      const onDoppelFile = (_event, filename) => {
           if (filename === 'ask-kiro.json') { setTimeout(() => void sendAsk(), 200); return; }
           if (filename === 'unchanged.json') {
             // Kiro said a diagram still matches (confirm_unchanged): the page reads the code map again.
@@ -735,10 +736,20 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const payload = `data: ${JSON.stringify({ type: 'draft', ...now })}\n\n`;
             for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
           }, 300);
-        });
-        draftWatcher.unref?.();
-        draftWatcher.on('error', () => { try { draftWatcher.close(); } catch { /* gone */ } draftWatcher = null; });
-      } catch { /* no live drafting note; publishing still shows the proposal */ }
+      };
+      // Never made just to be watched: a project opened only for its ghosts stays as it was. The
+      // root's watcher calls this when the folder appears; `late` says what was written before that.
+      watchDoppelDir = (late = false) => {
+        if (draftWatcher || !existsSync(doppelDir)) return;
+        try {
+          const w = watch(doppelDir, { recursive: false }, onDoppelFile);
+          draftWatcher = w;
+          w.unref?.();
+          w.on('error', () => { try { w.close(); } catch { /* gone */ } if (draftWatcher === w) draftWatcher = null; });
+          if (late) for (const f of readdirSync(doppelDir)) onDoppelFile('rename', f);
+        } catch { /* no live drafting note; publishing still shows the proposal */ }
+      };
+      watchDoppelDir();
 
       // Draw mode's drafts: the page saves one as it is drawn, and Kiro edits it when asked. Only a
       // change the page did not make itself is news, and that is Kiro's answer: the page reloads it.
