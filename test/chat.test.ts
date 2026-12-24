@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+// @ts-expect-error plain JavaScript without types
+import { askOf, chatOf, picturesOf, decide, findClaude, leave, say, stop, withChats } from '../dev/chat.mjs';
+// @ts-expect-error plain JavaScript without types
+import { savePictures } from '../dev/ghosts.mjs';
+
+type R = { id?: string; hint?: string };
+type C = { mine: boolean; busy: boolean; note: string; asks: { rid: string; title?: string; detail?: string }[] };
+const claude = [process.execPath, resolve('test/fake-claude.mjs')], folder = resolve('test'), ids: string[] = [];
+const tell = (text: string, o: object = {}): string => { const r: R = say({ folder, text, ...o }, { claude }); expect(r.hint).toBeUndefined(); ids.push(r.id!); return r.id!; };
+const until = async (id: string, ok: (c: C) => boolean): Promise<C> => { for (let i = 0; i < 200; i++) { const c: C = chatOf(id); if (ok(c)) return c; await new Promise((r) => setTimeout(r, 25)); } throw new Error(JSON.stringify(chatOf(id))); };
+afterEach(async () => { for (const id of ids.splice(0)) { stop(id); if (chatOf(id).mine) await until(id, (c) => !c.busy || !c.mine); await leave(id); } });
+
+describe('chatting with a session', () => {
+  it('starts one, and sends the next message to the same one', async () => { const id = tell('hi'); await until(id, (c) => c.mine && !c.busy); expect(tell('more', { id, live: true })).toBe(id); });
+  it('never touches a session that is open elsewhere, and starts nothing without a message or a folder', () => {
+    expect(say({ id: 'x', folder, live: true, text: 'hi' }, { claude }).hint).toMatch(/open somewhere else/); expect(say({ folder, text: ' ' }, { claude }).hint).toMatch(/message/); expect(say({ folder: join(folder, 'none'), text: 'hi' }, { claude }).hint).toMatch(/is gone/); expect(say({ folder, text: 'hi' }, { claude: [null] }).hint).toMatch(/not found/);
+  });
+  it.each([[true, 'allow'], [false, 'deny'], ['yes', 'deny']])('a command waits for you; %s means %s', async (allow, behavior) => {
+    const id = tell('run'), c = await until(id, (x) => x.asks.length > 0); expect(c.asks[0]).toMatchObject({ title: 'Run this command?', detail: 'rm x' });
+    expect(withChats([{ id, state: 'build', question: null }]).find((s: { id: string }) => s.id === id)).toMatchObject({ state: 'needs', chat: true }); expect(decide({ id, rid: c.asks[0]!.rid, allow })).toBeNull(); expect(JSON.parse((await until(id, (x) => !!x.note)).note)).toMatchObject({ behavior });
+    expect(decide({ id, rid: c.asks[0]!.rid, allow: true })).toMatch(/not ask/);
+  });
+  it('answers a question by the option you chose or in your words, and not half', async () => {
+    const id = tell('ask'), rid = (await until(id, (x) => x.asks.length > 0)).asks[0]!.rid; expect(decide({ id, rid, allow: true, answers: [[]] })).toMatch(/every question/); decide({ id, rid, allow: true, answers: [[1, 'maybe']] });
+    expect(JSON.parse((await until(id, (x) => !!x.note)).note).updatedInput.answers).toEqual({ 'Red?': 'No, maybe' });
+  });
+  it('stops, and leaves only when it is not working', async () => { const id = tell('long'); expect(await leave(id)).toMatch(/Stop it first/); stop(id); expect((await until(id, (c) => !c.busy)).note).toBe(''); expect(await leave(id)).toBeNull(); expect(chatOf(id).mine).toBe(false); });
+  it('says why it stopped', async () => { expect((await until(tell('crash'), (c) => !c.mine)).note).toBe('Not logged in'); expect((await until(tell('limit'), (c) => !!c.note)).note).toBe('Limit reached'); });
+});
+
+describe('pictures', () => {
+  const png = { type: 'image/png', data: 'iVBORw0KGgo=' };
+  it('go with a message, or alone', async () => { const id = tell('', { pictures: [png] }), note = (await until(id, (c) => !!c.note)).note; expect(note).toBe('1 picture, no text'); });
+  it.each([[[{ ...png, type: 'image/svg+xml' }]], [[{ ...png, data: '../x' }]], [[{ ...png, data: '' }]], [Array(5).fill(png)], ['x'], [[null]]])('not %j', (l) => { expect(picturesOf(l)).toBeNull(); expect(say({ folder, text: 'hi', pictures: l }, { claude }).hint).toMatch(/picture/); });
+  it('are kept for a week as files only Doppelgeist names', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pictures-')); try {
+      writeFileSync(join(dir, 'mine.png'), ''); const a = savePictures([png], { dir }).files[0]; expect(readFileSync(a).toString('base64')).toBe(png.data); savePictures([png], { dir, now: Date.now() + 8 * 864e5 }); expect(existsSync(a)).toBe(false); expect(readdirSync(dir)).toHaveLength(2); expect(existsSync(join(dir, 'mine.png'))).toBe(true); expect(savePictures([], { dir }).hint).toBeTruthy();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('what you are asked', () => {
+  it('shows all of a change, and characters that hide something', () => { expect(askOf('1', 'Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' })).toMatchObject({ title: 'Change a.ts?', detail: 'Replace:\nx\n\nWith:\ny' }); expect(askOf('1', 'Bash', { command: 'ls \u202e# hi' }).detail).toBe('ls \\u202e# hi'); });
+  it('says when it is too long to show', () => expect(askOf('1', 'Write', { file_path: 'a', content: 'x'.repeat(20005) }).detail).toMatch(/5 more characters are not shown/));
+});
+
+it('finds the newest Claude Code of the editors', () => {
+  const home = mkdtempSync(join(tmpdir(), 'claude-')); try {
+    for (const v of ['2.1.99', '2.1.100']) { const d = join(home, '.vscode', 'extensions', `anthropic.claude-code-${v}-win32-x64`, 'resources', 'native-binary'); mkdirSync(d, { recursive: true }); writeFileSync(join(d, 'claude.exe'), ''); }
+    expect(findClaude({ home, platform: 'win32' })).toContain('2.1.100'); expect(findClaude({ home, platform: 'linux' })).toBeNull();
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});

@@ -1,9 +1,9 @@
 /** What the ghosts page and the watch window share. */
-import type { State } from './sprite';
+import { portrait, type State } from './sprite';
 
-export type Session = { id: string; title: string; live: boolean; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null };
-export type Tool = { key: string; name: string; folder: string; look: string; state: State; hidden: boolean; here: boolean; sessions: Session[] };
-export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[] };
+export type Session = { id: string; title: string; live: boolean; chat?: boolean; app?: string; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null; thinks?: boolean; last?: number };
+export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[] };
+export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[]; id?: string; files?: string[] };
 
 export const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 /** Everything shown comes from transcripts, so it only ever goes in as text. */
@@ -11,7 +11,16 @@ export const el = (tag: string, cls = '', ...kids: (Node | string)[]): HTMLEleme
 export const button = (text: string, act: () => void, cls = ''): HTMLButtonElement => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = act; return b; };
 export const DOES: Record<State, string> = { needs: 'Needs you', test: 'Testing', build: 'Building', read: 'Reading', rest: 'Resting' };
 export const ago = (t: number): string => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`; };
-export const doing = (s: Session): string => s.state === 'needs' ? (s.question ? 'Has a question' : 'Finished, waiting for you') : s.state === 'rest' ? (s.live ? 'Resting' : 'Closed') : DOES[s.state];
+const since = (t: number): string => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '' : m < 60 ? ` · at work for ${m} min` : ` · at work for ${Math.floor(m / 60)} h ${m % 60} min`; };
+/** What a session does and since when, in one line. */
+export const line = (s: Session): string => (s.state === 'needs' || s.state === 'rest' ? `${doing(s)} · ${ago(s.since)}` : `${doing(s)}${since(s.since)}`);
+export const doing = (s: Session): string => s.state === 'needs' ? (s.question ? 'Has a question' : 'Finished, waiting for you') : s.state === 'rest' ? (s.live ? 'Resting' : 'Closed') : s.thinks ? 'Thinking' : DOES[s.state];
+
+export const runs = (st: State): boolean => st !== 'needs' && st !== 'rest';
+/** The most active first: what runs, what needs you, what is open, and then the latest. */
+export const active = (l: Session[]): Session[] => { const rank = (s: Session): number => (runs(s.state) ? 0 : s.state === 'needs' ? 1 : s.live ? 2 : 3); return [...l].sort((a, b) => rank(a) - rank(b) || b.since - a.since); };
+/** A small ghost. One that runs uses its tool and hops along a moving road; every other one stands still. */
+export const mini = (look: string, st: State): HTMLElement => (runs(st) ? el('span', 'mini runs', portrait(look, st), portrait(look, st, 1)) : el('span', 'mini', portrait(look, st)));
 
 /** The sessions in the watch window, at most three. Kept in the browser, so the page and the window agree. */
 export const MOST = 3, WATCH = 'doppelgeist.watch';

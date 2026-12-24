@@ -24,7 +24,7 @@ export function runningSessions({ home = CLAUDE(), isAlive = alive } = {}) {
     try {
       const s = JSON.parse(readFileSync(join(home, 'sessions', f.name), 'utf8'));
       if (typeof s.sessionId !== 'string' || typeof s.cwd !== 'string' || !s.cwd || !Number.isInteger(s.pid) || !isAlive(s.pid)) continue;
-      out.push({ id: s.sessionId, name: typeof s.name === 'string' ? s.name : '', folder: s.cwd, status: s.status === 'busy' || s.status === 'waiting' ? s.status : 'idle', since: Number(s.statusUpdatedAt) || Number(s.updatedAt) || 0 });
+      out.push({ id: s.sessionId, name: typeof s.name === 'string' ? s.name : '', folder: s.cwd, status: s.status === 'busy' || s.status === 'waiting' ? s.status : 'idle', app: typeof s.entrypoint === 'string' ? s.entrypoint : '', since: Number(s.statusUpdatedAt) || Number(s.updatedAt) || 0 });
     } catch { /* being written, or not ours */ }
   }
   return out;
@@ -51,10 +51,11 @@ function stepOf(name, input = {}) {
 
 /** What a transcript's last lines say: what was asked, the last steps, the last words, and a question left open. */
 export function readRows(rows) {
-  const out = { asked: '', steps: [], said: '', kind: 'read', question: null }, open = new Map(); let kind = null;
+  const out = { asked: '', steps: [], said: '', kind: 'read', question: null }, open = new Map(); let kind = null, mid = '', last = 0;
   for (const r of rows) {
     if (r.isSidechain) continue; // A helper agent's own work
-    if (r.type === 'last-prompt' && typeof r.lastPrompt === 'string') out.asked = r.lastPrompt;
+    if (r.type === 'last-prompt' && typeof r.lastPrompt === 'string' && r.lastPrompt !== out.asked) { out.asked = r.lastPrompt; mid = ''; } mid = midway(r) || mid;
+    if (r.type === 'user' || r.type === 'assistant') last = Date.parse(r.timestamp) || last;
     const c = r.message?.content; if (!Array.isArray(c)) continue;
     for (const x of c) {
       if (r.type === 'assistant' && x.type === 'text' && x.text?.trim()) out.said = x.text;
@@ -68,7 +69,7 @@ export function readRows(rows) {
     if (q?.question) out.question = { text: clip(q.question, 400), options: (Array.isArray(q.options) ? q.options : []).map((o) => clip(o?.label, 80)).filter(Boolean).slice(0, 4) };
     else if (x.name === 'ExitPlanMode') out.question = { text: 'The plan is ready. Should it start?', options: [] };
   }
-  return { ...out, kind: kind ?? 'read', asked: clip(out.asked, 400), said: clip(out.said, 500), steps: out.steps.slice(-5) };
+  return { ...out, kind: kind ?? 'read', thinks: open.size === 0, last, asked: clip(mid || out.asked, 400), said: cut(out.said.trim(), 1500), steps: out.steps.slice(-5) };
 }
 
 /** A transcript from its two ends: it can be 100 MB. The end grows when one long line fills it. */
@@ -77,9 +78,11 @@ export function readTranscript(path, bytes = 262144) {
   try {
     fd = openSync(path, 'r'); const size = statSync(path).size;
     const part = (at, n) => { const b = Buffer.alloc(Math.min(n, size)); return b.toString('utf8', 0, readSync(fd, b, 0, b.length, at)).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); }; // The cut line at an end does not parse
-    const start = part(0, bytes); let end = start;
+    let start = [], end = []; const has = (r) => typeof r.cwd === 'string' && r.cwd;
+    for (let n = bytes; ; n *= 4) { start = part(0, n); if (n >= size || n > 16e6 || start.some(has)) break; } // A first message with a picture in it is one line of megabytes
+    end = start;
     for (let n = bytes; size > bytes; n *= 4) { end = part(Math.max(0, size - n), n); if (n >= size || n > 4e6 || end.some((r) => r.type === 'assistant')) break; }
-    out.folder = start.find((r) => typeof r.cwd === 'string' && r.cwd)?.cwd ?? '';
+    out.folder = start.find(has)?.cwd ?? '';
     for (const [type, key] of [['ai-title', 'aiTitle'], ['custom-title', 'customTitle']]) for (const r of [...start, ...end]) if (r.type === type && typeof r[key] === 'string' && r[key]) out.title = r[key];
     Object.assign(out, readRows(end));
   } catch { /* unreadable: no folder, so it is left out */ } finally { if (fd !== undefined) closeSync(fd); }
@@ -90,15 +93,24 @@ export function readTranscript(path, bytes = 262144) {
 const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim();
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => x.text).join('\n') : '');
+/** What a person wrote while the session was working. It is stored as an attachment, once the session has seen it. */
+function midway(r) { const a = r.type === 'attachment' && r.attachment; return a?.type === 'queued_command' && a.commandMode === 'prompt' && a.origin?.kind === 'human' ? own(textOf(a.prompt)) || 'Sent a picture' : ''; }
+const pictures = (c) => (Array.isArray(c) ? c.filter((x) => x?.type === 'image').length : 0);
 /** What happened in a session, oldest first: what you asked, what it said, and every step with its command and the end of its output. */
-export function feedOf(rows, most = 60) {
-  const out = [], steps = new Map();
+export function feedOf(rows, most = 200) {
+  const out = [], steps = new Map(); let queue = []; const drop = (l) => { queue = queue.filter((q) => !l.includes(q)); for (const q of l) out.splice(out.indexOf(q), 1); };
   for (const r of rows) {
+    if (r.type === 'queue-operation') { // Sent while it works: shown at once, and marked until the session has seen it
+      const text = own(r.content); if (r.operation === 'enqueue' && text) { const q = { kind: 'you', at: Date.parse(r.timestamp) || 0, text: cut(text, 4000), waits: true }; queue.push(q); out.push(q); }
+      if (r.operation === 'popAll') drop(queue); if (r.operation === 'remove' && r.reason !== 'absorbed_mid_turn') drop(queue.filter((q) => q.text === cut(text, 4000)).slice(0, 1)); continue;
+    }
+    const seen = r.isSidechain ? '' : midway(r); if (seen) { const text = cut(seen, 4000), q = queue.find((x) => x.text === text); if (q) { q.waits = false; q.pictures = pictures(r.attachment.prompt); queue = queue.filter((x) => x !== q); } else out.push({ kind: 'you', at: Date.parse(r.timestamp) || 0, text, pictures: pictures(r.attachment.prompt) }); continue; }
     if (r.isSidechain || r.isMeta || (r.type !== 'user' && r.type !== 'assistant')) continue;
-    const at = Date.parse(r.timestamp) || 0, c = r.message?.content, parts = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [];
+    const at = Date.parse(r.timestamp) || 0, c = r.message?.content, parts = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? [...c] : [], pics = r.type === 'user' ? pictures(c) : 0; let told = false;
+    if (pics && !parts.some((x) => x.type === 'text' && own(x.text))) parts.push({ type: 'text', text: 'Sent a picture' });
     for (const x of parts) {
-      if (x.type === 'text') { const text = r.type === 'user' ? own(x.text) : String(x.text ?? '').trim(); if (text) { if (r.type === 'user') for (const s of steps.values()) s.open = false; out.push({ kind: r.type === 'user' ? 'you' : 'said', at, text: cut(text, 1500) }); } }
-      if (r.type === 'assistant' && x.type === 'tool_use') { const s = { kind: 'step', at, text: stepOf(x.name, x.input) ?? (x.name === 'AskUserQuestion' ? 'Asked you a question' : x.name), command: x.name === 'Bash' || x.name === 'PowerShell' ? cut(String(x.input?.command ?? ''), 600) : '', output: '', failed: false, open: true }; steps.set(x.id, s); out.push(s); }
+      if (x.type === 'text') { const text = r.type === 'user' ? own(x.text) : String(x.text ?? '').trim(); if (text) { if (r.type === 'user') drop(queue.filter((q) => cut(text, 4000).includes(q.text))); if (r.type === 'user') for (const s of steps.values()) s.open = false; out.push({ kind: r.type === 'user' ? 'you' : 'said', at, text: cut(text, r.type === 'user' ? 4000 : 12000), ...(pics && !told ? { pictures: pics } : {}) }); told = true; } }
+      if (r.type === 'assistant' && x.type === 'tool_use') { const s = { kind: 'step', at, does: kindOf(x.name, x.input), file: String(x.input?.file_path ?? x.input?.notebook_path ?? ''), text: stepOf(x.name, x.input) ?? (x.name === 'AskUserQuestion' ? 'Asked you a question' : x.name), command: x.name === 'Bash' || x.name === 'PowerShell' ? cut(String(x.input?.command ?? ''), 600) : '', output: '', failed: false, open: true }; steps.set(x.id, s); out.push(s); }
       if (r.type === 'user' && x.type === 'tool_result') { const s = steps.get(x.tool_use_id); if (!s) continue; s.open = false; s.failed = x.is_error === true; if (s.command || s.failed) s.output = textOf(x.content).trim().split('\n').slice(-8).join('\n').slice(-800); }
     }
   }
@@ -140,18 +152,21 @@ export function readSessions({ home = CLAUDE(), days = 7, now = Date.now(), isAl
         const mark = `${st.mtimeMs}:${st.size}`; let t = cache.get(path); if (t?.mark !== mark) { t = { mark, ...readTranscript(path) }; cache.set(path, t); }
         if (!t.folder || (!live && !t.title && !t.asked)) continue; run.delete(id); // Opened and never used
         const s = { id, status: live?.status ?? 'ended', since: live?.since ?? st.mtimeMs, kind: t.kind, question: live ? t.question : null };
-        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question });
+        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, app: live?.app ?? '', since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question, thinks: s.status === 'busy' && t.thinks, last: t.last });
       } catch { /* gone since it was listed */ }
     }
   }
-  for (const s of run.values()) out.push({ id: s.id, title: s.name || 'New session', folder: s.folder, live: true, since: s.since, state: s.status === 'busy' ? 'read' : 'rest', asked: '', steps: [], said: '', question: null }); // Nothing said yet
+  for (const s of run.values()) out.push({ id: s.id, title: s.name || 'New session', folder: s.folder, live: true, app: s.app, since: s.since, state: s.status === 'busy' ? 'read' : 'rest', asked: '', steps: [], said: '', question: null }); // Nothing said yet
   return out;
 }
 
-/** One entry per folder. A tool stands where its most urgent session stands. */
+/**
+ * One entry per folder. A tool stands where its work is: a session that waits for you must not hide one that is
+ * running. `needs` says how many wait; only a tool with nothing running stands at "needs you".
+ */
 export function toolsFrom(sessions, platform = process.platform) {
   const by = new Map(), rank = (s) => RANK.indexOf(s.state);
   for (const s of sessions) { const k = folderKey(s.folder, platform); if (!by.has(k)) by.set(k, { key: k, folder: s.folder, name: basename(s.folder.replace(/\\/g, '/')) || s.folder, sessions: [] }); by.get(k).sessions.push(s); }
-  for (const t of by.values()) { t.sessions.sort((a, b) => rank(a) - rank(b) || Number(b.live) - Number(a.live) || b.since - a.since); t.state = t.sessions[0].state; }
+  for (const t of by.values()) { t.sessions.sort((a, b) => rank(a) - rank(b) || Number(b.live) - Number(a.live) || b.since - a.since); t.needs = t.sessions.filter((s) => s.state === 'needs').length; t.state = (t.sessions.find((s) => s.state !== 'needs' && s.state !== 'rest') ?? t.sessions[0]).state; }
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }

@@ -532,13 +532,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     return { ids, request, command: `kiro-cli chat${agent} "${request}"` };
   }
 
-  function readBody(req) {
+  function readBody(req, most = 1_000_000) {
     return new Promise((resolve, reject) => {
       // Bytes first, decoded once at the end: decoding chunk by chunk broke a character whose bytes
       // fell either side of a chunk's edge ("↗ Auto selector" arrived as "�� Auto selector").
       const chunks = [];
       let size = 0;
-      req.on('data', (c) => { chunks.push(c); size += c.length; if (size > 1_000_000) req.destroy(); });
+      req.on('data', (c) => { chunks.push(c); size += c.length; if (size > most) req.destroy(); });
       req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
       req.on('error', reject);
     });
@@ -847,7 +847,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       server.middlewares.use(async (req, res, next) => {
         try {
           // Every tool on this computer, for the ghosts page (dev/ghosts.mjs).
-          if (await ghostsApi(req, { root, readBody, send: (status, body) => sendJson(res, status, body), options: { show: onShowFolder } })) return;
+          if (await ghostsApi(req, { root, readBody, res, send: (status, body) => sendJson(res, status, body), options: { show: onShowFolder } })) return;
           if (req.url === '/api/state' && req.method === 'GET') {
             sendJson(res, 200, { ok: true, models: MODELS, ...currentState() });
             return;

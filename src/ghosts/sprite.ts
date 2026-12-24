@@ -44,4 +44,4 @@ export function picture(look: string, st: State, f = 0, u = 8): HTMLCanvasElemen
 }
 /** The same picture for the panel: a new image each time, since one canvas can only be in one place. */
 const links = new Map<string, string>();
-export function portrait(look: string, st: State): HTMLImageElement { const key = `${look},${st}`, img = new Image(); if (!links.has(key)) links.set(key, picture(look, st, 0, 4).toDataURL()); img.src = links.get(key)!; img.alt = ''; img.className = 'portrait'; return img; }
+export function portrait(look: string, st: State, f = 0): HTMLImageElement { const key = `${look},${st},${f}`, img = new Image(); if (!links.has(key)) links.set(key, picture(look, st, f, 4).toDataURL()); img.src = links.get(key)!; img.alt = ''; img.className = 'portrait'; return img; }

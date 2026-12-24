@@ -4,9 +4,13 @@
  * so it is kept in their home folder: ~/.doppelgeist/ghosts.json.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chatOf, decide, isChat, leave, picturesOf, say, stop, withChats } from './chat.mjs';
+import { inside, outputsOf, viewFile } from './outputs.mjs';
 import { folderKey, readFeed, readSessions, toolsFrom } from './sessions.mjs';
 
 const KINDS = ['lantern', 'scholar', 'rider', 'tinker', 'gardener'];
@@ -19,7 +23,7 @@ function save(s, file) { mkdirSync(dirname(file), { recursive: true }); writeFil
 
 /** Every tool with its ghost. A new folder gets the first look nobody has, and keeps it. */
 export function ghosts({ file = FILE(), root = '', ...where } = {}) {
-  const s = readSettings(file), tools = toolsFrom(readSessions({ ...where, seen: s.seen })), used = new Set(Object.values(s.tools).map((t) => t?.look)); let fresh = false;
+  const s = readSettings(file), tools = toolsFrom(withChats(readSessions({ ...where, seen: s.seen }))), used = new Set(Object.values(s.tools).map((t) => t?.look)); let fresh = false;
   const out = tools.map((t) => {
     let mine = plain(s.tools[t.key]);
     if (!LOOKS.includes(mine.look)) { const look = LOOKS.find((l) => !used.has(l)) ?? LOOKS[Object.keys(s.tools).length % LOOKS.length]; used.add(look); mine = s.tools[t.key] = { ...mine, look }; fresh = true; }
@@ -37,6 +41,15 @@ export function changeGhost(body, { file = FILE(), tools } = {}) {
   if (b.look !== undefined) { if (!LOOKS.includes(b.look)) return 'There is no such ghost.'; mine.look = b.look; }
   if (typeof b.hidden === 'boolean') mine.hidden = b.hidden;
   s.tools[t.key] = mine; save(s, file); return null;
+}
+/**
+ * Keeps pictures for a session that is open in VS Code: only text can be pasted there together with them, so the
+ * message names these files. They are the person's, not the project's, and go after a week.
+ */
+export function savePictures(pictures, { dir = join(homedir(), '.doppelgeist', 'pictures'), now = Date.now() } = {}) {
+  const l = picturesOf(pictures); if (!l?.length) return { hint: 'A picture could not be sent. Up to four fit, as PNG, JPEG or WebP.' };
+  mkdirSync(dir, { recursive: true }); for (const f of readdirSync(dir)) if (/^picture-[\w-]+\.(png|jpeg|webp)$/.test(f)) try { if (now - statSync(join(dir, f)).mtimeMs > 7 * 864e5) rmSync(join(dir, f)); } catch { /* in use: next time */ }
+  return { files: l.map((p) => { const f = join(dir, `picture-${randomUUID()}.${p.type.slice(6)}`); writeFileSync(f, Buffer.from(p.data, 'base64')); return f; }) };
 }
 /** A finished session you have seen no longer asks for you, until it does something new. */
 export function restSession(id, { file = FILE(), tools } = {}) {
@@ -58,29 +71,51 @@ export function findCode({ platform = process.platform, env = process.env, exist
  * extension's `show` does it, once the window is there.
  */
 export async function jumpTo(id, { tools, code = findCode(), run = start, wait = 1500, show = null } = {}) {
-  const t = tools.find((x) => x.sessions.some((y) => y.id === id)); if (!t || !/^[\w-]{8,64}$/.test(id)) return 'That session is gone.';
+  const t = tools.find((x) => x.sessions.some((y) => y.id === id)), s = t?.sessions.find((y) => y.id === id); if (!t || !/^[\w-]{8,64}$/.test(id)) return 'That session is gone.';
+  if (s.live && !s.chat && /^sdk/.test(s.app ?? '')) return 'Another program runs this session, such as Doppelgeist in another window. Continue it there.';
   if (!code) return `VS Code was not found. Open ${t.folder} yourself.`; if (!existsSync(t.folder)) return `${t.folder} is gone.`;
-  try { await run(code, [t.folder]); await Promise.all([new Promise((r) => setTimeout(r, wait)), show?.(t.folder)]); await run(code, ['--open-url', '--', `vscode://anthropic.claude-code/open?session=${encodeURIComponent(id)}`]); return null; } catch (e) { return `VS Code did not start: ${e.message}`; }
+  try { await run(code, [t.folder]); await Promise.all([new Promise((r) => setTimeout(r, wait)), show?.(t.folder)]); if (s.live && s.app === 'cli') return null; /* It runs in a terminal there: a second copy in a tab would mix up its history */ await run(code, ['--open-url', '--', `vscode://anthropic.claude-code/open?session=${encodeURIComponent(id)}`]); return null; } catch (e) { return `VS Code did not start: ${e.message}`; }
 }
 function start(exe, args) {
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ELECTRON_|VSCODE_)/.test(k)) delete env[k]; // Inside the extension these turn Code.exe into plain Node
   return new Promise((ok, no) => { const p = spawn(exe, args, { env, detached: true, stdio: 'ignore' }); p.once('error', no); p.once('spawn', () => { p.unref(); ok(); }); });
 }
 
-/** Only this computer's own page may ask: transcripts are private, and a site could point its own name here. */
-const ours = (req) => { const host = String(req.headers.host ?? ''), o = req.headers.origin; return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host) && (!o || o === `http://${host}`); };
+/** Opens a mockup in the person's browser. As a file address, so no shell reads its name. */
+export async function openOutput({ id, file }, { tools, run = start, platform = process.platform, ...options }) {
+  const t = tools.find((x) => x.sessions.some((y) => y.id === id)), f = t && outputsOf(id, t.folder, options).some((o) => o.file === file) && inside(t.folder, file); if (!f) return 'That file is gone.';
+  const url = pathToFileURL(f.full).href, [exe, args] = platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]] : [platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+  try { await run(exe, args); return null; } catch (e) { return `It could not be opened: ${e.message}`; }
+}
+
+/**
+ * Only this computer's own page may ask: transcripts are private, and a site could point its own name here. A mockup in
+ * its sandbox has the origin "null": it may load the files it is made of, which no page can read back, and nothing else.
+ */
+const ours = (req, part) => { const host = String(req.headers.host ?? ''), o = req.headers.origin; return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host) && (!o || o === `http://${host}` || (part && o === 'null')); };
 /** Answers /api/ghosts…; false when the request is not for it. */
-export async function ghostsApi(req, { root, readBody, send, options = {} }) {
+export async function ghostsApi(req, { root, readBody, send, res, options = {} }) {
   const path = (req.url ?? '').split('?')[0]; if (path !== '/api/ghosts' && !path.startsWith('/api/ghosts/')) return false;
-  if (!ours(req)) { send(403, { ok: false, hint: 'Only Doppelgeist’s own page can do this.' }); return true; }
+  const view = /^\/api\/ghosts\/view\/([\w-]{1,64})\/(.+)$/.exec(path);
+  if (!ours(req, view && req.method === 'GET')) { send(403, { ok: false, hint: 'Only Doppelgeist’s own page can do this.' }); return true; }
   const tools = ghosts({ ...options, root }); if (path === '/api/ghosts' && req.method === 'GET') { send(200, { ok: true, tools, looks: LOOKS }); return true; }
+  if (view && req.method === 'GET') { // A mockup in the window
+    const t = tools.find((x) => x.sessions.some((y) => y.id === view[1])); let v = null; try { v = t && viewFile(view[1], t.folder, decodeURIComponent(view[2]), options); } catch { /* not readable */ }
+    if (v) { res.writeHead(200, v.headers); res.end(v.body); } else send(404, { ok: false, hint: 'That file is gone.' }); return true;
+  }
   if (path === '/api/ghosts/watch' && req.method === 'GET') { // At most three, and only sessions the page knows
     const known = new Set(tools.flatMap((t) => t.sessions.map((s) => s.id))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
-    send(200, { ok: true, tools, feeds: Object.fromEntries(ids.map((id) => [id, readFeed(id, options)])) }); return true;
+    send(200, { ok: true, tools, feeds: Object.fromEntries(ids.map((id) => [id, readFeed(id, options)])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
   }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
-  let body = {}; try { body = plain(JSON.parse((await readBody(req)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
-  const o = { ...options, tools }, act = { '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': () => jumpTo(String(body.id ?? ''), o) }[path];
+  let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
+  if (path === '/api/ghosts/pictures') { let r; try { r = savePictures(body.pictures, options.pictures); } catch (e) { r = { hint: `The picture could not be saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
+  if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
+    const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);
+    const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures }, options); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;
+  }
+  const o = { ...options, tools }, act = {
+    '/api/ghosts/open': () => openOutput({ id: String(body.id ?? ''), file: String(body.file ?? '') }, o), '/api/ghosts/decide': () => decide(body), '/api/ghosts/stop': () => stop(String(body.id ?? '')), '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': async () => { const id = String(body.id ?? ''); return (isChat(id) ? await leave(id) : null) ?? jumpTo(id, o); } }[path];
   if (!act) { send(404, { ok: false }); return true; } let hint; try { hint = await act(); } catch (e) { hint = `That could not be saved: ${e.message}`; }
-  send(200, hint ? { ok: false, hint } : { ok: true, tools: path.endsWith('/jump') ? undefined : ghosts({ ...options, root }) }); return true;
+  send(200, hint ? { ok: false, hint } : { ok: true, tools: !/(change|rest)$/.test(path) ? undefined : ghosts({ ...options, root }) }); return true;
 }

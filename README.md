@@ -137,14 +137,24 @@ outside Kiro.
 
 ## See all your AI sessions
 
-**Doppelgeist: Open ghosts (all your AI sessions)**, or a click on the Doppelgeist name in the review, shows every folder you use Claude Code in as one ghost on a race track. A ghost stands where its most urgent session stands: reading, building, testing, resting, or at the finish line when it needs you.
+**Doppelgeist: Open ghosts (all your AI sessions)**, or a click on the Doppelgeist name in the review, shows every folder you use Claude Code in as one ghost on a race track. A ghost stands where its running session is: reading, building or testing. It carries an orange sign when another of its sessions needs you, and stands at the finish line when nothing runs and one does. The panel on the right lists all ghosts by what runs, what needs you and what rests; click one for its sessions. **Hide this tool** there takes a tool you do not want to follow off the track; **Hidden** under all ghosts brings it back.
 
 - **Needs you:** a session asked a question, or finished its turn. The button at the top goes through them one by one.
 - **Go to this session** brings that folder's VS Code window to the front and opens the session there. You answer in Claude Code, not on this page.
 - **Let it rest** stops a finished session from asking for you until it does something new.
 - **Edit** changes a ghost's name or look, or hides it. This is saved in `~/.doppelgeist/ghosts.json`.
 
-There is nothing to set up. The page reads the files Claude Code already keeps in `~/.claude` (the last seven days), never changes them, and sends nothing off your computer. Claude Code does not document these files, so an update of it can break this page.
+**Watch and chat.** **Watch** opens a window with up to three sessions side by side, from one tool or several: what runs now, the latest steps with their output, and a message box. Your ghosts are in a row at the top: click one to add or take out its sessions, or to start a new one. **Change** on a session puts another in its place.
+
+- **A closed session, or a new one:** Doppelgeist runs Claude Code itself, in that tool's folder and on your own Claude plan. It asks you in the window before every command and every file change, whatever your own rules allow. **Stop** interrupts it. **Move to VS Code** hands the session over.
+- **A session open in VS Code:** another program cannot send to it, so your message is copied and the session comes to the front. Paste it there and press Enter.
+- A chat runs inside the VS Code window that Doppelgeist was opened from. Closing or reloading that window stops it; the history stays, and you can continue it.
+
+**Pictures.** Paste a picture into the message box with Ctrl+V, or drop it there. A session that runs in this window gets it directly. For one that is open in VS Code it is saved in `~/.doppelgeist/pictures` for a week, and the message you paste there names the file.
+
+**Mockups.** Pages, pictures and PDFs a session showed you or saved as a mockup are cards in its chat, under the message they belong to. Click one to look at it there, **Open in browser**, or **Write about it** to ask for a change. A page runs in a sandbox inside the window; if it needs saved data to work, open it in the browser.
+
+There is nothing to set up. The page reads the files Claude Code already keeps in `~/.claude` (the last seven days) and never changes them; only a chat, through Claude Code itself, adds to them. Doppelgeist sends nothing off your computer; Claude Code talks to Claude as it always does. Claude Code does not document these files, so an update of it can break this page.
 
 ## Working as a team
 

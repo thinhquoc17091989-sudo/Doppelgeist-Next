@@ -5,7 +5,8 @@ import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
 import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, LOOKS, restSession } from '../dev/ghosts.mjs';
 import { LIMIT, Queue } from '../src/ghosts/queue';
-import { move, newRunner, ZONE } from '../src/ghosts/circuit';
+import { H, lay, move, newRunner, W, ZONE } from '../src/ghosts/circuit';
+import { active, type Session } from '../src/ghosts/common';
 import type { State } from '../src/ghosts/sprite';
 
 let home = '', file = '';
@@ -70,6 +71,10 @@ describe('the API', () => {
   });
 });
 
+it('puts the most active sessions first', () => {
+  const s = (id: string, state: State, live: boolean, since: number): Session => ({ id, state, live, since } as Session);
+  expect(active([s('old', 'rest', false, 1), s('ended', 'rest', false, 9), s('open', 'rest', true, 2), s('asks', 'needs', true, 3), s('asks later', 'needs', true, 4), s('works', 'build', true, 1)]).map((x) => x.id)).toEqual(['works', 'asks later', 'asks', 'open', 'ended', 'old']);
+});
 describe('the track', () => {
   const tools = (n: number, state: State = 'build'): { key: string; state: State }[] => Array.from({ length: n }, (_, i) => ({ key: `t${i}`, state }));
   it('shows the first to arrive and counts the rest', () => { const p = new Queue().places(tools(15), ''); expect(p.build.show.map((t) => t.key)).toEqual(['t0', 't1', 't2']); expect(p.build.more).toHaveLength(15 - LIMIT.build); });
@@ -77,6 +82,9 @@ describe('the track', () => {
   it('sends a tool that comes back to the end of the queue', () => { const q = new Queue(), l = tools(3); q.places(l, ''); q.places([{ key: 't0', state: 'test' }, l[1]!, l[2]!], ''); expect(q.places(l, '').build.show.map((t) => t.key)).toEqual(['t1', 't2', 't0']); });
   it.each(['read', 'build', 'test', 'needs'] as const)('drives to %s from anywhere on the lap, and stays there', (st) => {
     for (const from of [0, .2, .4, .6, .8, .99]) { const k = { ...newRunner(false), t: from }; for (let i = 0; i < 60 * 12; i++) move(k, st, 0, 1 / 60); expect(k.t).toBeGreaterThan(ZONE[st][0] - .02); expect(k.t).toBeLessThan(ZONE[st][1] + .02); }
+  });
+  it.each([[1200, 720], [1493, 1048], [2200, 700], [500, 900], [0, 0]])('fills a place of %i by %i, with its zones in order', (w, h) => {
+    lay(w, h); expect(W).toBeGreaterThanOrEqual(1200); expect(H).toBeGreaterThanOrEqual(720); if (w) expect(Math.abs(W / H - w / h)).toBeLessThan(.02); const z = [ZONE.needs, ZONE.read, ZONE.build, ZONE.test].flat(); expect(z).toEqual([...z].sort((a, b) => a - b)); lay(1200, 720);
   });
   it('goes there at once when animations are off', () => { const k = newRunner(true); move(k, 'test', 0, .016, true); expect(k).toMatchObject({ m: 0, t: ZONE.test[1] }); });
 });

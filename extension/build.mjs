@@ -45,6 +45,8 @@ const INCLUDE = [
   'dev/history.mjs',            // every version of a proposed diagram, to step through
   'dev/commits.mjs',            // the commits behind a diagram's changed code, from git
   'dev/sessions.mjs',           // the AI sessions on this computer, by folder
+  'dev/outputs.mjs',            // the mockups and pictures a session made
+  'dev/chat.mjs',               // chatting with a session from the watch window
   'dev/ghosts.mjs',             // the ghosts page: its tools, looks and jumps
   'mcp/arch-files.mjs',
   'mcp/update-trace.mjs',

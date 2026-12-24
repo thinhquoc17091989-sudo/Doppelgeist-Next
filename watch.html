@@ -10,11 +10,14 @@
   <link rel="stylesheet" href="/src/ghosts/watch.css" />
 </head>
 <body>
-  <header>
-    <a class="brand" href="./ghosts.html"><span class="logo">D</span><b>Doppelgeist</b></a>
-    <span id="sum" role="status"></span>
-  </header>
+  <div id="bar">
+    <a class="brand" href="./ghosts.html" title="All ghosts" aria-label="All ghosts"><span class="logo">D</span></a>
+    <nav id="tools" aria-label="Your tools: choose up to three sessions"></nav>
+  </div>
   <main id="cols"></main>
+  <div id="sum" role="status"></div>
+  <div id="menu" hidden></div>
+  <dialog id="view" aria-label="Mockup"></dialog>
   <script type="module" src="/src/ghosts/watch.ts"></script>
 </body>
 </html>

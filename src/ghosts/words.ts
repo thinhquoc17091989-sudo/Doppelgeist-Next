@@ -1,0 +1,43 @@
+/** What a session said, with its simple marks shown the way they are meant: headings, lists, bold, code and tables. */
+import { button, el } from './common';
+
+export type Block = { is: 'p' | 'h'; text: string } | { is: 'code'; text: string } | { is: 'list'; rows: { deep: number; mark: string; text: string }[] } | { is: 'table'; rows: string[][] };
+const ROW = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/, FENCE = /^\s*(```|~~~)/, BAR = /^\s*\|.*\|\s*$/;
+export function blocks(text: string): Block[] {
+  const out: Block[] = [], lines = text.replace(/\r/g, '').split('\n'); let p: string[] = [];
+  const end = (): void => { if (p.length) out.push({ is: 'p', text: p.join('\n') }); p = []; };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!, last = out.at(-1), head = /^#{1,6}\s+(.*)$/.exec(l), row = ROW.exec(l);
+    if (FENCE.test(l)) { end(); const code: string[] = []; while (++i < lines.length && !FENCE.test(lines[i]!)) code.push(lines[i]!); out.push({ is: 'code', text: code.join('\n') }); }
+    else if (head) { end(); out.push({ is: 'h', text: head[1]! }); }
+    else if (row) { const one = { deep: Math.min(3, Math.floor(row[1]!.replace(/\t/g, '  ').length / 2)), mark: /\d/.test(row[2]!) ? row[2]! : '•', text: row[3]! }; if (!p.length && last?.is === 'list') last.rows.push(one); else { end(); out.push({ is: 'list', rows: [one] }); } }
+    else if (BAR.test(l)) { end(); const rows: string[][] = []; for (; i < lines.length && BAR.test(lines[i]!); i++) { const c = lines[i]!.trim().slice(1, -1).split('|').map((x) => x.trim()); if (!c.every((x) => /^:?-+:?$/.test(x))) rows.push(c); } i--; out.push({ is: 'table', rows }); }
+    else if (!l.trim()) end();
+    else if (/^\s+\S/.test(l) && !p.length && last?.is === 'list' && lines[i - 1]?.trim()) last.rows.at(-1)!.text += ` ${l.trim()}`; // A list line that goes on
+    else p.push(l);
+  }
+  end(); return out;
+}
+export type Bit = { is: 'text' | 'code' | 'b'; text: string } | { is: 'link'; text: string; to: string };
+export function bits(text: string): Bit[] {
+  const out: Bit[] = []; let at = 0; const plain = (s: string): void => { if (s) out.push({ is: 'text', text: s }); };
+  for (const m of text.matchAll(/`([^`\n]+)`|\*\*(?=\S)([\s\S]+?)\*\*|\[([^\]\n]+)\]\((?:<([^>\n]*)>|([^)\s]*))\)/g)) { plain(text.slice(at, m.index)); out.push(m[1] ? { is: 'code', text: m[1] } : m[2] ? { is: 'b', text: m[2] } : { is: 'link', text: m[3]!, to: m[4] ?? m[5] ?? '' }); at = m.index + m[0].length; }
+  plain(text.slice(at)); return out;
+}
+/** Where the links of a message go, outside its code. */
+export const links = (text: string): string[] => blocks(text).flatMap((b) => { const of = (s: string): string[] => bits(s).flatMap((x) => (x.is === 'link' ? [x.to] : x.is === 'b' ? of(x.text) : [])); return b.is === 'code' ? [] : b.is === 'list' ? b.rows.flatMap((r) => of(r.text)) : b.is === 'table' ? b.rows.flat().flatMap(of) : of(b.text); });
+
+/** What a click on a path does; nothing for a path that is not something to look at. */
+export type Opens = (path: string) => (() => void) | undefined;
+/** Links that open nothing here show only their name: a transcript is not a place to click away from. */
+const inline = (text: string, opens: Opens): (Node | string)[] => bits(text).flatMap((b): (Node | string)[] => {
+  if (b.is === 'text') return [b.text]; if (b.is === 'b') return [el('b', '', ...inline(b.text, opens))]; const go = opens(b.is === 'link' ? b.to : b.text); if (!go) return b.is === 'link' ? inline(b.text, () => undefined) : [el('code', '', b.text)];
+  const l = button(b.text.replace(/[`*]/g, ''), go, 'link'); l.dataset.k = `link ${b.text}`; return [l];
+});
+export function words(text: string, opens: Opens = () => undefined): HTMLElement {
+  return el('div', 'words', ...blocks(text).map((b) => {
+    if (b.is === 'code') return el('pre', '', b.text); if (b.is === 'table') return el('div', 'wide', el('table', '', ...b.rows.map((r, i) => el('tr', '', ...r.map((c) => el(i ? 'td' : 'th', '', ...inline(c, opens)))))));
+    if (b.is === 'list') return el('div', 'items', ...b.rows.map((r) => { const e = el('div', '', el('span', '', r.mark), el('div', '', ...inline(r.text, opens))); e.style.marginLeft = `${r.deep * 16}px`; return e; }));
+    return el(b.is === 'h' ? 'h3' : 'p', '', ...inline(b.text, opens));
+  }));
+}

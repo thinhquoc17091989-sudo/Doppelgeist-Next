@@ -1,10 +1,13 @@
-/** The watch window: up to three sessions side by side, from one tool or several, and what each is doing now. */
-import { $, ago, button, doing, el, MOST, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
+/** The watch window: up to three sessions side by side, from one tool or several: what each is doing now, and a chat with it. */
+import { $, ago, button, el, line, mini, MOST, runs, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
+import { chatBox, NEW, type Chat } from './chat';
+import { fold, type Item } from './fold';
+import { outputAt, withCards, type Output, type Told } from './made';
 import { portrait } from './sprite';
+import { words } from './words';
 
-type Item = { kind: 'you' | 'said' | 'step'; at: number; text: string; command?: string; output?: string; failed?: boolean; open?: boolean };
-type Watched = Answer & { feeds?: Record<string, Item[]> };
-let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, note = '', loaded = false;
+type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]> };
+let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string, Chat> = {}, outputs: Record<string, Output[]> = {}, note = '', loaded = false;
 const find = (id: string): [Tool, Session] | undefined => { for (const t of tools) { const s = t.sessions.find((x) => x.id === id); if (s) return [t, s]; } return undefined; };
 
 function change(ids: string[]): void { watch(ids); draw(); void load(); }
@@ -13,48 +16,112 @@ async function load(): Promise<void> {
   const mine = ++asked; let a: Watched;
   try { a = await (await fetch(`api/ghosts/watch?ids=${watched().map(encodeURIComponent).join(',')}`)).json() as Watched; } catch { a = { ok: false, hint: 'Doppelgeist is not running any more. Open it again from VS Code.' }; }
   if (mine !== asked) return; // A newer request is on its way
-  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = a.feeds ?? {}; loaded = true; } draw();
+  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = a.feeds ?? {}; chats = a.chats ?? {}; outputs = a.outputs ?? {}; loaded = true; } draw();
 }
 async function poll(): Promise<void> { if (!document.hidden) await load(); window.setTimeout(() => void poll(), 2000); }
-async function jump(id: string): Promise<void> {
-  $('sum').textContent = 'Opening it in VS Code…';
-  try { const a = await (await fetch('api/ghosts/jump', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })).json() as Answer; $('sum').textContent = a.ok ? '' : a.hint ?? 'That did not work.'; } catch { $('sum').textContent = 'Doppelgeist is not running any more.'; }
+/** One request to the server. What went wrong is said at the top. */
+async function ask(path: string, body: object, doing = ''): Promise<Answer> {
+  told = doing; $('sum').textContent = doing; let a: Answer;
+  try { a = await (await fetch(`api/ghosts/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json() as Answer; } catch { a = { ok: false, hint: 'Doppelgeist is not running any more. Open it again from VS Code.' }; }
+  told = a.ok ? '' : a.hint ?? 'That did not work.'; $('sum').textContent = told; void load(); return a;
 }
+let told = '';
+/** A new session has no id until its first message: its place in the window then becomes the session's. */
+const box = chatBox(ask, (was, id) => change(watched().map((x) => (x === was ? id : x))));
 
-function item(x: Item): HTMLElement {
-  if (x.kind !== 'step') return el('div', x.kind, x.text);
-  const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', x.output)); return e;
+const show = (id: string, o: Output): void => { if (o.kind === 'pdf') void ask('open', { id, file: o.file }); else view(id, o); };
+const KIND = { page: 'Page', picture: 'Picture', pdf: 'PDF' };
+function card(id: string, o: Output): HTMLElement { const b = button('', () => show(id, o), 'made'); b.dataset.k = `made ${id} ${o.file}`; b.title = o.file; b.append(el('span', '', el('b', '', o.name), el('small', '', `${KIND[o.kind]} · changed ${ago(o.at)}`)), el('span', 'open', 'Open')); return b; }
+function item(id: string, x: Item): HTMLElement {
+  if (x.kind === 'you') return el('div', 'you', x.text, ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') return el('div', x.kind, x.kind === 'said' ? words(x.text, (p) => { const o = outputAt(p, outputs[id] ?? []); return o && (() => show(id, o)); }) : x.text);
+  const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', x.output)); return e;
 }
+/** A mockup or picture, large. Its page runs in a sandbox, cut off from this one (dev/outputs.mjs). */
+function view(id: string, o: Output): void {
+  const d = $<HTMLDialogElement>('view'), src = `api/ghosts/view/${id}/${o.file.split('/').map(encodeURIComponent).join('/')}?${o.at}`; let show: HTMLElement;
+  if (o.kind === 'page') { const f = el('iframe') as HTMLIFrameElement; f.setAttribute('sandbox', 'allow-scripts'); f.title = o.name; f.src = src; show = f; } else { const i = el('img') as HTMLImageElement; i.alt = o.name; i.src = src; show = el('div', 'pic', i); }
+  const say = button('Write about it', () => { d.close(); box.write(id, `About ${o.file}: `); });
+  d.replaceChildren(el('div', 'top', el('div', '', el('h1', '', o.name), el('div', 'folder', `${o.file} · changed ${ago(o.at)}`)), button('Open in browser', () => void ask('open', { id, file: o.file })), say, button('Close', () => d.close(), 'main')), show); d.onclose = () => d.replaceChildren(); d.showModal();
+}
+/** Which folded steps are open, so they stay open when the column is built again. */
+const opened = new Set<string>();
+function folded(id: string, feed: Told[]): HTMLElement[] {
+  return fold(feed).flatMap((p) => {
+    const cards = ('item' in p ? [p.item] : p.steps).flatMap((x) => (x as Told).cards.map((o) => card(id, o))); if ('item' in p) return [item(id, p.item), ...cards]; const key = `${id} ${p.key}`, d = el('details', 'steps', el('summary', '', p.sum, ...(p.failed ? [el('span', 'bad', `, ${p.failed} failed`)] : []))) as HTMLDetailsElement;
+    (d.firstElementChild as HTMLElement).dataset.k = key; const fill = (): void => { if (d.open && d.children.length < 2) d.append(...p.steps.map((x) => item(id, x))); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return [d, ...cards];
+  });
+}
+/** How long the thing that runs now has been running, counted every second. */
+function tick(at: ParentNode = document): void { for (const c of at.querySelectorAll<HTMLElement>('[data-since]')) { const s = Math.max(0, Math.floor((Date.now() - Number(c.dataset.since)) / 1000)); c.textContent = !c.dataset.since ? '' : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; } }
+window.setInterval(() => { if (!document.hidden) tick(); }, 1000);
 function column(id: string): HTMLElement {
-  const close = button('Close', () => change(watched().filter((x) => x !== id))); close.dataset.k = `close ${id}`; const got = find(id);
-  if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), close));
+  const close = button('Close', () => change(watched().filter((x) => x !== id))); close.dataset.k = `close ${id}`; const swap = button('Change', () => toggle({ swap: id })); swap.dataset.k = `change ${id}`; swap.title = 'Put another session here'; if (id.startsWith(NEW)) { const t = tools.find((x) => x.key === id.slice(NEW.length)); return el('section', 'col', el('div', 'top', ...(t ? [portrait(t.look, 'read')] : []), el('div', '', el('h1', '', 'New session'), el('div', 'state', t?.name ?? '')), swap, close), el('div', 'feed', el('p', 'step', 'It starts with your first message, in this tool’s folder.'))); }
+  const got = find(id);
+  if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), swap, close));
   const [t, s] = got, feed = feeds[id] ?? [], works = s.state !== 'needs' && s.state !== 'rest', now = works ? feed.filter((x) => x.open).at(-1) : undefined; close.ariaLabel = `Close ${s.title}`;
-  const out = el('section', `col ${s.state}`, el('div', 'top', portrait(t.look, s.state), el('div', '', el('h1', '', s.title), el('div', 'state', `${t.name} · ${doing(s)} · ${ago(s.since)}`)), close)); out.ariaLabel = `${t.name}: ${s.title}`;
-  if (now) { const box = el('div', 'now', el('b', '', 'Running now'), now.text); if (now.command) box.append(el('pre', '', now.command)); out.append(box); }
-  const list = el('div', 'feed', ...feed.filter((x) => x !== now).map(item)); list.dataset.scroll = id; list.tabIndex = 0; if (!feed.length) list.append(el('p', 'step', 'Nothing said yet.'));
-  if (s.question) list.append(el('div', 'ask', el('b', '', 'It asks you'), el('p', '', s.question.text), el('ul', '', ...s.question.options.map((o) => el('li', '', o)))));
-  const go = button(s.question ? 'Answer in VS Code' : 'Go to this session', () => void jump(id), 'main'); go.dataset.k = `go ${id}`; out.append(list, el('div', 'does', go)); return out;
+  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('h1', '', s.title), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), swap, close)); out.ariaLabel = `${t.name}: ${s.title}`;
+  if (works) { // Nothing is written down while it thinks or writes, so say that instead of the last step
+    const at = now ? now.at : s.last ?? 0, clock = el('span', 'clock'); clock.dataset.since = String(at || ''); const box = el('div', 'now', el('b', '', el('span', '', 'Running now'), clock), now ? now.text : 'Thinking or writing'); if (now?.command) box.append(el('pre', '', now.command)); out.append(box); tick(out);
+  }
+  const list = el('div', 'feed', ...folded(id, withCards(feed.filter((x) => x !== now), outputs[id] ?? []))); list.dataset.scroll = id; list.tabIndex = 0; if (!feed.length) list.append(el('p', 'step', 'Nothing said yet.'));
+  if (s.question && !s.chat) list.append(el('div', 'ask', el('b', '', 'It asks you'), el('p', '', s.question.text), el('ul', '', ...s.question.options.map((o) => el('li', '', o)))));
+out.append(list); return out;
 }
-/** The sessions to choose from: the open ones of every tool that is not hidden. */
-function picker(ids: string[]): HTMLElement {
-  const list = el('div', 'feed'), left = MOST - ids.length; list.dataset.scroll = 'add';
-  for (const t of tools.filter((x) => !x.hidden)) { const l = t.sessions.filter((s) => s.live && !ids.includes(s.id)); if (!l.length) continue; list.append(el('h2', '', t.name)); for (const s of l) { const b = button(s.title, () => change([...watched(), s.id]), `session ${s.state}`); b.dataset.k = s.id; b.append(el('span', '', `${doing(s)} · ${ago(s.since)}`)); list.append(b); } }
-  if (loaded && !list.children.length) list.append(el('p', 'step', 'No other open sessions.'));
-  return el('section', 'col add', el('h1', '', ids.length ? `Add a session (${left} more)` : `Choose up to ${MOST} sessions`), list);
+/** The open menu: the sessions of one tool, or every session, to put in the place of `swap`. */
+let menu: { key?: string; swap?: string } | null = null;
+const unfolded = new Set<string>(), visible = (): Tool[] => tools.filter((t) => !t.hidden);
+function toggle(m: { key?: string; swap?: string }): void { menu = menu && menu.key === m.key && menu.swap === m.swap ? null : m; draw(); }
+function choose(id: string): void {
+  const ids = watched(), old = menu?.swap; if (!old && ids.includes(id)) { change(ids.filter((x) => x !== id)); return; }
+  const next = old ? ids.map((x) => (x === old ? id : x)) : [...ids, id]; if (old || next.length >= MOST) menu = null; change(next);
 }
+/** One tool's sessions: the open ones, the closed ones on request, and a new one. */
+function sessionsOf(t: Tool, ids: string[]): HTMLElement[] {
+  const swap = !!menu?.swap, full = !swap && ids.length >= MOST, closed = t.sessions.filter((s) => !s.live && !ids.includes(s.id)), open = unfolded.has(t.key), out = [el('h2', '', t.name)];
+  for (const s of t.sessions.filter((x) => x.live || open || ids.includes(x.id))) {
+    const on = ids.includes(s.id), b = button('', () => choose(s.id), `row ${s.state}`); b.dataset.k = `row ${s.id}`; b.setAttribute('aria-pressed', String(on)); b.disabled = swap ? on : full && !on;
+    b.append(portrait(t.look, s.state), el('b', '', s.title, el('span', '', line(s)))); if (on) b.append(el('span', '', 'in view')); out.push(b);
+  }
+  const more = el('div', 'more'), fresh = button('New session', () => choose(NEW + t.key)); fresh.dataset.k = `new ${t.key}`; fresh.disabled = full || ids.includes(NEW + t.key); more.append(fresh);
+  if (closed.length || open) { const b = button(open ? 'Hide closed' : `${closed.length} closed`, () => { if (open) unfolded.delete(t.key); else unfolded.add(t.key); draw(); }); b.dataset.k = `closed ${t.key}`; b.setAttribute('aria-expanded', String(open)); more.append(b); } out.push(more); return out;
+}
+/** Builds a part again only when it says something new, and keeps the focus and the scrolling. */
+const drawn = new Map<HTMLElement, string>();
+function again(at: HTMLElement, is: unknown, build: () => Node[]): void {
+  const now = JSON.stringify(is); if (drawn.get(at) === now) return; drawn.set(at, now); const f = document.activeElement as HTMLElement | null, k = f && at.contains(f) ? f.dataset.k : undefined, x = at.scrollLeft, y = at.scrollTop;
+  at.replaceChildren(...build()); at.scrollLeft = x; at.scrollTop = y; if (k) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === k)?.focus();
+}
+function drawChoice(ids: string[], minute: number): void {
+  const l = visible().map((t) => ({ t, open: t.sessions.filter((s) => s.live).length, busy: t.sessions.filter((s) => runs(s.state)).length })).sort((a, b) => Number(b.open > 0) - Number(a.open > 0));
+  again($('tools'), [l.map(({ t, open, busy }) => [t.key, t.name, t.look, t.state, t.needs, open, busy]), menu], () => l.map(({ t, open, busy }) => {
+    const b = button('', () => toggle({ key: t.key })); b.dataset.k = `tool ${t.key}`; b.title = t.folder; b.setAttribute('aria-expanded', String(menu?.key === t.key)); b.append(portrait(t.look, t.state), t.name); if (t.needs) b.append(el('i', 'hot', `${t.needs} ${t.needs === 1 ? 'needs' : 'need'} you`)); else if (busy) b.append(el('i', '', `${busy} running`)); else if (open) b.append(el('i', '', `${open} open`)); return b;
+  }));
+  const m = $('menu'), from = menu && (menu.key ? visible().filter((t) => t.key === menu!.key) : visible()); m.hidden = !from?.length; if (m.hidden) { drawn.delete(m); return; }
+  again(m, [menu, ids, from, [...unfolded], minute], () => [...(menu!.key && ids.length >= MOST ? [el('p', 'hint', `${MOST} are in view. Click one that is in view to take it out, or use Change on a column.`)] : []), ...from!.flatMap((t) => sessionsOf(t, ids))]);
+  const by = [...document.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === (menu!.key ? `tool ${menu!.key}` : `change ${menu!.swap}`))?.getBoundingClientRect(); if (!by) return;
+  m.style.top = `${by.bottom + 6}px`; m.style.left = `${Math.max(8, Math.min(menu!.key ? by.left : by.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`; m.style.maxHeight = `${innerHeight - by.bottom - 20}px`;
+}
+document.addEventListener('click', (e) => { const t = e.target as HTMLElement; if (menu && t.isConnected && !t.closest('#menu, #tools, [data-k^="change "]')) { menu = null; draw(); } });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !menu) return; const k = menu.key ? `tool ${menu.key}` : `change ${menu.swap}`; menu = null; draw(); [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus(); });
+window.addEventListener('resize', () => { if (menu) { menu = null; draw(); } });
+const free = (): HTMLElement => el('section', 'col add', el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'No Claude Code sessions in the last seven days.'));
 
 const shown = new Map<string, string>(), ends = new Map<string, number>();
 function draw(): void {
-  const box = $('cols'), ids = watched(), keys = ids.length < MOST ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); if (note || $('sum').textContent !== 'Opening it in VS Code…') $('sum').textContent = note;
-  for (const c of [...box.children] as HTMLElement[]) if (!keys.includes(c.dataset.id!)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }
+  const cols = $('cols'), ids = watched(), keys = ids.length < MOST ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
+  for (const c of [...cols.children] as HTMLElement[]) if (!keys.includes(c.dataset.id!)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }
+  const low = [...cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')].filter((f) => f.scrollHeight - f.scrollTop - f.clientHeight < 40).map((f) => f.dataset.scroll);
+  for (const k of ids) box.update(k, find(k)?.[1], chats[k]); // The message box stays while the rest is built again: what you type is yours
   keys.forEach((k, i) => { // Only a column that says something new is built again: its scrolling and focus stay
-    const is = JSON.stringify(k === 'add' ? [ids, tools.map((t) => [t.name, t.hidden, t.sessions.map((s) => [s.id, s.title, s.state, s.live, s.since])]), loaded, minute] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], loaded, minute]), old = ([...box.children] as HTMLElement[]).find((c) => c.dataset.id === k);
-    if (old && shown.get(k) === is) return; shown.set(k, is); const c = k === 'add' ? picker(ids) : column(k); c.dataset.id = k;
+    const is = JSON.stringify(k === 'add' ? [loaded, visible().length > 0] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], outputs[k], loaded, minute]), old = ([...cols.children] as HTMLElement[]).find((c) => c.dataset.id === k);
+    if (old && shown.get(k) === is) return; shown.set(k, is); const c = k === 'add' ? free() : column(k); c.dataset.id = k;
     const was = old?.querySelector<HTMLElement>('[data-scroll]'), y = was?.scrollTop ?? 0, end = !was || !ends.has(k) || was.scrollHeight - was.scrollTop - was.clientHeight < 40, focus = (document.activeElement as HTMLElement | null)?.dataset.k;
-    if (old) old.replaceWith(c); else box.insertBefore(c, box.children[i] ?? null);
-    const now = c.querySelector<HTMLElement>('[data-scroll]'); if (now) now.scrollTop = k !== 'add' && end ? now.scrollHeight : y; if (feeds[k]) ends.set(k, 1);
-    if (focus) [...c.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === focus)?.focus();
+    if (old) { old.className = c.className; old.ariaLabel = c.ariaLabel; for (const x of [...old.children]) if (!x.classList.contains('compose')) x.remove(); old.prepend(...c.childNodes); } else { if (k !== 'add') c.append(box.of(k)); cols.insertBefore(c, cols.children[i] ?? null); }
+    const at = old ?? c, now = at.querySelector<HTMLElement>('[data-scroll]'); if (now) now.scrollTop = k !== 'add' && end ? now.scrollHeight : y; if (feeds[k]) ends.set(k, 1);
+    if (focus && document.activeElement === document.body) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === focus)?.focus();
   });
+  for (const f of cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')) if (low.includes(f.dataset.scroll)) f.scrollTop = f.scrollHeight; // A request below makes the text shorter: its end stays in view
+  drawChoice(ids, minute);
 }
 window.addEventListener('storage', (e) => { if (e.key === WATCH) { draw(); void load(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });

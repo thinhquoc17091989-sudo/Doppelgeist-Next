@@ -15,9 +15,9 @@ button.main { background: #1b1c20; border-color: #1b1c20; color: #fff; }
 button.main:hover { background: #34363d; }
 :focus-visible { outline: 3px solid #f26a1b88; outline-offset: 2px; }
 main { flex: 1; min-height: 0; display: flex; }
-#stage { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; padding: 16px; container-type: size; }
-#board { position: relative; width: min(100cqw, 100cqh * 5 / 3); aspect-ratio: 5 / 3; }
-#race { width: 100%; height: 100%; display: block; border-radius: 12px; }
+#stage { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; }
+#board { position: absolute; inset: 0; }
+#race { width: 100%; height: 100%; display: block; }
 #more button { position: absolute; transform: translate(-50%, -50%); padding: 3px 10px; background: #14151f; border-color: #14151f; color: #fff; }
 #empty { position: absolute; max-width: 42ch; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; text-align: center; }
 #list { position: absolute; top: 12px; right: 12px; width: min(360px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px #0002; }
@@ -38,6 +38,7 @@ h1 { font-size: 19px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 .session span { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
 .session.needs span { color: var(--hot); font-weight: 600; }
 .session[aria-pressed="true"] { border-color: #1b1c20; box-shadow: inset 3px 0 0 #1b1c20; }
+button.more { margin-top: 8px; padding: 4px 10px; font-size: 12px; }
 #panel h2 { font-size: 13px; margin: 20px 0 4px; color: var(--muted); }
 #panel p { margin: 0; overflow-wrap: anywhere; }
 #panel ul { margin: 0; padding-left: 18px; }
@@ -52,5 +53,47 @@ form input { width: 100%; font: 14px var(--sans); padding: 7px 10px; border: 1px
 .looks button { padding: 4px; }
 .looks .portrait { width: 100%; display: block; }
 .looks [aria-pressed="true"] { border-color: #1b1c20; box-shadow: 0 0 0 1px #1b1c20; }
+.mini { flex: none; position: relative; display: block; width: 42px; height: 36px; }
+.mini .portrait { position: absolute; inset: 0; width: 100% !important; height: 100% !important; margin: 0 !important; }
+.mini.runs { animation: hop .5s steps(2, jump-none) infinite alternate; }
+.mini.runs .portrait { animation: frame .5s step-end infinite; }
+.mini.runs .portrait + .portrait { animation-delay: -.25s; }
+.mini.runs::after { content: ''; position: absolute; left: 2px; right: 2px; bottom: -2px; height: 2px; background: repeating-linear-gradient(90deg, #2fae7e 0 6px, transparent 6px 12px); animation: road .4s linear infinite; }
+@keyframes hop { from { transform: none; } to { transform: translateY(-3px); } }
+@keyframes frame { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes road { to { background-position: -12px 0; } }
+@keyframes blink { 50% { opacity: .25; } }
+.go::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #2fae7e; animation: blink 1.2s infinite; }
+@media (prefers-reduced-motion: reduce) { .mini.runs, .mini.runs *, .mini.runs::after, .go::before { animation: none; } .mini.runs .portrait + .portrait { display: none; } }
+.group { display: flex; justify-content: space-between; }
+.ghost { display: flex; width: 100%; align-items: center; gap: 12px; text-align: left; margin-bottom: 8px; padding: 9px 12px; border-color: var(--line); border-radius: 12px; font-weight: 400; }
+.ghost > span:last-child { flex: 1; min-width: 0; }
+.ghost b, .ghost i { display: block; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghost i { font-size: 12px; color: var(--muted); }
+.ghost .mini { width: 56px; height: 48px; }
+.ghost.runs { background: #1b1c20; border-color: #1b1c20; color: #fff; }
+.ghost.runs:hover { background: #34363d; }
+.ghost.runs i { color: #c9cbd4; }
+.ghost.runs .go { color: #5fe0a5; font-weight: 600; }
+.ghost.waits { background: #fff3e8; border-color: #f7c79f; }
+.ghost.waits:hover { background: #ffe9d6; }
+.ghost.waits .hot { color: var(--hot); font-weight: 600; }
+.quiet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.quiet .ghost { margin: 0; padding: 5px 8px; gap: 8px; }
+.quiet .mini { width: 42px; height: 36px; }
+.back { display: flex; justify-content: space-between; margin-bottom: 14px; }
+.back button { padding: 4px 10px; }
+.words > * + * { margin-top: 8px !important; }
+.words h3 { font-size: 14px; margin: 0; }
+.words p { margin: 0; white-space: pre-wrap; }
+.words .items > div { display: flex; gap: 8px; }
+.words .items > div + div { margin-top: 3px; }
+.words .items span { flex: none; min-width: 9px; color: var(--muted); }
+.words .items div div { min-width: 0; overflow-wrap: anywhere; }
+.words code { padding: 1px 4px; border-radius: 4px; background: #f1efe9; font: 12px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.words pre { margin: 0; padding: 7px 9px; border-radius: 7px; background: #f6f6f3; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.words .wide { overflow-x: auto; }
+.words table { border-collapse: collapse; font-size: 13px; }
+.words th, .words td { padding: 4px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
 #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 10px; background: #1b1c20; color: #fff; }
-@media (max-width: 860px) { body { height: auto; min-height: 100vh; } main { flex-direction: column; } #stage { container-type: inline-size; padding: 10px; } #board { width: 100%; } #panel { width: auto; border-left: 0; border-top: 1px solid var(--line); } header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; } }
+@media (max-width: 860px) { body { height: auto; min-height: 100vh; } main { flex-direction: column; } #stage { flex: none; aspect-ratio: 5 / 3; } #panel { width: auto; border-left: 0; border-top: 1px solid var(--line); } header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; } }

@@ -18,6 +18,7 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { doppelDevApi } from '../dev/api-plugin.mjs';
+import { endChats } from '../dev/chat.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -118,7 +119,7 @@ export async function startDoppel({ root, packageDir, port = 5173, autoOpen = tr
         url: `http://127.0.0.1:${tryPort}/`,
         port: tryPort,
         // An open review holds an event stream for as long as it is open; stopping must not wait for it.
-        close: () => new Promise((d) => { httpServer.close(() => d()); httpServer.closeAllConnections?.(); }),
+        close: () => new Promise((d) => { endChats(); httpServer.close(() => d()); httpServer.closeAllConnections?.(); }),
       };
     }
     httpServer.close();

@@ -60,6 +60,10 @@ describe('transcripts', () => {
     const f = transcript('a', [{ type: 'user', cwd: '/work/bikes' }, ...Array.from({ length: 400 }, () => ({ type: 'x', text: 'y'.repeat(50) })), says('Done.'), { type: 'ai-title', aiTitle: 'Last title' }]);
     expect(readTranscript(f, 2000)).toMatchObject({ folder: '/work/bikes', title: 'Last title', said: 'Done.' });
   });
+  it('finds the folder behind a very long first message', () => {
+    const f = transcript('a', [{ type: 'mode' }, { type: 'user', message: { content: 'y'.repeat(9000) }, cwd: '/work/bikes' }, says('Done.')]);
+    expect(readTranscript(f, 1000)).toMatchObject({ folder: '/work/bikes', said: 'Done.' });
+  });
   it('reads further back when one long line fills the end', () => {
     const f = transcript('a', [{ type: 'user', cwd: '/work/bikes' }, says('Before.'), { type: 'x', text: 'y'.repeat(5000) }]);
     expect(readTranscript(f, 1000).said).toBe('Before.');
@@ -75,6 +79,12 @@ describe('what the watch window shows', () => {
     expect(l[2]).toMatchObject({ command: 'npm test', failed: true, open: false }); expect(l[2]!.output.split('\n')).toHaveLength(8); expect(l[3]).toMatchObject({ open: true });
   });
   it('counts nothing as running after a new request, and leaves out helpers', () => expect(feedOf([uses('1', 'Read', { file_path: 'a.ts' }), asks('stop'), { ...says('x'), isSidechain: true }]).map((x: F) => [x.kind, x.open])).toEqual([['step', false], ['you', undefined]]));
+  const queue = (operation: string, content?: string, reason?: string): object => ({ type: 'queue-operation', operation, content, reason }), midway = (prompt: unknown, kind = 'human'): object => ({ type: 'attachment', attachment: { type: 'queued_command', commandMode: kind === 'human' ? 'prompt' : kind, origin: { kind }, prompt } });
+  it.each([
+    ['at once, and as waiting', [queue('enqueue', 'Wait')], [['Wait', true]]], ['once, when it was seen', [queue('enqueue', 'Wait'), queue('remove', 'Wait', 'absorbed_mid_turn'), midway('Wait')], [['Wait', false]]], ['once, when it became the next request', [queue('enqueue', 'Next'), queue('dequeue'), asks('Next')], [['Next', undefined]]],
+    ['not when it was taken back', [queue('enqueue', 'No'), queue('remove', 'No', 'cancelled'), queue('enqueue', 'No'), queue('popAll')], []], ['also with only a picture', [queue('enqueue'), midway([{ type: 'image' }])], [['Sent a picture', undefined]]], ['but no message of a program', [queue('enqueue', '<task-notification>x</task-notification>'), midway('x', 'task-notification')], []],
+  ])('shows what you send while it works: %s', (_, rows, is) => expect(feedOf(rows).map((x: { text: string; waits?: boolean }) => [x.text, x.waits])).toEqual(is));
+  it('knows when it thinks, and what you asked last', () => { const at = '2026-01-01T00:00:00.000Z'; expect(readRows([{ type: 'last-prompt', lastPrompt: 'One' }, uses('1', 'Read', {}), midway('Two'), { type: 'last-prompt', lastPrompt: 'One' }])).toMatchObject({ thinks: false, asked: 'Two' }); expect(readRows([midway('Two'), uses('1', 'Read', {}), { ...result('1'), timestamp: at }, { type: 'last-prompt', lastPrompt: 'Three' }])).toMatchObject({ thinks: true, asked: 'Three', last: Date.parse(at) }); });
   it('reads a session by its id only', () => { transcript('abc', [says('Hi')]); expect(readFeed('abc', { home })).toHaveLength(1); expect(readFeed('../work-bikes/abc', { home })).toEqual([]); expect(readFeed('none', { home })).toEqual([]); });
 });
 
@@ -90,10 +100,10 @@ describe('every session', () => {
     running(1, { status: 'busy' }); const rows = [{ type: 'user', cwd: '/work/bikes' }, uses('1', 'Read', { file_path: 'a.ts' })], state = (): string => readSessions({ home, isAlive })[0].state;
     transcript('s1', rows); expect(state()).toBe('read'); transcript('s1', [...rows, uses('2', 'Edit', { file_path: 'a.ts' })]); expect(state()).toBe('build');
   });
-  it('makes one tool per folder, standing where its most urgent session stands', () => {
+  it('makes one tool per folder, standing where its running session is, and counting the ones that wait', () => {
     const s = (id: string, folder: string, state: string, since = 0): object => ({ id, folder, state, since, live: true });
     const t = toolsFrom([s('1', 'C:\\Work\\Bikes', 'read', 5), s('2', 'c:/work/bikes/', 'needs'), s('3', 'C:\\Work\\Alarm', 'rest')], 'win32');
-    expect(t.map((x: { name: string; state: string; sessions: S[] }) => [x.name, x.state, x.sessions.map((y) => y.id)])).toEqual([['Alarm', 'rest', ['3']], ['Bikes', 'needs', ['2', '1']]]);
+    expect(t.map((x: { name: string; state: string; sessions: S[] }) => [x.name, x.state, (x as unknown as { needs: number }).needs, x.sessions.map((y) => y.id)])).toEqual([['Alarm', 'rest', 0, ['3']], ['Bikes', 'read', 1, ['2', '1']]]);
   });
   it('keeps two spellings apart where the file system does', () => expect(folderKey('/work/Bikes', 'linux')).not.toBe(folderKey('/work/bikes', 'linux')));
 });
