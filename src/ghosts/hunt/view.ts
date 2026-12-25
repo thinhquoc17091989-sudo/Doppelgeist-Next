@@ -8,7 +8,8 @@
  */
 import { button, el, runs, type Tool } from '../common';
 import { colourOf } from '../sprite';
-import { ARM } from './arms';
+import { ARM, tint } from './arms';
+import { CRIT, CRITS, dusk, painOf } from './crit';
 import { hero, type Face, type Worn } from './art';
 import { ell, INKLINE } from './brush';
 import { monster } from './foes';
@@ -19,7 +20,7 @@ import { ARMS, armOf, CLASSES, classOf, namesOf, type ArmKey, type Class } from 
 import { classHero, classPiece, FEET, MID } from './outfits';
 import { adds, begin, belongs, carry, charm, CHARMS, daysOf, NAME_MOST, open as openChest, RANKS, SIZES, TROPHIES_MOST, weak, wear, WEAR as WORN_BY, type CharmKey, type Found, type Quest, type Trophy } from './quest';
 import { sign, wiseSign } from './icons';
-import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, forgeCost, forgeMost, bounty, goldFor, HITS, into, LEVEL_GAIN, might, levelOf, MONSTERS, NEED, perAttack, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WEAR, WISE, type Hit, type Mood, type Slot } from './rules';
+import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, forgeCost, forgeMost, bounty, goldFor, HITS, into, LEVEL_GAIN, might, levelOf, MONSTERS, NEED, perAttack, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WEAR, WISE, type Foe, type Hit, type Mood, type Slot } from './rules';
 import { DARK, dim, dimmed, drawStrike, GONE, jump, LAND, OVER, squash, type Look } from './strike';
 import { drawWave, light, reaches, SLAM, slam, SLAMMED, stone, thrown } from './slam';
 import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, DOWN, healthAt, mend, REST, wound, type Blow, type Life } from './wounds';
@@ -63,10 +64,10 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const fresh = (): Game => ({ money: 0, m: 0, hp: foeAt(0).hp, train: 0, dice: true, gear: {} });
   let game = fresh(), xp: Record<string, number> = {}, tools: Tool[] = [], selected = '', loaded = false, dirty = false, clock = 0, order = 0;
   /** The attack in the air. A stance with several strikes makes one of these for each, `k` of `of`. */
-  let turn: (Hit & { key: string; t: number; done: boolean; ac: number; effort: number; power: number; rolling: number; k: number; of: number; stance: string; cleaving: boolean }) | null = null;
+  let turn: (Hit & { key: string; t: number; done: boolean; ac: number; effort: number; power: number; rolling: number; k: number; of: number; stance: string; cleaving: boolean; /** The monster a critical fell on, and whether that was the end of it. */ foe?: Foe; beaten?: boolean; /** Its health before that. */ had?: number }) | null = null;
   /** Whose attack hit last, for a sneak attack to follow. */
   let struck = '';
-  let floats: { text: string; x: number; y: number; c: string; t: number }[] = [];
+  let floats: { text: string; x: number; y: number; c: string; t: number ; s?: number }[] = [];
   let lines: { who: string; sum: string; result: string; tone: string }[] = [];
   /** This page, whether it leads, and the last thing that happened which it has shown. */
   const me = Math.random().toString(36).slice(2, 12); let leads = false, shown = Number(localStorage.getItem(SHOWN)) || 0, touched = 0;
@@ -113,7 +114,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Where a ghost stands. One that is not on the field comes in from the side, for its strike. */
   const spot = (key: string): [number, number] => { const p = onField(), i = p.findIndex((t) => t.key === key); if (small) return i < 0 ? [FX - 150, FY] : [FX - 150 - (p.length - 1 - i) * Math.min(120, (FX - 200) / Math.max(1, p.length - 1)), FY - 2 - (i % 2) * 4]; return i < 0 ? [350, 334] : PLACES[i]!; };
   const name = (key: string): string => tools.find((t) => t.key === key)?.name ?? '';
-  const float = (text: string, x: number, y: number, c = '#ffd36b', late = 0): void => { if (floats.length < 30) floats.push({ text, x, y, c, t: 1.4 + late }); };
+  const float = (text: string, x: number, y: number, c = '#ffd36b', late = 0, s = 11): void => { if (floats.length < 30) floats.push({ text, x, y, c, t: 1.4 + late, s }); };
   /** Average damage a second against the monster now. */
   const rate = (): number => { const p = fighters(); return !p.length ? 0 : p.reduce((n, t) => n + perTurn(t), 0) / roundLength(p.length); };
 
@@ -134,22 +135,26 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** During a Commit Strike the weapon is held high, then down. */
   const held = (key: string, t: number): number => { const h = swing(key).hits[0]!; return t < LAND ? (t < 0.7 ? h * 0.6 : -1) : t < LAND + 0.5 ? h + 0.04 : -1; };
 
+  /** The finishing move of a turn that rolled a critical, when a weapon and a class are there to make it. */
+  const moveOf = (t: NonNullable<typeof turn>): (typeof CRITS)[ArmKey] | null => (t.crit && worn(t.key).w && cls(t.key) ? CRITS[armIn(t.key)] : null);
+  /** The move that is on now, and how far. */
+  const finishing = (): { t: NonNullable<typeof turn>; move: (typeof CRITS)[ArmKey]; k: number } | null => { const t = turn, move = t?.done && !strikes[0] && !slammed ? moveOf(t) : null, k = t ? t.t - t.rolling : 0; return t && move && k < CRIT ? { t, move, k } : null; };
   function land(): void {
     const t = turn!, w = worn(t.key); t.done = true; dirty = true; struck = t.ok ? t.key : '';
     // A weapon that strikes several times shows a part of the damage for each; it is one roll all the same
-    const a = swing(t.key), hits = t.ok && w.w && cls(t.key) ? a.hits : [0], part = (i: number): number => Math.round((t.damage * i) / hits.length);
-    hits.forEach((h, i) => { const d = part(i + 1) - part(i); if (!t.ok || d) float(t.ok ? `-${fmt(d)}` : 'MISS', FX + t.k * 26 + i * 16, (small ? FY - 48 : 196) - t.k * 12 - i * 6, t.crit ? '#ffd36b' : t.ok ? '#fff' : '#b7b0d0', (h - hits[0]!) / speed(t)); });
+    const a = swing(t.key), move = moveOf(t), hits = t.ok && w.w && cls(t.key) && !move ? a.hits : [0], part = (i: number): number => Math.round((t.damage * i) / hits.length);
+    hits.forEach((h, i) => { const d = part(i + 1) - part(i); if (!t.ok || d) float(t.ok ? `-${fmt(d)}` : 'MISS', move && !small ? FX + (foeAt(game.m).boss ? 116 : 96) : FX + t.k * 26 + i * 16, move && !small ? 226 : (small ? FY - 48 : 196) - t.k * 12 - i * 6, t.crit ? '#ffd36b' : t.ok ? '#fff' : '#b7b0d0', move ? move.hit : (h - hits[0]!) / speed(t), t.crit && !small ? 24 : t.crit ? 15 : 11); });
     note(`${name(t.key)} → ${foeAt(game.m).name}`, `${t.stance ? `${t.stance}${t.of > 1 ? ` ${t.k + 1}/${t.of}` : ''}: ` : ''}${t.again ? 'low roll, rolled again: ' : ''}d20 ${t.roll} ${signed(t.aim)} = ${t.roll + t.aim} vs AC ${t.ac}`, !t.ok ? (t.roll === 1 ? 'natural 1, miss' : 'miss') : `${t.crit ? `NATURAL ${t.roll}` : 'hit'}: ${t.dice}${t.power === 1 ? '' : ` ${times(t.power)}`}${t.cleaving ? ` ${times(1 + CLEAVE_GAIN)} cleave` : ''}${t.effort === 1 ? '' : ` at ${Math.round(t.effort * 100)}%`} = ${fmt(t.damage)} damage`, !t.ok ? 'miss' : t.crit ? 'crit' : 'hit');
-    hurt(t.key, t.damage, has(w, 'cleave'));
+    const at = game.m; t.foe = foeAt(at); t.had = game.hp; hurt(t.key, t.damage, has(w, 'cleave'), move?.hit); t.beaten = game.m > at;
   }
   /** Damage past the last of a monster's health earns nothing and is lost, unless it goes on to the next. */
-  function hurt(key: string, damage: number, on: boolean): void {
+  function hurt(key: string, damage: number, on: boolean, late = 0): void {
     const w = worn(key); dirty = true;
     for (let left = damage, n = 0; left > 0 && n < 50; n++) {
       const foe = foeAt(game.m), dealt = Math.min(left, game.hp);
       game.money += goldFor(dealt, foe.hp) * (has(w, 'treasure') ? 1 + TREASURE_GAIN : 1) * (1 + helps(key, 'coin') / 100); game.hp -= dealt; left -= dealt;
       if (game.hp <= 0) {
-        game.money += bounty(foe.hp); game.m++; game.hp = foeAt(game.m).hp; for (const l of Object.values(game.life ?? {})) if (!l.down) l.h = Math.min(1, l.h + REST); float(`+${fmt(bounty(foe.hp))} gold`, FX - 20, small ? FY - 80 : 140);
+        game.money += bounty(foe.hp); game.m++; game.hp = foeAt(game.m).hp; for (const l of Object.values(game.life ?? {})) if (!l.down) l.h = Math.min(1, l.h + REST); float(`+${fmt(bounty(foe.hp))} gold`, FX - 20, small ? FY - 80 : 140, '#ffd36b', late);
         note('Party', `${foe.name} is beaten`, `bounty ${fmt(bounty(foe.hp))} gold`, 'crit'); o.say(`${foe.name} is beaten! Next: ${foeAt(game.m).name}`);
       }
       if (!on) break;
@@ -223,7 +228,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     turn.t += dt;
     for (let n = 0; n < 20 && turn; n++) {
       if (!turn.done && turn.t >= turn.rolling) land();
-      const length = roundLength(fighters().length) / fighters().length / turn.of; if (turn.t < length) break;
+      const slot = roundLength(fighters().length) / fighters().length / turn.of, length = turn.done && moveOf(turn) ? Math.max(slot, turn.rolling + CRIT) : slot; if (turn.t < length) break;
       if (since >= BLOW_EVERY && turn.k + 1 >= turn.of) { startSlam(); return; }
       next(turn.t - length);
     }
@@ -266,20 +271,22 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (!quiet) { write((text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text) + end, x, small ? 20 : 18, done ? '#ffd36b' : '#ffe9b8', small ? 10 : 13); }
   }
   function paint(): void {
-    const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, foe = flat && flat.t < GONE ? flat.foe : foeAt(game.m), sizeOf = (boss: boolean): number => (boss ? 4 : 3) - (small ? (H < 200 && boss ? 2 : 1) : 0), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), zone = Math.floor((flat && flat.t < GONE && flat.beaten ? game.m - 1 : game.m) / 6) % ZONES.length;
+    const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, fin = finishing(), ends = fin?.t.beaten ? fin.t.foe : undefined, foe = flat && flat.t < GONE ? flat.foe : ends ?? foeAt(game.m), sizeOf = (boss: boolean): number => (boss ? 4 : 3) - (small ? (H < 200 && boss ? 2 : 1) : 0), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), zone = Math.floor(((flat && flat.t < GONE && flat.beaten) || ends ? game.m - 1 : game.m) / 6) % ZONES.length;
     const striker = s && tools.find((t) => t.key === s.key), at = s ? spot(s.key) : null;
     const look: Look | null = s && at ? { t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, ...(s.boss ? { to: [BX(), FLOOR] as [number, number], tall: 43 * bossSize() - SINK * (small ? 0.5 : 1), damage: `-${WORN_BY.commit * s.ns.length}`, mark: (small ? [BX(), 58] : [BX() - 104, 140]) as [number, number] } : { to: [FX, FY - 6] as [number, number], tall: 43 * sizeOf(s.foe.boss), damage: `-${fmt(s.damage)}` }) } : null;
-    scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (look) dim(g, look); stage.style.background = look ? `color-mix(in srgb, ${DARK} ${Math.round(100 * dimmed(look.t))}%, ${ZONES[zone]![0]})` : ZONES[zone]![0];
+    scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (look) dim(g, look); if (fin) { g.globalAlpha = dusk(fin.k); rect(0, 0, W, H, DARK); g.globalAlpha = 1; } stage.style.background = look || fin ? `color-mix(in srgb, ${DARK} ${Math.round(100 * (look ? dimmed(look.t) : dusk(fin!.k)))}%, ${ZONES[zone]![0]})` : ZONES[zone]![0];
     g.save(); if (s && s.t > LAND && s.t < LAND + 0.4 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 14 * (LAND + 0.4 - s.t)), Math.round(Math.cos(clock * 80) * 10 * (LAND + 0.4 - s.t)));
     if (slammed && !s && slammed.t > SLAM && slammed.t < SLAM + 0.3 && !calm) g.translate(0, Math.round(Math.sin(clock * 90) * 12 * (SLAM + 0.3 - slammed.t)));
+    if (fin && fin.k > fin.move.hit && fin.k < fin.move.hit + 0.3 && !calm) { const much = fin.move.shake * (small ? 0.5 : 1) * (1 - (fin.k - fin.move.hit) / 0.3); g.translate(Math.round(Math.sin(clock * 95) * much), Math.round(Math.cos(clock * 80) * much * 0.7)); }
     if (s?.boss) boss(quested, s); // In front of the trees for once
     // Some monsters float
-    const hits = s ? null : slammed, img = monster(foe.art, frame, size), [wide, tall, leap] = flat?.done && flat.t < GONE ? [...squash(flat.t, flat.beaten), 0] : hits ? slam(hits.t, img.height) : [1, 1, 0], lift = [1, 7, 12].includes(foe.art) && (tall === 1 || hits) ? Math.round((small ? -12 : -26) + Math.sin(clock * 3) * (small ? 4 : 8)) : 0;
-    ell(g, FX, FY - 6, 20 * size, 4 * size, 'rgba(0,0,0,.3)'); if (flat?.beaten && flat.t < GONE) g.globalAlpha = Math.min(1, (GONE - flat.t) * 4); if (foe.hue) g.filter = `hue-rotate(${foe.hue}deg)`;
-    g.drawImage(img, Math.round(FX - (img.width * wide) / 2), Math.round(FY + lift + leap - img.height * tall), Math.round(img.width * wide), Math.round(img.height * tall)); g.filter = 'none'; g.globalAlpha = 1;
-    const top = small ? Math.max(18, FY - 43 * size - 12) : foe.boss ? 102 : 108, long = small ? 116 : 200, health = flat?.beaten && flat.t < GONE ? 0 : Math.min(1, game.hp / foe.hp);
+    const pain = fin ? painOf(armIn(fin.t.key), fin.k, calm) : null, part = size / 3, hits = s ? null : slammed, img = monster(foe.art, frame, size), [wide, tall, leap] = flat?.done && flat.t < GONE ? [...squash(flat.t, flat.beaten), 0]  : hits ? slam(hits.t, img.height) : pain ? [pain.wide, pain.tall, Math.round(pain.dy * part)] : [1, 1, 0], push = pain ? Math.round(pain.dx * part) : 0, lift = [1, 7, 12].includes(foe.art) && (tall === 1 || hits || pain) ? Math.round((small ? -12 : -26) + Math.sin(clock * 3) * (small ? 4 : 8)) : 0;
+    ell(g, FX, FY - 6, 20 * size, 4 * size, 'rgba(0,0,0,.3)'); if (flat?.beaten && flat.t < GONE) g.globalAlpha = Math.min(1, (GONE - flat.t) * 4); if (ends) g.globalAlpha = Math.min(1, Math.max(0, (CRIT - 0.1 - fin!.k) * 4)); if (foe.hue || pain?.lit) g.filter = `${foe.hue ? `hue-rotate(${foe.hue}deg)` : ''}${pain?.lit ? ' brightness(2.6) saturate(.4)' : ''}`;
+    if (pain?.split) for (const side of [0, 1]) { const half = img.width / 2, gap = Math.round((side ? 1 : -1) * pain.split * part); g.drawImage(img, half * side, 0, half, img.height, Math.round(FX - half + half * side + gap), FY + lift - img.height, half, img.height); }
+    else g.drawImage(img, Math.round(FX + push - (img.width * wide) / 2), Math.round(FY + lift + leap - img.height * tall), Math.round(img.width * wide), Math.round(img.height * tall)); g.filter = 'none'; g.globalAlpha = 1;
+    const top = small ? Math.max(18, FY - 43 * size - 12) : foe.boss ? 102 : 108, long = small ? 116 : 200, waits = fin && fin.k < fin.move.hit, hp = waits ? fin.t.had! : ends ? 0 : Math.max(0, game.hp), health = flat?.beaten && flat.t < GONE ? 0 : Math.min(1, hp / foe.hp); // It falls when the blow lands
     if (quest(quested)?.chest && !sinking) { chest(g, CHEST(), small ? FY + 2 : 348, clock); if (!small) write('Open it!', CHEST(), 298, '#ffe9b8'); }
-    if (!flat || flat.t > OVER - 0.1) { rect(FX - long / 2, top, long, small ? 7 : 10, INKLINE); rect(FX - long / 2 + 2, top + 2, (long - 4) * Math.max(0, health), small ? 3 : 6, foe.boss ? '#ff5a4a' : '#4fd79a'); write(small ? `${foe.name} ${Math.ceil(health * 100)}%` : `${foe.name}  ${fmt(Math.max(0, game.hp))} HP · AC ${foe.ac}`, FX, top - 5, '#fff'); }
+    if (!flat || flat.t > OVER - 0.1) { rect(FX - long / 2, top, long, small ? 7 : 10, INKLINE); rect(FX - long / 2 + 2, top + 2, (long - 4) * Math.max(0, health), small ? 3 : 6, foe.boss ? '#ff5a4a' : '#4fd79a'); write(small ? `${foe.name} ${Math.ceil(health * 100)}%` : `${foe.name}  ${fmt(hp)} HP · AC ${foe.ac}`, FX, top - 5, '#fff'); }
     else if (flat.done) { rect(FX - long / 2, FY + 6, long, 7, INKLINE); rect(FX - long / 2 + 2, FY + 8, (long - 4) * Math.max(0, health), 3, foe.boss ? '#ff5a4a' : '#4fd79a'); }
     if (s && at && striker && !fighting.includes(striker)) { ell(g, at[0], at[1], 20, 5, 'rgba(0,0,0,.3)'); g.globalAlpha = Math.min(1, s.t * 4, (OVER - s.t) * 3); figure(striker, 'plain', s.t < 0.7, at[0], Math.round(at[1] - 2 - jump(s.t)), held(s.key, s.t)); write(striker.name.slice(0, 14), at[0], at[1] + 15, '#fff', 10); g.globalAlpha = 1; }
     if (hits) drawWave(g, hits.t, FX, FY, small ? FY - 14 : 262, small ? FY : 334, CLODS[zone]!, small);
@@ -310,19 +317,23 @@ export function createHunt(stage: HTMLElement, o: Options) {
     }
     // What flies from a weapon, over everybody
     const by = !s && !slammed && turn && worn(turn.key).w && cls(turn.key) ? turn : null, ta = by ? swinging() : -1;
-    if (by && ta >= 0 && fighting.some((t) => t.key === by.key)) {
+    if (by && ta >= 0 && !fin && fighting.some((t) => t.key === by.key)) {
       const arm = armIn(by.key), near = arm === 'sword' || arm === 'axe' || arm === 'hammer', wide = !by.ok && !near, [x, y] = spot(by.key); // A shot that misses goes past
       swing(by.key).fx(g, ta, [x + 38, y - 22], [FX - 4 + (wide ? (arm === 'staff' ? 74 : 30) : 0), FY - (small ? 20 * size : 62) - (wide && arm !== 'staff' ? 76 : 0)], worn(by.key).w - 1, !by.ok, clock); g.globalAlpha = 1;
     }
     const up = fighting.filter((t) => mood(t.key) === 'hangs' && !down(t.key)).length; if (up && !small && !s) write(`Nobody is awake. ${up === 1 ? 'One ghost barely hangs' : 'Two ghosts barely hang'} on.`, 200, 150, '#fff', 13);
     if (!fighting.length && !s) write(small ? 'No session is open' : 'No ghost yet. Start a Claude Code session in any folder.', small ? (FX - 60) / 2 : 320, small ? FY - 30 : 190, '#fff', small ? 11 : 14);
-    if (!s && turn?.done && turn.crit && turn.t < turn.rolling + 0.9) {
+    if (fin) {
+      const { k, move, t } = fin, [x, y] = spot(t.key), colours = tint(worn(t.key).w - 1); move.draw(g, { k, x: FX, y: FY - 6, tall: 43 * size, from: [x + 38, y - 22], w: W, h: H, tint: colours, small, calm }); g.globalAlpha = 1;
+      if (k > move.hit && k < move.hit + 0.09 && !calm) rect(0, 0, W, H, 'rgba(255,244,210,.18)');
+      if (k > move.hit) { const pop = Math.max(0, 0.12 - (k - move.hit)) * 5; g.globalAlpha = Math.min(1, (CRIT - k) * 5); write('CRITICAL!', FX, small ? Math.max(16, top - 18) : 156, '#ffd36b', Math.round((small ? 17 : 30) * (1 + pop))); if (!small) write(move.name, FX, 176, colours[0], 16); g.globalAlpha = 1; }
+    } else if (!s && turn?.done && turn.crit && !moveOf(turn) && turn.t < turn.rolling + 0.9) {
       if (turn.t < turn.rolling + 0.15) rect(0, 0, W, H, 'rgba(255,230,140,.35)');
       for (let k = 0; k < 12; k++) { const a = (k * Math.PI) / 6 + clock * 2; for (let r = small ? 26 : 46; r < (small ? 62 : 100); r += 7) rect(FX + Math.cos(a) * r - 2, (small ? FY - 40 : 240) + Math.sin(a) * r * 0.7 - 2, r < 80 ? 5 : 3, r < 80 ? 5 : 3, k % 2 ? '#ffd36b' : '#fff3c4'); }
       write('CRITICAL!', FX, small ? FY - 62 : 168, '#ffd36b', small ? 17 : 30);
     }
     if (game.dice && !small && !s && !slammed) drawDie();
-    for (const f of floats) if (f.t <= 1.4) write(f.text, f.x, f.y - (1.4 - f.t) * 16, f.c);
+    for (const f of floats) if (f.t <= 1.4) write(f.text, f.x, f.y - (1.4 - f.t) * 16, f.c, f.s);
     if (look) drawStrike(g, look);
     if (quested) questBar(quested, !!s && small);
     if (small && !s) { g.font = 'bold 11px Consolas, monospace'; const text = `${fmt(game.money)} gold`, long = g.measureText(text).width; write(text, 8 + long / 2, 15, '#ffd36b'); if (wise.all) { const more = `${wisdom()} Wisdom`; write(more, 20 + long + g.measureText(more).width / 2, 15, '#cfcaff'); } }

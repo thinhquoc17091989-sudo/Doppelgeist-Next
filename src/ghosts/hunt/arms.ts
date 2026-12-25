@@ -147,7 +147,7 @@ const fly = (g: Ctx, t: number, time: number, from: P, to: P, rise: number, long
   if (trail || tier > 2) for (let k = 1; k < 16; k++) { const b = at(Math.max(0, q - k * 0.025)); g.globalAlpha = 1 - k / 16; dot(g, b[0], b[1], 4, s.s[k % 2]!); } g.globalAlpha = 1;
   for (let k = 0; k < long; k += 2) dot(g, p[0] - Math.cos(a) * k, p[1] - Math.sin(a) * k, 3, k < 5 ? s.l : k > long - 8 ? s.g : tier > 2 ? s.m : '#8a5a30');
 };
-const tint = (n: number): [string, string] => STUFF[n]!.s;
+export const tint = (n: number): [string, string] => STUFF[n]!.s;
 export const ARM: Record<ArmKey, Arm> = {
   sword: { time: 1.3, hits: [0.5], draw: (b, n) => sword(b, n), behind: (b, n) => shield(b, n),
     pose: (t) => ({ far: along(t, [0.1, 0], [0.42, 1], [0.75, 1], [1.2, 0]), up: 0, turn: along(t, [0, 0], [0.3, -1.1], [0.42, -1.1], [0.54, 1.5], [0.8, 1.3], [1.1, 0]) }),
