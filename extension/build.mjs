@@ -47,6 +47,7 @@ const INCLUDE = [
   'dev/sessions.mjs',           // the AI sessions on this computer, by folder
   'dev/hunt.mjs',               // the Hunt on the ghosts page: work counted as experience, and the saved game
   'dev/outputs.mjs',            // the mockups and pictures a session made
+  'dev/first.mjs',              // the first session of somebody who has none yet
   'dev/chat.mjs',               // chatting with a session from the watch window
   'dev/backlog.mjs',            // the backlog: its items, on the person's own computer
   'dev/board.mjs',              // the backlog page, and giving an item to a session

@@ -16,21 +16,23 @@ import { monster } from './foes';
 import { allLearned, canTake, CLEAVE_GAIN, COLUMNS, EPIC_GAIN, epicTimes, feat, FEATS, featSlots, fighting as attacking, has, nextFeatLevel, SNEAK_DICE, stanceOf, toPick, TREASURE_GAIN, type FeatKey } from './feats';
 import { card, face, fillHall } from './hall';
 import { charmSign, chest } from './charms';
-import { ARMS, armOf, CLASSES, classOf, namesOf, type ArmKey, type Class } from './classes';
+import { ARMS, armOf, CLASSES, classOf, namesOf, type ArmKey, type Class, type ClassKey } from './classes';
 import { classHero, classPiece, FEET, MID } from './outfits';
 import { adds, begin, belongs, carry, charm, CHARMS, daysOf, NAME_MOST, open as openChest, RANKS, SIZES, TROPHIES_MOST, weak, wear, WEAR as WORN_BY, type CharmKey, type Found, type Quest, type Trophy } from './quest';
 import { sign, wiseSign } from './icons';
 import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, forgeCost, forgeMost, bounty, goldFor, HITS, into, LEVEL_GAIN, might, levelOf, MONSTERS, NEED, perAttack, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WEAR, WISE, type Foe, type Hit, type Mood, type Slot } from './rules';
 import { DARK, dim, dimmed, drawStrike, GONE, jump, LAND, OVER, squash, type Look } from './strike';
+import { HOMES, rebuilt, village } from './village';
 import { drawWave, light, reaches, SLAM, slam, SLAMMED, stone, thrown } from './slam';
-import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, DOWN, healthAt, mend, REST, wound, type Blow, type Life } from './wounds';
+import { DANGERS, gloom, rear, SPENT, WIND, type Danger } from './danger';
+import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, dangerOdds, DOWN, healthAt, mend, REST, wound, type Blow, type Life } from './wounds';
 
 type Gear = Worn & { own: Worn; f?: number; feats?: string[]; stance?: string; epic?: number; charm?: string; /** Its class, and the weapon of that class it chose. */ cls?: string; arm?: string };
 /** `rally` says until when a ghost hits harder; `struck` is the last commit that was dealt with. */
-type Game = { money: number; m: number; hp: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number };
+type Game = { money: number; m: number; hp: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number; /** The village that burned before the first session: how many results had worked by then. */ village?: { from: number } };
 type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'commit' | 'works' | 'wise'; xp: number; way?: string; wise?: number };
 type Wise = { all: number; today: number; most: number; last: { at: number; tool: string; way: string; text: string; wise: number }[] };
-type Answer = { ok: boolean; lead?: boolean; led?: boolean; xp?: Record<string, number>; game?: Partial<Game>; events?: Event[]; wise?: Wise };
+type Answer = { ok: boolean; lead?: boolean; led?: boolean; xp?: Record<string, number>; worked?: number; game?: Partial<Game>; events?: Event[]; wise?: Wise };
 /** `small` is the strip in VS Code: the field alone, as wide and high as its place. */
 type Options = { pick: (key: string) => void; dress: (key: string) => void; say: (text: string) => void; changed: () => void; /** Shows a tool's quest. */ quest: (key: string) => void; small?: boolean };
 type Planned = { id: string; key: string; title: string; kind: string; lane: string; arch: boolean };
@@ -39,7 +41,7 @@ type Planned = { id: string; key: string; title: string; kind: string; lane: str
 let W = 640, H = 360, FLOOR = 232, FX = 490, FY = 298;
 const ROLLING = 1.2;
 /** Up to this many commits strike one by one when the page comes back; older ones strike together. */
-const REPLAY = 3, SHOWN = 'doppelgeist.hunt.shown';
+const REPLAY = 3, SHOWN = 'doppelgeist.hunt.shown', STAND = 'doppelgeist.hunt.houses';
 const PLACES: [number, number][] = [[70, 268], [185, 258], [300, 268], [128, 334], [250, 334]];
 const ZONES: [string, string, string, string][] = [['#1f2b4a', '#2f5a52', '#3f7a52', '#6a4f38'], ['#1b1730', '#33285a', '#46367a', '#3a3350'], ['#2a2140', '#4a3f66', '#55606a', '#4a4438'], ['#3a1a28', '#7a2f2f', '#a8503a', '#3f2a2a']];
 /** What flies up from the ground of each place when the monster lands. */
@@ -76,6 +78,19 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Commits on their way to the monster, the first one in the air. `ns` are their numbers in the log. */
   type Strike = { key: string; text: string; ns: number[]; t: number; done: boolean; damage: number; foe: ReturnType<typeof foeAt>; beaten: boolean; /** It goes for the tool's quest, and the monster in front is only hit along with it. */ boss: boolean };
   let strikes: Strike[] = [];
+  /** The results that worked so far, how far each house of the village stands, and how many the person has seen stand. */
+  let worked = 0, homes: number[] = HOMES.map((_, i) => Number(i < (Number(localStorage.getItem(STAND)) || 0)));
+  /** A first ghost and what it was given, until the saved game is here to take it. */
+  let gift: { key: string; cls?: ClassKey } | null = null;
+  function give(): void {
+    if (!gift || !loaded) return; const { key, cls: k } = gift, c = classOf(k), w = worn(key); gift = null; if (!game.village) { game.village = { from: worked }; homes = HOMES.map(() => 0); localStorage.removeItem(STAND); }
+    if (c && !cls(key)) { w.cls = c.key; w.arm = c.arms[0]; if (!w.own.w) w.w = w.own.w = 1; } dirty = true; void persist(true);
+  }
+  /** The houses, on their way up. One that was built while nobody looked goes up when the page is seen again. */
+  function build(dt: number): void {
+    if (!game.village || small || document.hidden) return; const n = rebuilt(worked, game.village.from), i = homes.findIndex((h, k) => k < n && h < 1); if (i < 0) return; const was = homes[i]!; homes[i] = Math.min(1, was + dt / 2);
+    if (homes[i] === 1) { localStorage.setItem(STAND, String(i + 1)); o.say(i + 1 < HOMES.length ? `It works, so a house stands again: ${i + 1} of ${HOMES.length}` : 'It works, and the whole village stands again'); }
+  }
 
   let wise: Wise = { all: 0, today: 0, most: 10, last: [] };
   /** The Wisdom that is left to pay with. */
@@ -179,13 +194,13 @@ export function createHunt(stage: HTMLElement, o: Options) {
   }
   // ---- the monster strikes back ----
   /** The blow in the air: one roll for each ghost, dealt when the wave reaches it. */
-  let slammed: { t: number; foe: string; hits: (Blow & { key: string; at: number; done: boolean })[] } | null = null, since = 0;
+  let slammed: { t: number; foe: string; /** Its dangerous attack, when it is that. */ danger?: Danger; hits: (Blow & { key: string; at: number; done: boolean })[] } | null = null, since = 0;
   /** When a ghost was thrown, went down or came back, on this page's clock. */
   const threw = new Map<string, number>(), fell = new Map<string, number>(), rose = new Map<string, number>();
   function back(key: string, why: string): void { if (!down(key)) return; game.life![key] = { h: 1 }; rose.set(key, clock); fell.delete(key); dirty = true; note(name(key), why, 'back in the fight', 'xp'); }
   function startSlam(): void {
-    since = 0; turn = null; const foe = foeAt(game.m);
-    slammed = { t: 0, foe: foe.name, hits: party().filter((t) => !down(t.key)).map((t) => ({ ...blow(game.m, foe.boss, guard(t.key), most(t.key)), key: t.key, at: reaches(spot(t.key)[0], FX), done: false })) };
+    since = 0; turn = null; const foe = foeAt(game.m), danger = Math.random() < dangerOdds(game.m, foe.boss) ? DANGERS[foe.art] : undefined, when = (x: number): number => (danger ? danger.at(Math.max(0, Math.min(1, (FX - x) / FX))) : reaches(x, FX));
+    slammed = { t: 0, foe: foe.name, ...(danger ? { danger } : {}), hits: party().filter((t) => !down(t.key)).map((t) => ({ ...blow(game.m, foe.boss, guard(t.key), most(t.key), Math.random, !!danger), key: t.key, at: when(spot(t.key)[0]), done: false })) };
   }
   function slamStep(dt: number): boolean {
     const s = slammed; if (!s) return false; s.t += dt;
@@ -193,10 +208,10 @@ export function createHunt(stage: HTMLElement, o: Options) {
       h.done = true; const asleep = mood(h.key) === 'sleeps', [x, y] = spot(h.key), seen = onField().some((t) => t.key === h.key); dirty = true; if (down(h.key)) continue;
       const dead = h.ok && wound(life(h.key), h.damage / most(h.key), asleep); if (h.ok) threw.set(h.key, clock); if (dead) { fell.set(h.key, clock); rose.delete(h.key); }
       if (seen) float(h.ok ? `-${asleep ? Math.ceil(h.damage / 2) : h.damage}` : 'BLOCKED', x, y - (small ? 60 : 102), h.ok ? '#ff8a7a' : '#d5dcff');
-      note(`${s.foe} → ${name(h.key)}`, `d20 ${h.roll} ${signed(h.aim)} = ${h.roll + h.aim} vs AC ${h.ac}`, h.ok ? `${h.crit ? 'NATURAL 20' : 'hit'}: ${asleep ? `${Math.ceil(h.damage / 2)} damage, it sleeps` : `${h.damage} damage`}${dead ? ', and it is down' : ''}` : 'blocked', h.ok ? 'miss' : 'hit');
+      note(`${s.foe}${s.danger ? `, ${s.danger.name}` : ''} → ${name(h.key)}`, `d20 ${h.roll} ${signed(h.aim)} = ${h.roll + h.aim} vs AC ${h.ac}`, h.ok ? `${h.crit ? 'NATURAL 20' : 'hit'}: ${asleep ? `${Math.ceil(h.damage / 2)} damage, it sleeps` : `${h.damage} damage`}${dead ? ', and it is down' : ''}` : 'blocked', h.ok ? 'miss' : 'hit');
       if (dead && !small) o.say(`${name(h.key)} is down. ${mood(h.key) === 'works' ? 'Its working session brings it back soon' : 'A working session brings it back faster'}`);
     }
-    if (s.t >= SLAMMED) slammed = null; return true;
+    if (s.t >= (s.danger ? SPENT : SLAMMED)) slammed = null; return true;
   }
   /** Everybody heals, and those who are down come nearer to being back. */
   function rest(dt: number): void { for (const [key, l] of Object.entries(game.life ?? {})) { const t = tools.find((x) => x.key === key); if (!t) continue; const was = !!l.down; mend(l, dt, mood(key), working(t)); if (was && !l.down) { rose.set(key, clock); fell.delete(key); note(t.name, 'resurrected', 'back in the fight', 'xp'); } } }
@@ -274,13 +289,14 @@ export function createHunt(stage: HTMLElement, o: Options) {
     const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, fin = finishing(), ends = fin?.t.beaten ? fin.t.foe : undefined, foe = flat && flat.t < GONE ? flat.foe : ends ?? foeAt(game.m), sizeOf = (boss: boolean): number => (boss ? 4 : 3) - (small ? (H < 200 && boss ? 2 : 1) : 0), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), zone = Math.floor(((flat && flat.t < GONE && flat.beaten) || ends ? game.m - 1 : game.m) / 6) % ZONES.length;
     const striker = s && tools.find((t) => t.key === s.key), at = s ? spot(s.key) : null;
     const look: Look | null = s && at ? { t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, ...(s.boss ? { to: [BX(), FLOOR] as [number, number], tall: 43 * bossSize() - SINK * (small ? 0.5 : 1), damage: `-${WORN_BY.commit * s.ns.length}`, mark: (small ? [BX(), 58] : [BX() - 104, 140]) as [number, number] } : { to: [FX, FY - 6] as [number, number], tall: 43 * sizeOf(s.foe.boss), damage: `-${fmt(s.damage)}` }) } : null;
-    scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (look) dim(g, look); if (fin) { g.globalAlpha = dusk(fin.k); rect(0, 0, W, H, DARK); g.globalAlpha = 1; } stage.style.background = look || fin ? `color-mix(in srgb, ${DARK} ${Math.round(100 * (look ? dimmed(look.t) : dusk(fin!.k)))}%, ${ZONES[zone]![0]})` : ZONES[zone]![0];
+    scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (game.village && !small && (zone === 0 || homes.some((h) => h < 1))) village(g, FLOOR, homes, clock); if (look) dim(g, look); if (slammed?.danger && !s) { g.globalAlpha = gloom(slammed.t); rect(0, 0, W, H, DARK); g.globalAlpha = 1; } const veil = !s && slammed?.danger?.veil?.(slammed.t); if (fin) { g.globalAlpha = dusk(fin.k); rect(0, 0, W, H, DARK); g.globalAlpha = 1; } const dark = look ? dimmed(look.t) : fin ? dusk(fin.k) : slammed?.danger && !s ? gloom(slammed.t) : 0; const sky = dark ? `color-mix(in srgb, ${DARK} ${Math.round(100 * dark)}%, ${ZONES[zone]![0]})` : ZONES[zone]![0]; stage.style.background = veil ? `color-mix(in srgb, ${veil[0]} ${(100 * veil[1]).toFixed(1)}%, ${sky})` : sky;
     g.save(); if (s && s.t > LAND && s.t < LAND + 0.4 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 14 * (LAND + 0.4 - s.t)), Math.round(Math.cos(clock * 80) * 10 * (LAND + 0.4 - s.t)));
-    if (slammed && !s && slammed.t > SLAM && slammed.t < SLAM + 0.3 && !calm) g.translate(0, Math.round(Math.sin(clock * 90) * 12 * (SLAM + 0.3 - slammed.t)));
+    if (slammed?.danger && !s && slammed.t > WIND && slammed.t < WIND + 0.9 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 6 * (WIND + 0.9 - slammed.t)), Math.round(Math.cos(clock * 80) * 7 * (WIND + 0.9 - slammed.t)));
+    if (slammed && !slammed.danger && !s && slammed.t > SLAM && slammed.t < SLAM + 0.3 && !calm) g.translate(0, Math.round(Math.sin(clock * 90) * 12 * (SLAM + 0.3 - slammed.t)));
     if (fin && fin.k > fin.move.hit && fin.k < fin.move.hit + 0.3 && !calm) { const much = fin.move.shake * (small ? 0.5 : 1) * (1 - (fin.k - fin.move.hit) / 0.3); g.translate(Math.round(Math.sin(clock * 95) * much), Math.round(Math.cos(clock * 80) * much * 0.7)); }
     if (s?.boss) boss(quested, s); // In front of the trees for once
     // Some monsters float
-    const pain = fin ? painOf(armIn(fin.t.key), fin.k, calm) : null, part = size / 3, hits = s ? null : slammed, img = monster(foe.art, frame, size), [wide, tall, leap] = flat?.done && flat.t < GONE ? [...squash(flat.t, flat.beaten), 0]  : hits ? slam(hits.t, img.height) : pain ? [pain.wide, pain.tall, Math.round(pain.dy * part)] : [1, 1, 0], push = pain ? Math.round(pain.dx * part) : 0, lift = [1, 7, 12].includes(foe.art) && (tall === 1 || hits || pain) ? Math.round((small ? -12 : -26) + Math.sin(clock * 3) * (small ? 4 : 8)) : 0;
+    const pain = fin ? painOf(armIn(fin.t.key), fin.k, calm) : null, part = size / 3, hits = s ? null : slammed, img = monster(foe.art, frame, size), [wide, tall, leap] = flat?.done && flat.t < GONE ? [...squash(flat.t, flat.beaten), 0]  : hits ? (hits.danger ? rear : slam)(hits.t, img.height) : pain ? [pain.wide, pain.tall, Math.round(pain.dy * part)] : [1, 1, 0], push = pain ? Math.round(pain.dx * part) : 0, lift = [1, 7, 12].includes(foe.art) && (tall === 1 || hits || pain) ? Math.round((small ? -12 : -26) + Math.sin(clock * 3) * (small ? 4 : 8)) : 0;
     ell(g, FX, FY - 6, 20 * size, 4 * size, 'rgba(0,0,0,.3)'); if (flat?.beaten && flat.t < GONE) g.globalAlpha = Math.min(1, (GONE - flat.t) * 4); if (ends) g.globalAlpha = Math.min(1, Math.max(0, (CRIT - 0.1 - fin!.k) * 4)); if (foe.hue || pain?.lit) g.filter = `${foe.hue ? `hue-rotate(${foe.hue}deg)` : ''}${pain?.lit ? ' brightness(2.6) saturate(.4)' : ''}`;
     if (pain?.split) for (const side of [0, 1]) { const half = img.width / 2, gap = Math.round((side ? 1 : -1) * pain.split * part); g.drawImage(img, half * side, 0, half, img.height, Math.round(FX - half + half * side + gap), FY + lift - img.height, half, img.height); }
     else g.drawImage(img, Math.round(FX + push - (img.width * wide) / 2), Math.round(FY + lift + leap - img.height * tall), Math.round(img.width * wide), Math.round(img.height * tall)); g.filter = 'none'; g.globalAlpha = 1;
@@ -289,7 +305,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (!flat || flat.t > OVER - 0.1) { rect(FX - long / 2, top, long, small ? 7 : 10, INKLINE); rect(FX - long / 2 + 2, top + 2, (long - 4) * Math.max(0, health), small ? 3 : 6, foe.boss ? '#ff5a4a' : '#4fd79a'); write(small ? `${foe.name} ${Math.ceil(health * 100)}%` : `${foe.name}  ${fmt(hp)} HP · AC ${foe.ac}`, FX, top - 5, '#fff'); }
     else if (flat.done) { rect(FX - long / 2, FY + 6, long, 7, INKLINE); rect(FX - long / 2 + 2, FY + 8, (long - 4) * Math.max(0, health), 3, foe.boss ? '#ff5a4a' : '#4fd79a'); }
     if (s && at && striker && !fighting.includes(striker)) { ell(g, at[0], at[1], 20, 5, 'rgba(0,0,0,.3)'); g.globalAlpha = Math.min(1, s.t * 4, (OVER - s.t) * 3); figure(striker, 'plain', s.t < 0.7, at[0], Math.round(at[1] - 2 - jump(s.t)), held(s.key, s.t)); write(striker.name.slice(0, 14), at[0], at[1] + 15, '#fff', 10); g.globalAlpha = 1; }
-    if (hits) drawWave(g, hits.t, FX, FY, small ? FY - 14 : 262, small ? FY : 334, CLODS[zone]!, small);
+    if (hits && !hits.danger) drawWave(g, hits.t, FX, FY, small ? FY - 14 : 262, small ? FY : 334, CLODS[zone]!, small);
     for (const t of [...fighting].sort((a, b) => spot(a.key)[1] - spot(b.key)[1])) {
       const [x, y] = spot(t.key), its = s?.key === t.key ? s : undefined, mine = !s && turn?.key === t.key, swung = its ? its.t < 0.7 || (its.t > LAND && its.t < LAND + 0.5) : !!mine && turn!.done && turn!.t < turn!.rolling + 0.45, weapon = worn(t.key).w, kind = cls(t.key), ta = kind ? (its ? held(t.key, its.t) : mine ? swinging() : -1) : -1, pose = kind && !its && ta >= 0 ? swing(t.key).pose(ta) : null, lunge = pose ? pose.far * Math.max(0, FX - 20 * size - 32 - x) : !kind && swung && !its && weapon !== 4 && weapon !== 6 ? 34 : 0, is = mood(t.key), asleep = is === 'sleeps', gone = down(t.key) && !its, dying = gone ? Math.min(1, (clock - (fell.get(t.key) ?? -9)) / 0.8) : 0, up = clock - (rose.get(t.key) ?? -9);
       ell(g, x, y, 20, 5, 'rgba(0,0,0,.3)'); if (t.key === selected) ell(g, x, y + 1, 26, 7, 'rgba(255,211,107,.55)');
@@ -315,6 +331,9 @@ export function createHunt(stage: HTMLElement, o: Options) {
       const left = hot ? (game.rally![t.key]! - Date.now()) / RALLY : Math.max(0, ...t.sessions.filter((v) => v.live && v.state === 'needs').map((v) => 1 - (Date.now() - waitsSince(v)) / QUICK));
       if (left > 0) { rect(x - 25, y - (small ? 74 : 94), 50, 5, INKLINE); rect(x - 24, y - (small ? 73 : 93), 48 * Math.min(1, left), 3, hot ? '#ffb04a' : '#ff9a4a'); }
     }
+    if (hits?.danger) {
+      const k = hits.t, d = hits.danger; if (veil) { g.globalAlpha = veil[1]; rect(-20, -20, W + 40, H + 40, veil[0]); g.globalAlpha = 1; } d.draw(g, { k, x: FX, y: FY + lift, s: size, to: hits.hits.map((h) => spot(h.key)), w: W, h: H, small }); g.globalAlpha = Math.min(1, k * 5, Math.max(0, (SPENT - k) * 3)); write(d.name, FX, small ? Math.max(16, top - 18) : 78, '#ff8a4a', small ? 15 : 26); g.globalAlpha = 1;
+    }
     // What flies from a weapon, over everybody
     const by = !s && !slammed && turn && worn(turn.key).w && cls(turn.key) ? turn : null, ta = by ? swinging() : -1;
     if (by && ta >= 0 && !fin && fighting.some((t) => t.key === by.key)) {
@@ -322,7 +341,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
       swing(by.key).fx(g, ta, [x + 38, y - 22], [FX - 4 + (wide ? (arm === 'staff' ? 74 : 30) : 0), FY - (small ? 20 * size : 62) - (wide && arm !== 'staff' ? 76 : 0)], worn(by.key).w - 1, !by.ok, clock); g.globalAlpha = 1;
     }
     const up = fighting.filter((t) => mood(t.key) === 'hangs' && !down(t.key)).length; if (up && !small && !s) write(`Nobody is awake. ${up === 1 ? 'One ghost barely hangs' : 'Two ghosts barely hang'} on.`, 200, 150, '#fff', 13);
-    if (!fighting.length && !s) write(small ? 'No session is open' : 'No ghost yet. Start a Claude Code session in any folder.', small ? (FX - 60) / 2 : 320, small ? FY - 30 : 190, '#fff', small ? 11 : 14);
+    if (!fighting.length && !s && small) write('No session is open', (FX - 60) / 2, FY - 30, '#fff', 11);
     if (fin) {
       const { k, move, t } = fin, [x, y] = spot(t.key), colours = tint(worn(t.key).w - 1); move.draw(g, { k, x: FX, y: FY - 6, tall: 43 * size, from: [x + 38, y - 22], w: W, h: H, tint: colours, small, calm }); g.globalAlpha = 1;
       if (k > move.hit && k < move.hit + 0.09 && !calm) rect(0, 0, W, H, 'rgba(255,244,210,.18)');
@@ -541,7 +560,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
         // A page that leads keeps its own game; one that follows, or just took over, has the saved one
         if (at === touched && !unsaved) { if (!loaded || !leads || !a.lead) { const l = game.gear; game = { ...fresh(), ...a.game }; game.gear = into(l, game.gear); show.checked = game.dice; if (!loaded) turn = null; loaded = true; dirty = false; const away = a.lead && game.at ? (Date.now() - game.at) / 1000 : 0; if (away > 30) rest(away); } leads = !!a.lead; }
         const before = Object.fromEntries(Object.keys(a.xp ?? {}).map((k) => [k, level(k)])), had = Object.keys(xp).length > 0;
-        xp = a.xp ?? {}; if (a.wise) wise = a.wise;
+        xp = a.xp ?? {}; worked = a.worked ?? 0; give(); if (a.wise) wise = a.wise;
         const all = (a.events ?? []).filter((e) => e.n > shown), first = !shown; if (all.length) { shown = all.at(-1)!.n; localStorage.setItem(SHOWN, String(shown)); }
         if (leads) for (const e of all) { const q = quest(e.tool); if (e.what === 'test' && q && belongs(q, e.n) && e.n > (q.tested ?? 0)) { wear(q, 'test'); q.tested = e.n; dirty = true; } }
         const commits = all.filter((e) => e.what === 'commit');
@@ -569,7 +588,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     const key = questShown(), bx = BX(); if (key && (y < (small ? 24 : 40) || (Math.abs(x - bx) < 24 * bossSize() && y < FLOOR) || (quest(key)?.chest && Math.abs(x - CHEST()) < 40 && y > FLOOR))) o.quest(key);
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) void persist(); });
-  let last = performance.now(), saved = 0, filled = 0;
+  let last = performance.now(), drew = last, saved = 0, filled = 0;
   window.setInterval(() => {
     const now = performance.now(); let left = Math.min(30, (now - last) / 1000); last = now; // A window in the back is slowed: it catches up
     if (!loaded) { paint(); return; }
@@ -577,7 +596,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     while (left > 0) { step(Math.min(0.25, left)); left -= 0.25; }
     if (saved > 5) { saved = 0; void persist(); }
     if (document.hidden) return;
-    paint();
+    build(Math.min(0.1, (now - drew) / 1000)); drew = now; paint();
     const a = rate(); gold.textContent = `${fmt(game.money)} gold`; purse.textContent = `${wisdom()} Wisdom`;
     info.textContent = a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}` : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
     canvas.setAttribute('aria-label', `${party().map((t) => `${t.name}, level ${level(t.key)}, ${down(t.key) ? 'down' : { works: 'working', waits: 'waiting for you', hangs: 'barely awake', sleeps: 'asleep' }[mood(t.key)]}`).join('; ')} fighting ${foeAt(game.m).name}`);
@@ -596,6 +615,8 @@ export function createHunt(stage: HTMLElement, o: Options) {
     level,
     /** How many things a tool's ghost has waiting to be chosen: feats, and its class. */
     toPick: (key: string): number => toPick(game.gear[key] ?? {}, level(key)) + (loaded && !cls(key) ? 1 : 0),
+    /** The first session of a person: its village has burned. With a class its ghost gets that, and a first weapon as a gift. */
+    begin(key: string, cls?: ClassKey): void { gift = { key, ...(cls ? { cls } : {}) }; give(); },
     character,
     quest: questOf,
     /** Whether a tool's quest waits for the person: worn down, or with a chest to open. */

@@ -3,6 +3,7 @@ import { $, again, button, drawn, el, openWatch, typing, type Answer, type Tool 
 import { wordDiff } from '../core/compare';
 import { openProject } from './setup';
 import { rail } from './rail';
+import { emptyStart } from './start';
 import { portrait } from './sprite';
 
 type State = 'changed' | 'draft' | 'agreed' | 'building' | 'untested' | 'works';
@@ -36,14 +37,14 @@ const bar = rail({ mode: 'reqs', tool: () => only, busy: () => !!picked, feeds: 
 function draw(force = false): void {
   if (picked && !one()) { picked = ''; editing = false; } bar.draw(); const here = shown === only && !!got.file, l = items();
   again($('tools'), [tools.map((t) => [t.key, t.name, t.look, t.state, t.hidden, t.project?.reqs]), only], () => tools.filter((t) => !t.hidden).map((t) => { const q = t.project?.reqs, b = button('', () => show(t.key), q?.n ? 'tab' : 'tab none'); b.dataset.k = `tab ${t.key}`; b.title = t.folder; b.setAttribute('aria-pressed', String(t.key === only)); b.append(portrait(t.look, t.state), t.name); if (q?.need) { const i = el('i', '', String(q.need)); i.title = `${q.need} need you`; b.append(i); } return b; }));
-  $('bar').hidden = !here && !choosing; $('filters').hidden = $('find').hidden = !l.length;
+  $('tools').parentElement!.hidden = shown === only && !tools.length; $('bar').hidden = !here && !choosing; $('filters').hidden = $('find').hidden = !l.length;
   again($('filters'), [filter, FILTERS.map(([, f]) => l.filter(f).length)], () => FILTERS.map(([n, f], i) => { const b = button(n, () => { filter = i; draw(true); }, i === 1 ? 'hot' : ''); b.dataset.k = `filter ${n}`; b.setAttribute('aria-pressed', String(i === filter)); b.append(el('b', '', String(l.filter(f).length))); return b; }));
   again($('list'), [got, picked, filter, find, choosing, offline, shown === only, tool()?.name], list, force);
   const box = $('one'), r = one(); box.hidden = !r; if (!r) { drawn.delete(box); box.replaceChildren(); return; } if (force || !typing(box)) again(box, [r, editing, sure, got.features], () => (editing ? form(r) : panel(r)), force);
 }
 
 function list(): Node[] {
-  if (offline) return [el('p', 'empty', GONE)]; if (shown !== only) return [el('p', 'empty', 'Loading…')]; const t = tool(); if (!t) return [el('p', 'empty', 'Your projects appear here: every folder you use with Claude Code. Start a session in one first.')];
+  if (offline) return [el('p', 'empty', GONE)]; if (shown !== only) return [el('p', 'empty', 'Loading…')]; const t = tool(); if (!t) return [tools.length ? el('p', 'empty', 'All your ghosts are hidden. Show one again under All ghosts.') : emptyStart('What each project must do stands here.')];
   const d = got.drafting, out: Node[] = d ? [el('div', 'note', el('span', '', el('b', '', d.asks ? 'The session that writes them asks you something. ' : 'A session is writing the requirements. '), d.asks ? '' : d.step), keyed(button(d.asks ? 'Answer it' : 'Watch', () => chat(d.id)), 'drafting'))] : [];
   if (!items().length) return [...out, ...(d ? [] : [begin(t)])];
   const l = items().filter((r) => FILTERS[filter]![1](r) && `${r.id} ${r.title} ${r.words}`.toLowerCase().includes(find.toLowerCase())); if (!l.length) return [...out, el('p', 'empty', 'None of them fits. Choose All to see every one.')];

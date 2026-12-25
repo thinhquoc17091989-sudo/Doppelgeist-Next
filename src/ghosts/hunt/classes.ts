@@ -13,7 +13,7 @@ export const CLASSES: Class[] = [
     hats: ['Kettle Hat', 'Ironhorn Helm', 'Lionplume Helm', 'Sovereign Crown', 'Dawnfire Halo'], armors: ["Tanner's Jerkin", 'Linkguard Mail', 'Bastion Plate', 'Wyrmscale Aegis', 'Sunforged Plate'] },
   { key: 'ranger', name: 'Ranger', say: 'Misses less often', gain: '+1 to hit', health: 1, ac: 0, aim: 1, damage: 1, arms: ['short', 'long', 'cross'],
     hats: ['Crimson Scout Cap', 'Greenwood Hood', 'Hawkfeather Hat', 'Antler Hood', 'Moonleaf Crown'], armors: ['Patchwork Vest', 'Trailworn Leather', 'Hawkwing Cloak', 'Frostfur Coat', 'Starfall Cloak'] },
-  { key: 'mage', name: 'Mage', say: 'Hits the hardest', gain: '+20% damage, 20% less health', health: 0.8, ac: 0, aim: 0, damage: 1.2, arms: ['wand', 'staff', 'sphere'],
+  { key: 'mage', name: 'Mage', say: 'Hits the hardest', gain: '+15% damage, 20% less health', health: 0.8, ac: 0, aim: 0, damage: 1.15, arms: ['wand', 'staff', 'sphere'],
     hats: ['Novice Cap', 'Starweaver Hat', 'Crooked Witch Hat', 'Rime Circlet', 'Third Eye Halo'], armors: ['Novice Robe', 'Astral Robe', 'Runebound Robe', 'Emberweave Robe', 'Nebula Mantle'] }];
 export const classOf = (key: string | undefined): Class | undefined => CLASSES.find((c) => c.key === key);
 

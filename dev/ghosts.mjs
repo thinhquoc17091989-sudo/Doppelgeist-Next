@@ -13,6 +13,7 @@ import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
 import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, yieldTo } from './chat.mjs';
 import { countWork, earnWisdom, LED, saveGame } from './hunt.mjs';
+import { firstOf, pickFolder, startFirst } from './first.mjs';
 import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
 import { keepRule } from './rules.mjs';
 import { renameSession, withNames } from './names.mjs';
@@ -129,6 +130,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     if (v) { res.writeHead(200, v.headers); res.end(v.body); } else send(404, { ok: false, hint: 'That file is gone.' }); return true;
   }
   if (path === '/api/ghosts/hunt' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams; send(200, { ok: true, ...countWork({ tools, home: options.home, me: (q.get('me') ?? '').slice(0, 40), rank: Number(q.get('rank')) || 0, after: q.has('after') ? Number(q.get('after')) || 0 : undefined, ...options.hunt }) }); return true; }
+  if (path === '/api/ghosts/first' && req.method === 'GET') { const id = new URL(req.url, 'http://x').searchParams.get('id'); send(200, { ok: true, ...firstOf({ ...options, root }), note: id ? chatOf(id).note : '' }); return true; }
   if (path === '/api/ghosts/maps' && req.method === 'GET') { // Every map, for the page of all of them; this project's too when it has no ghost
     const l = tools.filter((t) => !t.hidden).map((t) => ({ key: t.key, name: t.name, folder: t.folder })); if (!tools.some((t) => keyOf(t.folder) === keyOf(root))) l.push({ key: keyOf(root), name: basename(root), folder: root, own: true });
     send(200, { ok: true, maps: l.flatMap(({ folder, ...t }) => { const m = mapOf(folder); return m ? [{ ...t, ...m }] : []; }) }); return true;
@@ -146,6 +148,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
   let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
   if (path === '/api/ghosts/hunt') { let hint; try { hint = saveGame(body.game, { me: String(body.me ?? '').slice(0, 40), force: body.force === true, ...options.hunt }); } catch (e) { hint = `The game could not be saved: ${e.message}`; } send(200, hint ? { ok: false, led: hint === LED, hint } : { ok: true }); return true; }
+  if (path === '/api/ghosts/first/pick' || path === '/api/ghosts/first/start') { const r = path.endsWith('pick') ? await pickFolder(options.first) : startFirst(body, { ...options, root }); send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/pictures') { let r; try { r = savePictures(body.pictures, options.pictures); } catch (e) { r = { hint: `The picture could not be saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/review') { // Whether the result of a session works for you, the lines it changed, or a test of them
     const id = String(body.id ?? ''), t = tools.find((x) => x.sessions.some((y) => y.id === id)); if (!t) { send(200, { ok: false, hint: 'That session is gone.' }); return true; }

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the first time</title>
+<style>
+  :root { --bg: #f7f6f2; --panel: #fff; --line: #e3e1d8; --text: #1b1c20; --muted: #65676f; --hot: #e8590c; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  button, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 13px; } button { cursor: pointer; }
+  button:hover { border-color: #b9b6aa; } :focus-visible { outline: 2px solid #2f6fc4; outline-offset: 2px; }
+  button.main { background: var(--text); color: #fff; border-color: var(--text); font-weight: 600; } button:disabled { opacity: .4; cursor: default; }
+  [aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+  canvas { image-rendering: pixelated; display: block; } h1 { font-size: 21px; line-height: 1.25; margin: 0 0 6px; } p { margin: 0 0 16px; color: var(--muted); }
+  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); } .top b { margin-right: 10px; } .top .gap { flex: 1; }
+  .page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  .field { min-height: 0; background: #1f2b4a; } .field canvas { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+  .side { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 28px 24px; }
+  .does { display: flex; flex-wrap: wrap; gap: 8px; } textarea { width: 100%; min-height: 84px; resize: vertical; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 0 0 16px; } .row canvas { width: 72px; } .row b, .row small { display: block; } .row small { color: #1d7a50; font-size: 13px; }
+  ol { list-style: none; margin: 0; padding: 0; } li { display: grid; grid-template-columns: 26px 1fr auto; gap: 0 10px; padding: 14px 0; border-top: 1px solid var(--line); } li > i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #c9c6ba; font: 700 12px/18px "Segoe UI", sans-serif; text-align: center; }
+  li.now > i { border-color: var(--hot); color: var(--hot); } li.done > i { background: #1d7a50; border-color: #1d7a50; color: #fff; } li em { font-style: normal; color: #a8480a; font-weight: 600; } li.later { color: var(--muted); } li .body { grid-column: 2 / -1; padding-top: 10px; }
+  .all { flex: 1; overflow: auto; padding: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .shot { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-height: 250px; display: flex; flex-direction: column; } .shot > span { padding: 9px 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .shot > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 14px 20px 22px; } .shot canvas { width: 117px; } .shot p { max-width: 38ch; margin: 2px 0 14px; color: var(--text); } .shot .does { justify-content: center; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: 340px; } dialog::backdrop { background: rgba(20, 20, 30, .4); } dialog button { display: block; width: 100%; text-align: left; margin-top: 8px; }
+  @media (max-width: 860px) { body { height: auto; } .page, .all { grid-template-columns: 1fr; } .field { height: 320px; } .side { border-left: 0; } }
+</style>
+</head>
+<body>
+<div class="top"><b>Mockup: the first time</b><span id="tabs" class="does"></span><span class="gap"></span><button id="again">Start over</button></div>
+<main class="page" id="page"><div class="field"><canvas id="field" width="640" height="400" role="img" aria-label="A ghost and a green slime in a forest at night"></canvas></div><aside class="side" id="side"></aside></main>
+<main class="all" id="all" hidden></main>
+<dialog id="pick" aria-label="Choose a folder"><h1>Choose a folder</h1><p>The real one opens your computer’s own folder window.</p><div id="folders"></div></dialog>
+<script src="idle-class-art.js"></script>
+<script>
+const { hero, WEAPONS, FOOT, MID, monster, ell, INKLINE, tick } = Hunt;
+const $ = (id) => document.getElementById(id), el = (tag, cls = '', ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+const button = (text, f, cls = '') => { const b = el('button', cls, text); b.onclick = f; return b; };
+const TABS = ['1 · Wake your ghost', '2 · Practice fight', '3 · First quest', 'Other pages', 'Special cases'], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let tab = 0, step = 0, folder = '', wish = '', cls = null, gold = 0, checked = false, clock = 0, since = 0, hurt = 0; // step: 0 nothing yet, 1 a folder is chosen, 2 the session works
+
+// ---- what the person does ----
+const reset = () => { step = 0; folder = wish = ''; cls = null; gold = 0; checked = false; since = hurt = 0; draw(); };
+const choose = (name) => { $('pick').close(); folder = name; step = 1; gold += 25; if (tab > 2) tab = 0; draw(); $('side').querySelector('textarea')?.focus(); };
+const ways = () => el('div', 'does', button('Start in my-app', () => choose('my-app'), 'main'), button('Another folder…', () => $('pick').showModal()));
+const ask = () => { const t = el('textarea'); t.placeholder = 'Add a dark mode'; t.ariaLabel = `What should Claude do in ${folder}?`; const go = button('Start', () => { wish = t.value.trim() || t.placeholder; step = 2; gold += 25; since = 0; draw(); }, 'main'); return el('div', '', t, el('div', 'does', go, button('Back', reset))); };
+const row = () => { const c = still(cls, false); return el('div', 'row', c, el('div', '', el('b', '', folder), el('small', '', `Works on “${wish.slice(0, 60)}”`))); };
+const classes = () => el('div', 'does', ...['fighter', 'ranger', 'mage'].map((k) => { const b = button(k[0].toUpperCase() + k.slice(1), () => { cls = k; since = 0; draw(); }); b.setAttribute('aria-pressed', cls === k); return b; }));
+const works = () => [row(), el('h1', '', cls ? 'Your ghost is ready' : 'Choose its class'), el('p', '', cls ? 'It fights as long as Claude works.' : 'It keeps the class for good.'), ...(cls ? [] : [classes()])];
+
+function side() {
+  if (tab === 2) {
+    const steps = [['Choose a project', () => ways()], ['Say what to build', () => ask()], ['Check the result', () => el('div', 'does', button('It works', () => { checked = true; gold += 50; draw(); }, 'main'))]], at = checked ? 3 : step;
+    const list = el('ol', '', ...steps.map(([name, body], i) => { const li = el('li', i < at ? 'done' : i === at ? 'now' : 'later', el('i', '', i < at ? '✓' : String(i + 1)), el('b', '', name), el('em', '', `${i === 2 ? 50 : 25} gold`)); if (i === at) li.append(el('div', 'body', body())); return li; }));
+    return [el('h1', '', checked ? 'Quest done' : 'Your first quest'), el('p', '', checked ? `You have ${gold} gold for your first gear.` : 'Three steps to your first gear.'), list];
+  }
+  if (step === 2) return works();
+  if (step === 1) return [el('h1', '', `What should Claude do in ${folder}?`), el('p', '', 'Your ghost fights while Claude works.'), ask()];
+  return tab ? [el('h1', '', 'This is a practice fight'), el('p', '', 'Your own ghost fights while Claude works on your project.'), ways()] : [el('h1', '', 'Wake your first ghost'), el('p', '', 'Every project has one. It fights while Claude works.'), ways()];
+}
+// ---- pictures ----
+/** A ghost standing still, for lists and empty pages. */
+function still(kind, asleep) { const c = el('canvas'); const wide = kind ? 132 : 78, tall = kind ? 105 : 66; c.width = wide; c.height = tall; const x = c.getContext('2d'); if (asleep) x.filter = 'grayscale(.85)'; x.drawImage(hero('lantern', kind, kind ? WEAPONS.find((w) => w.cls === kind) : null, -1, asleep ? 'rest' : 'plain'), wide / 2 - MID, tall - 4 - FOOT); return c; }
+const shot = (title, text, asleep, ...does) => el('section', 'shot', el('span', '', title), el('div', '', still(null, asleep), el('p', '', text), el('div', 'does', ...does)));
+const same = () => [...ways().children];
+function gallery() {
+  return tab === 3 ? [shot('Sessions', 'Your chats with Claude appear here.', true, ...same()), shot('Backlog', 'Keep ideas and bugs for later here.', true, ...same()), shot('Requirements', 'What each project must do stands here.', true, ...same()), shot('Architecture', 'A map of each project appears here.', true, ...same())]
+    : [shot('Claude Code is not installed', 'Your ghost needs Claude Code to wake up.', true, button('Install Claude Code', reset, 'main'), button('Check again', reset)), shot('No folder is open in VS Code', 'Wake your first ghost.', true, button('Choose a folder', () => $('pick').showModal(), 'main')),
+      shot('Projects, but nothing for seven days', 'my-app sleeps since 12 December.', true, button('Wake my-app', () => choose('my-app'), 'main'), button('Another folder…', () => $('pick').showModal())), shot('The session could not start', 'Claude did not start in my-app. You are not signed in.', false, button('Sign in', () => choose('my-app'), 'main'), button('Try again', () => choose('my-app')))];
+}
+const g = $('field').getContext('2d'), W = 640, H = 400, F = 288, rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+const write = (t, x, y, c, size = 11) => { g.font = `bold ${size}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = INKLINE; g.fillText(t, x + 1, y + 1); g.fillStyle = c; g.fillText(t, x, y); };
+function paint() {
+  rect(0, 0, W, H, '#1f2b4a'); for (let i = 0; i < 60; i++) rect((i * i * 41 + i * 97) % W, (i * 53) % 187, 1, 1, i % 9 === Math.floor(clock * 3) % 9 ? '#fff' : '#8a84b8');
+  ell(g, 560, 50, 22, 22, '#f6ecc4'); for (let i = 0; i < 8; i++) ell(g, i * 100, F, 80, 60 + ((i * 37) % 40), '#2f5a52');
+  for (let i = 0; i < 9; i++) { const x = (i * 86 + 20) % W, h = 60 + ((i * 29) % 50); for (let j = 0; j < 4; j++) for (let k = 0; k < 14; k++) rect(x - k * (1 + j * .4), F - h + j * 16 + k, k * (2 + j * .8) + 2, 1, '#3f7a52'); rect(x - 2, F - 18, 6, 24, '#4a382c'); }
+  rect(0, F, W, H - F, '#6a4f38'); rect(0, F, W, 5, '#6cc256'); for (let i = 0; i < 139; i++) rect((i * i * 31 + i * 83) % W, F + 8 + ((i * 47) % (H - F - 8)), 3, 2, 'rgba(0,0,0,.18)');
+  const practice = tab === 1 && step === 0, fights = practice || step === 2, asleep = !fights && step === 0, kind = practice ? 'fighter' : cls, arm = kind ? WEAPONS.find((w) => w.cls === kind) : null, x = 190, y = 346, FX = 470, FY = 352;
+  const round = 2.6, t = fights ? since % round : -1, time = arm ? arm.time : .7, on = t >= 0 && t < time, hit = arm ? arm.hits[0] : .35, struck = fights && t > hit && t < hit + .25, pose = on ? (arm ? arm.pose(t) : { far: 0, up: 0 }) : { far: 0, up: 0 }, jab = on && !arm ? Math.sin((t / time) * Math.PI) : 0;
+  const foe = monster(0, Math.floor(clock * 2.5) % 2, 3), wide = struck ? 1.12 : 1, tall = struck ? .88 : 1, n = fights ? Math.floor(since / round) + (t > hit ? 1 : 0) : 0, left = Math.max(1, 25 - (n * 3) % 25);
+  ell(g, FX, FY - 6, 60, 12, 'rgba(0,0,0,.3)'); g.drawImage(foe, FX - foe.width * wide / 2, FY - foe.height * tall, foe.width * wide, foe.height * tall);
+  if (fights) { rect(FX - 100, 188, 200, 10, INKLINE); rect(FX - 98, 190, 196 * left / 25, 6, '#4fd79a'); write(`Dust Slime  ${left} HP`, FX, 183, '#fff'); }
+  const gx = x + jab * 190 + pose.far * (kind === 'fighter' ? FX - x - 96 : 0), gy = y - (asleep ? 0 : 2 - Math.sin(clock * 3) * 3) - (pose.up || 0) - jab * 14;
+  ell(g, gx, y, 20, 5, 'rgba(0,0,0,.3)'); if (asleep) g.filter = 'grayscale(.85)'; tick(clock); g.drawImage(hero('lantern', kind, arm, arm && on ? t : -1, asleep ? 'rest' : 'plain'), Math.round(gx - MID), Math.round(gy - FOOT)); g.filter = 'none';
+  if (asleep) for (let k = 0; k < 3; k++) { const a = calm ? k / 3 : (clock * .4 + k / 3) % 1; g.globalAlpha = 1 - a; write('z', x + 22 + a * 16, y - 62 - a * 34, '#d5dcff', 11 + Math.round(a * 6)); g.globalAlpha = 1; }
+  if (arm && on) { arm.fx(g, t, [gx + 38, y - 22], [FX - 4, FY - 62]); g.globalAlpha = 1; }
+  if (struck) write('-3', FX, 236, '#ffd36b', 22);
+  const name = practice ? 'Practice' : folder; if (name) { g.font = 'bold 10px Consolas, monospace'; const w = g.measureText(name).width + 8; rect(gx - w / 2, y + 5, w, 13, INKLINE); write(name, gx, y + 15, '#fff', 10); }
+  if (gold && tab === 2) write(`${gold} gold`, 320, 40, '#ffd36b', 15);
+}
+function draw() {
+  $('tabs').replaceChildren(...TABS.map((name, i) => { const b = button(name, () => { tab = i; reset(); }); b.setAttribute('aria-pressed', tab === i); return b; }));
+  $('page').hidden = tab > 2; $('all').hidden = tab < 3; if (tab > 2) $('all').replaceChildren(...gallery()); else $('side').replaceChildren(...side());
+}
+$('folders').append(...['my-app', 'website', 'sensor-tools'].map((n) => button(n, () => choose(n))), button('Cancel', () => $('pick').close())); $('again').onclick = reset;
+tab = Math.min(4, Math.max(0, Number(location.hash.slice(1)) - 1 || 0)); draw(); let was = 0;
+requestAnimationFrame(function run(now) { const dt = Math.min(.05, (now - was) / 1000); was = now; clock += calm ? 0 : dt; since += dt; if (tab < 3) paint(); requestAnimationFrame(run); });
+</script>
+</body>
+</html>

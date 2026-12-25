@@ -118,7 +118,9 @@ function ensureServer(context) {
 async function startServer(context) {
   const root = workspaceRoot();
   if (!root) {
-    vscode.window.showWarningMessage('Doppelgeist needs an open folder: it reads and writes the architecture of a project.');
+    // Not waited for: whoever asked for the server goes on without it, and VS Code starts anew with the folder
+    vscode.window.showWarningMessage('Doppelgeist needs an open folder: the one of your project.', 'Open a folder…')
+      .then((pick) => { if (pick) vscode.commands.executeCommand('workbench.action.files.openFolder'); });
     return null;
   }
 

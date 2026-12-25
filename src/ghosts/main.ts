@@ -1,7 +1,9 @@
 /** The ghosts page: every tool on this computer, its ghost on the hunt, and a click to the session that needs you. */
 import { $, active, ago, backlogOf, button, doing, el, line, mini, openWatch as openSessions, runs, type Answer, type Tool } from './common';
 import { openProject, setUp } from './setup';
+import { createFirst } from './first';
 import { rail } from './rail';
+import { askFirst, type Place } from './start';
 import { pen } from './rename';
 import { label } from './how';
 import { portrait } from './sprite';
@@ -17,7 +19,12 @@ function toast(text: string): void { const t = $('toast'); t.textContent = text;
 async function call(path = '', body?: object): Promise<Answer> {
   try { const r = await fetch(`api/ghosts${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); return await r.json() as Answer; } catch { return { ok: false, hint: 'Doppelgeist is not running any more. Open it again from VS Code.' }; }
 }
-function take(a: Answer): void { if (a.looks) looks = a.looks; if (a.tools) { tools = a.tools; bar.take(tools); hunt.take(tools); } draw(); }
+function take(a: Answer): void { if (a.looks) looks = a.looks; if (a.tools) { tools = a.tools; bar.take(tools); hunt.take(tools); first.take(tools); } draw(); }
+/** Without any session the first one is offered. `start` is the place another page sent the person here for. */
+let start = new URLSearchParams(location.search).get('start') as Place['what'] | null; if (start) history.replaceState(null, '', 'ghosts.html');
+/** Until the first answer the page stays empty: somebody new would see a hunt without ghosts for a moment. */
+const clear = (): void => document.body.classList.remove('unknown');
+async function offer(): Promise<void> { if (tools.length) { start = null; return; } const at = turn, f = await askFirst(); if (f && at === turn && !tools.length) { first.show(f, start ?? undefined); start = null; } }
 /** Sends one change. Only one at a time, and a poll that was already on its way must not undo it. */
 let turn = 0;
 async function send(path: string, body: object, done = ''): Promise<boolean> {
@@ -26,7 +33,7 @@ async function send(path: string, body: object, done = ''): Promise<boolean> {
 }
 const rename = async (id: string, name: string): Promise<Answer> => { turn++; const a = await call('/rename', { id, name }); turn++; if (a.ok) take(a); return a; };
 async function poll(): Promise<void> {
-  if (!document.hidden && !busy) { const at = turn, a = await call(); if (at === turn) { offline = !a.ok; if (a.ok) take(a); else draw(); } }
+  if (!document.hidden && !busy) { const at = turn, a = await call(); if (at === turn) { offline = !a.ok; if (a.ok) { take(a); await offer(); } else draw(); clear(); } }
   window.setTimeout(() => void poll(), 3000);
 }
 
@@ -41,6 +48,7 @@ function nextNeeding(): void { const l = onTrack().filter((t) => t.needs > 0), i
 
 const bar = rail({ mode: 'ghosts', feeds: true, tool: () => picked });
 const hunt = createHunt($('hunt'), { pick: (key) => pick(key), dress: (key) => { pick(key); show('gear'); }, quest: (key) => { pick(key); show('quest'); }, say: toast, changed: () => draw() });
+const first = createFirst($('first'), { call: (path, body) => call(path, body), say: toast, began: (key) => hunt.begin(key), armed: (key, cls) => hunt.begin(key, cls), done: (key, id) => { turn++; void call().then((a) => { turn++; if (a.ok) take(a); pick(key, id); }); } }); // `turn`: an older answer must not take the session away again
 
 function draw(force = false): void {
   const l = onTrack(), needs = l.filter((t) => t.needs > 0).length;
@@ -49,7 +57,7 @@ function draw(force = false): void {
   const now = JSON.stringify([tools, picked, session, every, whole, tab, editing, showHidden, offline, busy, hunt.stamp(picked), Math.floor(Date.now() / 60000)]); if (now === drawn || ((editing || document.activeElement?.closest('#panel input')) && !force)) return; drawn = now;
   $('sum').textContent = offline ? 'Not connected' : l.length ? `${l.length} ${l.length === 1 ? 'tool' : 'tools'}, ${l.reduce((n, t) => n + t.sessions.filter((s) => s.live).length, 0)} open sessions` : '';
   const n = $('needs'); n.hidden = !needs; n.textContent = needs === 1 ? '1 needs you' : `${needs} need you`;
-  const e = $('empty'); e.hidden = l.length > 0; e.textContent = offline ? 'Doppelgeist is not running any more. Open it again from VS Code.' : tools.length ? 'All your ghosts are hidden. Open “Hidden” on the right to show one again.' : 'No Claude Code sessions in the last seven days. Start one in any folder and its ghost appears here.';
+  const e = $('empty'); e.hidden = l.length > 0 || (!offline && !tools.length); e.textContent = offline ? 'Doppelgeist is not running any more. Open it again from VS Code.' : tools.length ? 'All your ghosts are hidden. Open “Hidden” on the right to show one again.' : '';
   drawPanel();
 }
 /** Building a part again takes the focus away; this puts it back on the same button. */
