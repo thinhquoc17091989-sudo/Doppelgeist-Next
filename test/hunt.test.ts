@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { commitsIn, countWork, LEASE, readHunt, saveGame, subjectOf, workIn } from '../dev/hunt.mjs';
+import { commitsIn, countWork, LEASE, LED, readHunt, saveGame, subjectOf, workIn } from '../dev/hunt.mjs';
 import { canTake, featSlots, fighting, stanceOf, toPick } from '../src/ghosts/hunt/feats';
 import { attack, canForge, perAttack, chance, foeAt, forgeCost, lands, levelOf, might, MONSTERS, moodsOf, quick, QUICK, strength, STRIKE_PART, strikeDamage, type Shift } from '../src/ghosts/hunt/rules';
 import { MORE } from '../src/ghosts/hunt/foes-more';
@@ -96,6 +96,16 @@ describe('commits', () => {
   });
 });
 
+describe('a file that cannot be written for a moment', () => {
+  it('tells of a commit once, when it is saved', () => {
+    const folder = join(home, 'bikes'), log = join(folder, '.git', 'logs', 'HEAD'), tools = [{ key: 'bikes', folder, sessions: [] }], ask = (): { xp: object; events: object[] } => countWork({ tools, home, file, me: 'a', rank: 2, after: 0 });
+    mkdirSync(join(folder, '.git', 'logs'), { recursive: true }); writeFileSync(log, ''); ask();
+    appendFileSync(log, '0 1 A <a@b> 1798164870 +0700\tcommit: Fix it\n'); mkdirSync(`${file}.new`); // Nothing can be written now
+    expect(ask()).toMatchObject({ xp: {}, events: [] }); const why = saveGame({ money: 1 }, { file, me: 'a' }); expect(why).toBeTruthy(); expect(why).not.toBe(LED);
+    rmSync(`${file}.new`, { recursive: true }); expect(ask()).toMatchObject({ xp: { bikes: 10 }, events: [{ text: 'Fix it' }] }); expect(ask().events).toHaveLength(1);
+  });
+});
+
 describe('several pages at once', () => {
   const ask = (me: string, rank: number, now: number): boolean => countWork({ tools: [], home, file, me, rank, now }).lead;
   it('lets one lead: the easier to see takes over, and so does anyone when it is gone', () => {
@@ -104,7 +114,7 @@ describe('several pages at once', () => {
   });
   it('keeps the game of the page that leads, and of one where the person just bought something', () => {
     ask('a', 1, Date.now());
-    expect(saveGame({ money: 1 }, { file, me: 'a' })).toBeNull(); expect(saveGame({ money: 9 }, { file, me: 'b' })).toBeTruthy(); expect(readHunt(file).game).toEqual({ money: 1 });
+    expect(saveGame({ money: 1 }, { file, me: 'a' })).toBeNull(); expect(saveGame({ money: 9 }, { file, me: 'b' })).toBe(LED); expect(readHunt(file).game).toEqual({ money: 1 });
     expect(saveGame({ money: 2 }, { file, me: 'b', force: true })).toBeNull(); expect(saveGame({ money: 9 }, { file, me: 'a' })).toBeTruthy(); expect(readHunt(file).game).toEqual({ money: 2 });
   });
   it('counts nothing twice while another window writes, and goes on when that one crashed', () => {
@@ -153,6 +163,14 @@ describe('feats', () => {
     n = 0; rolls[0] = 0.05;
     expect(attack(gear, 0, 10, 1, () => rolls[n++]!, { lucky: true })).toMatchObject({ again: true, roll: 20 });
     expect(perAttack(gear, 0, 11, 1, { lucky: true })).toBeCloseTo(1.1 * perAttack(gear, 0, 11, 1), 6);
+  });
+  it('lets the Clear Crystal add to the XP of a passed check only', () => {
+    mkdirSync(join(home, 'projects', 'work-bikes'), { recursive: true });
+    const tools = [{ key: 'bikes', sessions: [{ id: 's1', title: 'Fix' }] }], path = join(home, 'projects', 'work-bikes', 's1.jsonl');
+    writeFileSync(path, ''); countWork({ tools, home, file, now: Date.now() + 60_000 });
+    saveGame({ gear: { bikes: { charm: 'crystal' } }, charms: { crystal: 1 } }, { file });
+    appendFileSync(path, lines([call('1', 'Bash', { command: 'npm test' }), result('1'), call('2', 'Bash', { command: 'git commit -m x' }), result('2')]));
+    expect(countWork({ tools, home, file }).xp).toEqual({ bikes: 13.3 });
   });
   it('lets Quick Study add to the XP the server counts', () => {
     mkdirSync(join(home, 'projects', 'work-bikes'), { recursive: true });

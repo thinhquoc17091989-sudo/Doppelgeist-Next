@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { foeAt, type Mood } from '../src/ghosts/hunt/rules';
+import { armorClass, ASLEEP_LEAST, blow, BLOW_EVERY, BLOW_MOST, blowOf, comesBack, DOWN, healthAt, mend, wound, type Life } from '../src/ghosts/hunt/wounds';
+
+const rolls = (...l: number[]) => (): number => l.shift() ?? 0;
+/** The part of a long fight a ghost is up, and how often it goes down in an hour. */
+function fight(m: number, level: number, armor: number, mood: Mood, working = 1): { up: number; downs: number } {
+  let seed = 11; const random = (): number => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const l: Life = { h: 1 }, most = healthAt(level), hours = 60, foe = foeAt(m); let up = 0, downs = 0, since = 0;
+  for (let s = 0; s < hours * 3600; s++) { mend(l, 1, mood, working); if (!l.down) up++; if (++since >= BLOW_EVERY + 2) { since = 0; if (!l.down && wound(l, blow(m, foe.boss, armorClass(armor), most, random).damage / most, false)) downs++; } }
+  return { up: up / (hours * 3600), downs: downs / hours };
+}
+/** The monster, and the level and armor a ghost usually has there. */
+const STAGES: [number, number, number][] = [[0, 0, 0], [8, 0, 1], [30, 2, 1], [50, 5, 2], [70, 8, 3], [100, 12, 4], [150, 25, 5], [200, 52, 5]];
+
+describe('the monster hits back', () => {
+  it('rolls a d20 against the armor class', () => {
+    expect(blow(0, false, 11, 20, rolls(0.36, 0.5))).toMatchObject({ roll: 8, aim: 3, ok: true, damage: 4 });
+    expect(blow(0, false, 12, 20, rolls(0.36, 0.5))).toMatchObject({ ok: false, damage: 0 });
+    expect(blow(0, false, 99, 20, rolls(0.99, 0, 0.5))).toMatchObject({ roll: 20, crit: true, damage: 5 }); expect(blow(200, false, 0, 20, rolls(0)).ok).toBe(false);
+  });
+  it('never takes more than a part of the health at once', () => { for (const m of [0, 50, 200, 1000]) expect(blow(m, true, 10, 20, () => 0.999).damage).toBeLessThanOrEqual(Math.ceil(20 * BLOW_MOST)); });
+  it('grows with the monsters', () => { const l = [0, 25, 50, 100, 200].map((m) => blowOf(m, false).dice); expect([...l].sort((a, b) => a - b)).toEqual(l); expect(blowOf(5, true).dice).toBeGreaterThan(blowOf(5, false).dice); });
+});
+
+describe('going down and coming back', () => {
+  it('goes down at no health, and comes back whole', () => {
+    const l: Life = { h: 0.3 }; expect(wound(l, 0.2, false)).toBe(false); expect(wound(l, 0.2, false)).toBe(true); expect(l).toEqual({ h: 0, down: DOWN }); expect(wound(l, 0.2, false)).toBe(false);
+    expect(mend(l, DOWN - 1, 'hangs', 0)).toBe(false); expect(mend(l, 1, 'hangs', 0)).toBe(true); expect(l).toEqual({ h: 1 });
+  });
+  it('is faster with a working session, and with more of them', () => { expect([DOWN / comesBack('works', 1), DOWN / comesBack('works', 4), DOWN / comesBack('waits'), DOWN / comesBack('hangs')]).toEqual([30, 20, 90, 180]); });
+  it('never beats a sleeping ghost', () => { const l: Life = { h: 1 }; for (let i = 0; i < 50; i++) expect(wound(l, 0.35, true)).toBe(false); expect(l.h).toBeCloseTo(ASLEEP_LEAST); const low: Life = { h: 0.05 }; wound(low, 0.3, true); expect(low.h).toBe(0.05); });
+});
+
+describe('the balance', () => {
+  it('keeps a ghost with a working session up most of the time, at every stage', () => { for (const [m, level, armor] of STAGES) { const f = fight(m, level, armor, 'works'); expect(f.up, `monster ${m}`).toBeGreaterThan(0.85); expect(f.downs, `monster ${m}`).toBeGreaterThan(0.3); expect(f.downs, `monster ${m}`).toBeLessThan(15); } });
+  it('makes waiting cost more than working, and nobody awake the most', () => { for (const [m, level, armor] of STAGES) { const [a, b, c] = (['works', 'waits', 'hangs'] as Mood[]).map((x) => fight(m, level, armor, x).up); expect(a!).toBeGreaterThan(b!); expect(b!).toBeGreaterThan(c!); expect(c!).toBeGreaterThan(0.4); } });
+  it('makes better armor worth it', () => { expect(fight(70, 8, 3, 'works').downs).toBeLessThan(fight(70, 8, 0, 'works').downs * 0.7); });
+  it.runIf(process.env.SHOW)('shows the numbers', () => { for (const [m, level, armor] of STAGES) console.log(m, level, armor, blowOf(m, foeAt(m).boss), ...(['works', 'waits', 'hangs'] as Mood[]).map((x) => { const f = fight(m, level, armor, x); return `${x} ${Math.round(f.up * 100)}% ${f.downs.toFixed(1)}/h`; })); });
+});

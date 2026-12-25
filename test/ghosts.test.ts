@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
 import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, keepPlace, LOOKS, restSession, startPlace } from '../dev/ghosts.mjs';
+// @ts-expect-error plain JavaScript without types
+import { renameSession } from '../dev/names.mjs';
 import { LIMIT, Queue } from '../src/ghosts/queue';
 import { H, lay, move, newRunner, W, ZONE } from '../src/ghosts/circuit';
 import { active, pageOf, type Session } from '../src/ghosts/common';
@@ -40,6 +42,31 @@ describe('a ghost per tool', () => {
     writeFileSync(join(home, 'sessions', '1.json'), JSON.stringify({ pid: 1, sessionId: ID, cwd: join(home, 'bikes'), status: 'idle', statusUpdatedAt: since + 500 })); expect(all()[1]!.state).toBe('needs');
   });
   it('starts again from a broken settings file', () => { all(); writeFileSync(file, '{"tools": [1'); expect(all()).toHaveLength(2); });
+});
+
+describe('renaming a session', () => {
+  const names = (): string => join(home, 'mine', 'names.json'), path = (): string => join(home, 'projects', ID, `${ID}.jsonl`), line = (o: object): void => appendFileSync(path(), `${JSON.stringify(o)}\n`);
+  const list = (): { id: string; title: string; since: number }[] => (ghosts({ home, file, root: '', isAlive, names: names() }) as unknown as { sessions: { id: string; title: string; since: number }[] }[]).flatMap((t) => t.sessions);
+  const title = (): string => list().find((s) => s.id === ID)!.title, rename = (name: unknown, id = ID): string | null => renameSession({ id, name }, { tools: ghosts({ home, file, root: '', isAlive, names: names() }), names: names(), home });
+  beforeEach(() => { appendFileSync(path(), '\n'); line({ type: 'ai-title', aiTitle: 'Old name' }); });
+  it('writes it where Claude Code keeps its names, on one line', () => {
+    expect(title()).toBe('Old name'); expect(rename('  Late\n return\u0007 fee ')).toBeNull(); expect(title()).toBe('Late return fee');
+    expect(JSON.parse(readFileSync(path(), 'utf8').trim().split('\n').at(-1)!)).toEqual({ type: 'custom-title', customTitle: 'Late return fee', sessionId: ID });
+  });
+  it('holds when the running session writes its old name again, until it gets a new one elsewhere', () => {
+    line({ type: 'custom-title', customTitle: 'First', sessionId: ID }); rename('Second'); rename('Third');
+    for (const old of ['First', 'Second']) { line({ type: 'custom-title', customTitle: old, sessionId: ID }); expect(title()).toBe('Third'); }
+    line({ type: 'custom-title', customTitle: 'Named in VS Code', sessionId: ID }); expect(title()).toBe('Named in VS Code');
+  });
+  it('leaves a line that is still being written alone, and keeps the name itself', () => {
+    appendFileSync(path(), '{"type":"us'); const was = readFileSync(path(), 'utf8'); expect(rename('Mine')).toBeNull(); expect(readFileSync(path(), 'utf8')).toBe(was); expect(title()).toBe('Mine');
+  });
+  it('does not make an ended session look active', () => {
+    rmSync(join(home, 'sessions', '1.json')); const at = new Date(Date.now() - 3_600_000); utimesSync(path(), at, at); const was = list().find((s) => s.id === ID)!.since;
+    expect(rename('Mine')).toBeNull(); expect(list().find((s) => s.id === ID)).toMatchObject({ title: 'Mine', since: was });
+  });
+  it.each([['', /name first/], [' \n ', /name first/], [undefined, /name first/]])('refuses %j', (name, why) => { const was = readFileSync(path(), 'utf8'); expect(rename(name)).toMatch(why); expect(readFileSync(path(), 'utf8')).toBe(was); });
+  it('refuses a session it does not know, and cuts a very long name', () => { expect(rename('x', '../x')).toMatch(/gone/); expect(rename('x', 'nobody')).toMatch(/gone/); rename('a'.repeat(300)); expect(title()).toHaveLength(100); });
 });
 
 describe('jumping to a session', () => {

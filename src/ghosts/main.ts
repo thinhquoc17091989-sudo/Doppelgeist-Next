@@ -2,6 +2,7 @@
 import { $, active, ago, backlogOf, button, doing, el, line, mini, openWatch as openSessions, runs, type Answer, type Tool } from './common';
 import { openProject, setUp } from './setup';
 import { rail } from './rail';
+import { pen } from './rename';
 import { label } from './how';
 import { portrait } from './sprite';
 import { createHunt } from './hunt/view';
@@ -23,6 +24,7 @@ async function send(path: string, body: object, done = ''): Promise<boolean> {
   if (busy) return false; busy = true; turn++; draw(true); const a = await call(path, body); busy = false; turn++;
   if (!a.ok) toast(a.hint ?? 'That did not work.'); else if (done) toast(done); take(a); draw(true); return a.ok;
 }
+const rename = async (id: string, name: string): Promise<Answer> => { turn++; const a = await call('/rename', { id, name }); turn++; if (a.ok) take(a); return a; };
 async function poll(): Promise<void> {
   if (!document.hidden && !busy) { const at = turn, a = await call(); if (at === turn) { offline = !a.ok; if (a.ok) take(a); else draw(); } }
   window.setTimeout(() => void poll(), 3000);
@@ -30,7 +32,7 @@ async function poll(): Promise<void> {
 
 /** How many sessions the panel lists before “more”: what the picked one says has to stay in sight. */
 const FEW = 3;
-let every = false, whole = false, tab: 'talk' | 'gear' = 'talk';
+let every = false, whole = false, tab: 'talk' | 'quest' | 'gear' = 'talk';
 /** Another ghost keeps the tab, to compare them, unless it needs you. */
 function pick(key: string, id = ''): void { const asks = tools.find((t) => t.key === key)?.sessions.find((s) => s.state === 'needs')?.id; if (id || !picked || asks) tab = 'talk'; every = whole = false; $('panel').scrollTop = 0; picked = key; session = id || asks || ''; editing = false; hunt.select(key); draw(true); }
 function show(k: typeof tab): void { tab = k; $('panel').scrollTop = 0; draw(true); }
@@ -38,13 +40,13 @@ const openWatch = (id: string): void => openSessions(id, toast);
 function nextNeeding(): void { const l = onTrack().filter((t) => t.needs > 0), i = l.findIndex((t) => t.key === picked), t = l[(i + 1) % l.length]; if (t) pick(t.key); }
 
 const bar = rail({ mode: 'ghosts', feeds: true, tool: () => picked });
-const hunt = createHunt($('hunt'), { pick: (key) => pick(key), dress: (key) => { pick(key); show('gear'); }, say: toast, changed: () => draw() });
+const hunt = createHunt($('hunt'), { pick: (key) => pick(key), dress: (key) => { pick(key); show('gear'); }, quest: (key) => { pick(key); show('quest'); }, say: toast, changed: () => draw() });
 
 function draw(force = false): void {
   const l = onTrack(), needs = l.filter((t) => t.needs > 0).length;
   if (!tool()) { picked = ''; session = ''; editing = false; } bar.draw(); // Then the panel shows all of them
   // The page is built again only when it says something new, so focus, scrolling and typing survive the polls.
-  const now = JSON.stringify([tools, picked, session, every, whole, tab, editing, showHidden, offline, busy, hunt.stamp(picked), Math.floor(Date.now() / 60000)]); if (now === drawn || (editing && !force)) return; drawn = now;
+  const now = JSON.stringify([tools, picked, session, every, whole, tab, editing, showHidden, offline, busy, hunt.stamp(picked), Math.floor(Date.now() / 60000)]); if (now === drawn || ((editing || document.activeElement?.closest('#panel input')) && !force)) return; drawn = now;
   $('sum').textContent = offline ? 'Not connected' : l.length ? `${l.length} ${l.length === 1 ? 'tool' : 'tools'}, ${l.reduce((n, t) => n + t.sessions.filter((s) => s.live).length, 0)} open sessions` : '';
   const n = $('needs'); n.hidden = !needs; n.textContent = needs === 1 ? '1 needs you' : `${needs} need you`;
   const e = $('empty'); e.hidden = l.length > 0; e.textContent = offline ? 'Doppelgeist is not running any more. Open it again from VS Code.' : tools.length ? 'All your ghosts are hidden. Open “Hidden” on the right to show one again.' : 'No Claude Code sessions in the last seven days. Start one in any folder and its ghost appears here.';
@@ -72,13 +74,14 @@ function overview(): HTMLElement[] {
   return out;
 }
 
-/** One ghost: its sessions, or its character. The name and the two tabs stay in sight. */
+const TABS = ['talk', 'quest', 'gear'] as const;
+/** One ghost: its sessions, its quest, or its character. The name and the tabs stay in sight. */
 function drawPanel(): void {
   const box = $('panel'), t = tool(); if (!t) { keepFocus(box, () => box.replaceChildren(...overview())); return; }
   const back = button('‹', () => pick(''), 'back'), edit = button(editing ? 'Close' : 'Edit', () => { editing = !editing; box.scrollTop = 0; draw(true); }); back.dataset.k = 'back'; back.ariaLabel = back.title = 'All ghosts'; edit.dataset.k = 'edit'; edit.ariaLabel = editing ? 'Close editing' : `Edit ${t.name}`;
-  const tabs = el('div', 'tabs', ...(['talk', 'gear'] as const).map((k) => { const b = button(k === 'talk' ? 'Sessions' : `Character · level ${hunt.level(t.key)}`, () => show(k)); b.dataset.k = `tab ${k}`; b.role = 'tab'; b.id = `tab-${k}`; b.ariaSelected = String(k === tab); b.tabIndex = k === tab ? 0 : -1; b.setAttribute('aria-controls', 'one'); b.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const to = k === 'talk' ? 'gear' : 'talk'; show(to); [...box.querySelectorAll<HTMLElement>('[role=tab]')].find((x) => x.dataset.k === `tab ${to}`)?.focus(); } };
-    const waits = k === 'talk' ? t.needs : hunt.toPick(t.key); if (waits) { const n = el('i', '', String(waits)); n.ariaLabel = k === 'talk' ? `${waits} waiting for you` : `${waits} ${waits === 1 ? 'feat' : 'feats'} to pick`; b.append(n); } return b; })); tabs.role = 'tablist'; tabs.ariaLabel = t.name;
-  const one = el('div', '', ...(editing ? change(t) : tab === 'gear' ? [hunt.character(t)] : talk(t))); one.id = 'one'; if (!editing) { one.role = 'tabpanel'; one.setAttribute('aria-labelledby', `tab-${tab}`); }
+  const tabs = el('div', 'tabs', ...TABS.map((k, n) => { const b = button({ talk: 'Sessions', quest: 'Quest', gear: 'Character' }[k], () => show(k)); if (k === 'gear') b.title = `Level ${hunt.level(t.key)}`; b.dataset.k = `tab ${k}`; b.role = 'tab'; b.id = `tab-${k}`; b.ariaSelected = String(k === tab); b.tabIndex = k === tab ? 0 : -1; b.setAttribute('aria-controls', 'one'); b.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const to = TABS[(n + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]!; show(to); [...box.querySelectorAll<HTMLElement>('[role=tab]')].find((x) => x.dataset.k === `tab ${to}`)?.focus(); } };
+    const waits = k === 'talk' ? t.needs : k === 'quest' ? Number(hunt.ripe(t.key)) : hunt.toPick(t.key); if (waits) { const i = el('i', '', k === 'quest' ? '!' : String(waits)); i.ariaLabel = k === 'talk' ? `${waits} waiting for you` : k === 'quest' ? 'waits for you' : `${waits} to choose`; b.append(i); } return b; })); tabs.role = 'tablist'; tabs.ariaLabel = t.name;
+  const one = el('div', '', ...(editing ? change(t) : tab === 'gear' ? [hunt.character(t)] : tab === 'quest' ? [hunt.quest(t)] : talk(t))); one.id = 'one'; if (!editing) { one.role = 'tabpanel'; one.setAttribute('aria-labelledby', `tab-${tab}`); }
   keepFocus(box, () => box.replaceChildren(el('div', 'one', el('div', 'name', back, el('h1', '', t.name), edit), ...(editing ? [] : [tabs])), one));
   const long = box.querySelector<HTMLElement>('.said .text'), all = box.querySelector<HTMLElement>('.said .whole'); if (long && all && !whole) { all.hidden = long.scrollHeight <= long.clientHeight + 4; long.classList.toggle('cut', !all.hidden); }
 }
@@ -91,7 +94,7 @@ function talk(t: Tool): HTMLElement[] {
   if (s.state === 'needs' && !s.question) { const r = button('Let it rest', () => void send('/rest', { id: s.id })); r.dataset.k = 'rest'; r.title = 'It stops asking for you until it does something new'; r.disabled = busy; does.append(r); }
   const see = button(s.live ? 'Watch' : 'Continue here', () => openWatch(s.id)); see.dataset.k = 'watch'; see.title = 'See and chat with it in its own window, beside up to two others'; if (!s.chat) does.append(see);
   const text = s.question ? el('div', 'text words', el('p', '', s.question.text), ...(s.question.options.length ? [el('ul', '', ...s.question.options.map((o) => el('li', '', o)))] : [])) : s.said ? el('div', 'text', words(s.said)) : null, more = button(whole ? 'Show less' : 'Show all of it', () => { whole = !whole; draw(true); }, 'whole'); more.dataset.k = 'whole'; more.hidden = !whole; if (whole) text?.classList.add('open');
-  out.push(el('div', `said ${s.state}`, el('b', '', s.title), el('small', '', [line(s), label(s)].filter(Boolean).join(' · ')), ...(text ? [text, more] : []), does));
+  out.push(el('div', `said ${s.state}`, el('div', 'titled', el('b', '', s.title), pen(s, (name) => rename(s.id, name))), el('small', '', [line(s), label(s)].filter(Boolean).join(' · ')), ...(text ? [text, more] : []), does));
   if (s.asked) part('You asked', el('p', '', s.asked)); if (s.steps.length) part('Latest steps', el('ul', '', ...s.steps.map((x) => el('li', '', x)))); if (s.question && s.said) part('It said', words(s.said));
   if (t.project) out.push(project(t, t.project)); return out;
 }

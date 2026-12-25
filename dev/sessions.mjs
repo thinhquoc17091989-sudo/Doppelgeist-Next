@@ -63,7 +63,7 @@ export function readRows(rows) {
       if (r.type === 'assistant' && x.type === 'tool_use') { open.set(x.id, x); const k = kindOf(x.name, x.input), s = stepOf(x.name, x.input); if (k) kind = k; if (s && out.steps.at(-1) !== s) out.steps.push(s); }
       if (r.type === 'user' && x.type === 'tool_result') open.delete(x.tool_use_id);
     }
-    if (r.type === 'user' && !r.isMeta && c.some((x) => x.type === 'text')) { open.clear(); out.steps = []; kind = null; } // A new request starts a new list
+    if (r.type === 'user' && !r.isMeta && !r.isCompactSummary && c.some((x) => x.type === 'text')) { open.clear(); out.steps = []; kind = null; } // A new request starts a new list
   }
   for (const x of open.values()) {
     const q = x.name === 'AskUserQuestion' && x.input?.questions?.[0];
@@ -107,6 +107,7 @@ export function feedOf(rows, most = 200) {
     }
     const seen = r.isSidechain ? '' : midway(r); if (seen) { const text = cut(seen, 4000), q = queue.find((x) => x.text === text); if (q) { q.waits = false; q.pictures = pictures(r.attachment.prompt); queue = queue.filter((x) => x !== q); } else out.push({ kind: 'you', at: Date.parse(r.timestamp) || 0, text, pictures: pictures(r.attachment.prompt) }); continue; }
     if (r.isSidechain || r.isMeta || (r.type !== 'user' && r.type !== 'assistant')) continue;
+    if (r.isCompactSummary) { const text = String(textOf(r.message?.content)).trim(); if (text) out.push({ kind: 'sum', at: Date.parse(r.timestamp) || 0, text: cut(text, 12000) }); continue; } // Written by Claude Code in a person's place, when a chat is compacted
     const at = Date.parse(r.timestamp) || 0, c = r.message?.content, parts = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? [...c] : [], pics = r.type === 'user' ? pictures(c) : 0; let told = false;
     if (pics && !parts.some((x) => x.type === 'text' && own(x.text))) parts.push({ type: 'text', text: 'Sent a picture' });
     for (const x of parts) {

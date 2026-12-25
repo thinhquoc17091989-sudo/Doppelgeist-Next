@@ -1,21 +1,22 @@
 /**
- * The bar on the left of every page: the four modes and nothing else. It is thin, and lies over the page
+ * The bar on the left of every page: the five modes and nothing else. It is thin, and lies over the page
  * with names and large icons while the pointer or the keyboard is on it, so the page never moves.
  */
 import { backlogOf, button, el, watched, type Tool } from './common';
 
-export type Mode = 'ghosts' | 'board' | 'talk' | 'arch';
+export type Mode = 'ghosts' | 'talk' | 'board' | 'reqs' | 'arch';
 const MODES: [Mode, string, string, string][] = [
   ['ghosts', 'All ghosts', 'Who needs you', 'M4 20V11a8 8 0 0 1 16 0v9l-2.700-2-2.600 2-2.700-2-2.700 2-2.600-2zM9 11h.01M15 11h.01'],
-  ['board', 'Backlog', 'What comes next', 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z'],
   ['talk', 'Sessions', 'Watch and chat', 'M4 5h16v11H11l-4 4v-4H4z'],
+  ['board', 'Backlog', 'What comes next', 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z'],
+  ['reqs', 'Requirements', 'What it must do', 'M6 3h9l4 4v14H6zM15 3v4h4M9 12l1.500 1.500L13 11M9 17l1.500 1.500L13 16M15.500 12.500h.5M15.500 17.500h.5'],
   ['arch', 'Architecture', 'Your projects’ maps', 'M8 4h8v5H8zM3 15h7v5H3zM14 15h7v5h-7zM12 9v3M6.500 15v-3h11v3'],
 ];
 const FULL = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5';
-/** Where a mode is. The backlog keeps to the tool in view; Architecture always starts with all maps. */
-export const pageOfMode = (m: Mode, tool = ''): string => (m === 'board' ? (tool ? backlogOf(tool) : 'backlog.html') : m === 'arch' ? 'architecture.html' : m === 'talk' ? 'watch.html' : 'ghosts.html');
-/** What waits for you in a mode: finished work to look at, or sessions that ask. */
-export const waiting = (m: Mode, tools: Tool[]): number => tools.reduce((n, t) => n + (t.hidden ? 0 : m === 'board' ? t.project?.check ?? 0 : m === 'talk' ? t.needs : 0), 0);
+/** Where a mode is. The backlog and the requirements keep to the tool in view; Architecture always starts with all maps. */
+export const pageOfMode = (m: Mode, tool = ''): string => (m === 'board' ? (tool ? backlogOf(tool) : 'backlog.html') : m === 'reqs' ? `requirements.html${tool ? `?tool=${encodeURIComponent(tool)}` : ''}` : m === 'arch' ? 'architecture.html' : m === 'talk' ? 'watch.html' : 'ghosts.html');
+/** What waits for you in a mode: finished work to look at, requirements to agree to, or sessions that ask. */
+export const waiting = (m: Mode, tools: Tool[]): number => tools.reduce((n, t) => n + (t.hidden ? 0 : m === 'board' ? t.project?.check ?? 0 : m === 'reqs' ? t.project?.reqs?.need ?? 0 : m === 'talk' ? t.needs : 0), 0);
 
 const KEEP = 'doppelgeist.rail', STILL = 'doppelgeist.still', SVG = 'http://www.w3.org/2000/svg';
 function icon(d: string): SVGElement { const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
@@ -56,7 +57,7 @@ export function rail(o: Options): { draw: () => void; take: (tools: Tool[]) => v
       ...(o.full ? [row(button('', () => { shut(); o.full!(); }, 'mode fit'), 'full', icon(FULL), 'Full screen', 'Only the drawing', 0)] : []));
     inner.scrollTop = y; if (k) [...nav.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus();
   };
-  const take = (l: Tool[]): void => { tools = l; try { sessionStorage.setItem(KEEP, JSON.stringify(l.map((t) => ({ needs: t.needs, hidden: t.hidden, project: { check: t.project?.check ?? 0 } })))); } catch { /* full: the next page waits for its first answer */ } draw(); };
+  const take = (l: Tool[]): void => { tools = l; try { sessionStorage.setItem(KEEP, JSON.stringify(l.map((t) => ({ needs: t.needs, hidden: t.hidden, project: { check: t.project?.check ?? 0, reqs: { need: t.project?.reqs?.need ?? 0 } } })))); } catch { /* full: the next page waits for its first answer */ } draw(); };
 
   // Before the page's own keys, so Esc closes what is open first and leaves the mode only after that
   window.addEventListener('keydown', (e) => {

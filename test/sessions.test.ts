@@ -48,6 +48,10 @@ describe('what a session does', () => {
     const by = (model: string, o: object = {}): object => ({ type: 'assistant', effort: 'medium', message: { model, content: [] }, ...o }); expect(readRows([])).toMatchObject({ model: '', effort: '' });
     expect(readRows([by('claude-sonnet-5-6'), by('claude-opus-5-6', { effort: 'high' }), by('claude-haiku-5-5', { isSidechain: true }), by('<synthetic>')])).toMatchObject({ model: 'claude-opus-5-6', effort: 'high' });
   });
+  it('does not take Claude Code’s own summary of a long chat for something you wrote', () => {
+    const sum = { type: 'user', isCompactSummary: true, isVisibleInTranscriptOnly: true, message: { content: 'This session is being continued…\nSummary: a lot' } }, rows = [asks('go'), uses('1', 'Edit', { file_path: 'a.ts' }), sum, { ...sum, message: { content: [{ type: 'text', text: 'Summary' }] } }];
+    expect(feedOf(rows).map((x: { kind: string }) => x.kind)).toEqual(['you', 'step', 'sum', 'sum']); expect(feedOf(rows)[2].text).toContain('a lot'); expect(readRows(rows).steps).toEqual(['Changed a.ts']);
+  });
   it('leaves out what helper agents do', () => expect(readRows([{ ...uses('1', 'Edit', { file_path: 'a.ts' }), isSidechain: true }]).steps).toEqual([]));
   it.each([
     [{ status: 'ended', question: { text: '?' } }, 'rest'], [{ status: 'busy', question: null }, 'test'], [{ status: 'busy', question: { text: '?' } }, 'needs'], [{ status: 'waiting' }, 'needs'],

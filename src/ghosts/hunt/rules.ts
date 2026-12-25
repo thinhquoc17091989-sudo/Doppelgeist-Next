@@ -123,3 +123,13 @@ export const quick = (was: Asking, is: Asking, now: number): boolean => was.stat
 
 /** A round is six seconds, longer when so many fight that a turn would be too short to read. */
 export const roundLength = (fighters: number): number => Math.max(6, 2.5 * fighters);
+
+/**
+ * The gear from the file put into the objects the page has already. The buttons of an open panel hold on to those: with
+ * new ones, what is bought there would go to a ghost that no longer counts, while its gold is gone.
+ */
+export function into<G extends Worn & { own: Worn }>(held: Record<string, G>, saved: Record<string, G>): Record<string, G> {
+  const all = { ...saved };
+  for (const [key, g] of Object.entries(held)) { for (const k of Object.keys(g)) delete (g as Record<string, unknown>)[k]; all[key] = Object.assign(g, saved[key] ?? { w: 0, h: 0, a: 0, own: { w: 0, h: 0, a: 0 } }); }
+  return all;
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Exactly this, as on the ghosts page it opens from: the extension finds its window by the title. -->
+  <title>Doppelgeist</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/ghosts/style.css" />
+  <link rel="stylesheet" href="/src/ghosts/rail.css" />
+  <link rel="stylesheet" href="/src/ghosts/requirements.css" />
+</head>
+<body>
+  <header><nav id="tools" aria-label="Show the requirements of"></nav></header>
+  <div id="bar" hidden>
+    <div id="filters" role="group" aria-label="Show"></div>
+    <input id="find" type="search" aria-label="Find a requirement" placeholder="Find" />
+    <form id="add"><input id="words" aria-label="New requirement" placeholder="What must it do? One sentence" maxlength="1000" autocomplete="off" /><button class="main">Add</button></form>
+  </div>
+  <main>
+    <section id="list" aria-label="Requirements"></section>
+    <aside id="one" aria-label="The picked requirement" hidden></aside>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/src/ghosts/requirements.ts"></script>
+</body>
+</html>

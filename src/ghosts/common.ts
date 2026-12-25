@@ -2,7 +2,7 @@
 import { portrait, type State } from './sprite';
 
 export type Session = { id: string; title: string; live: boolean; chat?: boolean; app?: string; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null; thinks?: boolean; last?: number; model?: string; effort?: string };
-export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[]; project?: { arch: Arch; drawing: boolean; next: number; ideas: number; check: number } };
+export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[]; project?: { arch: Arch; drawing: boolean; next: number; ideas: number; check: number; reqs?: { n: number; need: number } } };
 /** Whether a project has an architecture: approved, waiting to be looked at, or none. */
 export type Arch = 'on' | 'check' | 'no';
 export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[]; id?: string; files?: string[]; text?: string };
@@ -42,4 +42,11 @@ export function openWatch(id: string, say: (text: string) => void): void {
 export const backlogOf = (key: string): string => `backlog.html?tool=${encodeURIComponent(key)}`;
 /** The architecture of one tool: `architecture.html?tool=<key>`. */
 export const architectureOf = (key: string): string => `architecture.html?tool=${encodeURIComponent(key)}`;
+/* Building a part of a page again keeps the focus and the scrolling, and happens only when it says something new. */
+export const drawn = new Map<HTMLElement, string>();
+export function again(at: HTMLElement, is: unknown, build: () => Node[], force = false): void {
+  const now = JSON.stringify(is); if (!force && drawn.get(at) === now) return; drawn.set(at, now); const f = document.activeElement as HTMLElement | null, k = f && at.contains(f) ? f.dataset.k : undefined, x = at.scrollLeft, y = at.scrollTop;
+  at.replaceChildren(...build()); at.scrollLeft = x; at.scrollTop = y; if (k) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === k)?.focus();
+}
+export const typing = (at: HTMLElement): boolean => { const f = document.activeElement; return !!f && at.contains(f) && /^(TEXTAREA|INPUT|SELECT)$/.test(f.tagName); };
 export function watch(ids: string[]): void { localStorage.setItem(WATCH, JSON.stringify([...new Set(ids)].slice(0, MOST))); }

@@ -57,7 +57,9 @@ function news(saved, after, folderKey) {
   const mine = (saved.log ?? []).filter((e) => e.tool === folderKey && e.n > after && e.what === 'commit'), last = mine.at(-1);
   return last ? { n: last.n, text: `Commit Strike! ${mine.length > 1 ? `${mine.length} commits` : last.text ? `“${last.text}”` : 'A commit'}` } : null;
 }
-function calm(game) {
+function calm(game, key) {
+  const q = game?.quests?.[key], short = q && (q.name.length > 32 ? `${q.name.slice(0, 31).trimEnd()}…` : q.name);
+  if (q) return q.chest ? 'Hunt: a chest to open' : `Hunt: ${short} ${Math.max(1, Math.round((100 * q.hp) / q.max))}%`;
   if (!game?.foe || !game.full) return 'Hunt';
   return `Hunt: ${game.foe} ${Math.max(1, Math.min(100, Math.round((100 * game.hp) / game.full)))}%`;
 }
@@ -115,8 +117,8 @@ function register(context, { ensureServer, folder, say }) {
     if (!s.owner || now - s.owner.at > LEASE) { countWork({ tools: ghosts(), file }); s = readHunt(file); } // No page is open anywhere
     const key = folderKey(root), hit = news(s, seen, key), until = Number(s.game.rally?.[key]) || 0;
     if (hit) { seen = hit.n; paint(hit.text, true); }
-    else if (until > now && until > rally + 1000) paint('Rally! Double damage for 5 minutes', true);
-    else if (now > hot) paint(calm(s.game), false);
+    else if (until > now && until > rally + 1000) paint(`Rally! Double damage for ${Math.max(1, Math.round((until - now) / 60_000))} minutes`, true);
+    else if (now > hot) paint(calm(s.game, key), false);
     rally = Math.max(rally, until);
   }
   const again = async () => { try { await look(); } catch (err) { fail('could not look')(err); } if (!stopped) timer = setTimeout(again, LOOK); };

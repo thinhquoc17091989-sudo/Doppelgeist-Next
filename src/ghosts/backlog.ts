@@ -1,5 +1,5 @@
 /** The backlog: a row for every tool, a column for every step, and an item's whole background on the right. */
-import { $, ago, backlogOf, button, el, mini, openWatch, type Answer, type Arch } from './common';
+import { $, again, ago, backlogOf, button, drawn, el, mini, openWatch, typing, type Answer, type Arch } from './common';
 import { pictureRow } from './pictures';
 import { openProject, setUp } from './setup';
 import { rail } from './rail';
@@ -32,13 +32,6 @@ async function start(i: Item): Promise<void> { const a = await on('start', { id:
 const chatWith = (id: string): void => openWatch(id, toast);
 const arch = (t: Tool): void => { if (t.arch === 'no') setUp({ key: t.key, name: t.name, look: t.look, busy: t.busy[0]?.title }, act, () => void load(true)); else openProject(t.key); };
 
-/* Building a part again keeps the focus and the scrolling, and happens only when it says something new. */
-const drawn = new Map<HTMLElement, string>();
-function again(at: HTMLElement, is: unknown, build: () => Node[], force = false): void {
-  const now = JSON.stringify(is); if (!force && drawn.get(at) === now) return; drawn.set(at, now); const f = document.activeElement as HTMLElement | null, k = f && at.contains(f) ? f.dataset.k : undefined, x = at.scrollLeft, y = at.scrollTop;
-  at.replaceChildren(...build()); at.scrollLeft = x; at.scrollTop = y; if (k) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === k)?.focus();
-}
-const typing = (at: HTMLElement): boolean => { const f = document.activeElement; return !!f && at.contains(f) && /^(TEXTAREA|INPUT|SELECT)$/.test(f.tagName); };
 const bar = rail({ mode: 'board', tool: () => only, busy: () => !!picked });
 function draw(force = false): void {
   const minute = Math.floor(Date.now() / 60000), l = tools.filter((t) => !t.hidden); if (picked && !item()) picked = ''; if (only && !toolOf(only)) only = loaded ? '' : only; bar.draw();

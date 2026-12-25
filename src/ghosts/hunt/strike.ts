@@ -8,7 +8,7 @@ import { ell, INKLINE, type Ctx } from './brush';
 export const SEAL = 1.25, FALL = 1.6, LAND = 1.8, GONE = 2.5, OVER = 3.6;
 const TEAL = '#3fd6c6', PALE = '#d5fff6', VIOLET = '#b98bff';
 type P = [number, number];
-export type Look = { t: number; from: P; to: P; tall: number; w: number; h: number; small: boolean; calm: boolean; text: string; damage: string };
+export type Look = { t: number; from: P; to: P; tall: number; w: number; h: number; small: boolean; calm: boolean; text: string; damage: string; /** Where the damage is written, when not over the monster. */ mark?: P };
 
 const ease = (n: number): number => { const k = Math.max(0, Math.min(1, n)); return k * k * (3 - 2 * k); };
 const box = (g: Ctx, x: number, y: number, w: number, h: number, c: string): void => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -78,5 +78,5 @@ export function drawStrike(g: Ctx, l: Look): void {
   if (k < 1.3) { g.globalAlpha = Math.min(1, (1.3 - k) * 1.6) * 0.9; check(g, to[0], to[1] - l.tall * 0.45, r * 1.15, INKLINE); check(g, to[0] - 1, to[1] - l.tall * 0.45 - 1, r, PALE); g.globalAlpha = 1; }
   const pop = k < 0.14 ? 1.35 - k * 2.5 : 1, mid = small ? Math.max(118, w / 2 - 30) : w / 2 - 40, y = small ? 24 : 74; g.globalAlpha = Math.min(1, (OVER - t) * 3);
   words(g, 'COMMIT STRIKE!', mid, y, TEAL, Math.round((small ? 20 : 34) * pop)); if (l.text) { const most = small ? Math.floor(w / 8) : 60; words(g, `“${l.text.length > most ? `${l.text.slice(0, most - 1)}…` : l.text}”`, mid, y + (small ? 15 : 24), '#fff', small ? 11 : 15); }
-  words(g, l.damage, to[0], Math.max(small ? 30 : 60, top - 8) - k * 6, PALE, small ? 18 : 28); g.globalAlpha = 1;
+  const [mx, my] = l.mark ?? [to[0], Math.max(small ? 30 : 60, top - 8)]; words(g, l.damage, mx, my - k * 6, PALE, small ? 18 : 28); g.globalAlpha = 1;
 }

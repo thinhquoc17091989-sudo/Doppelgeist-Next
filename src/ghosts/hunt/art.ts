@@ -56,7 +56,7 @@ export const HATS: (Gear | null)[] = [null,
 
 /** The part of the body that armor covers, below the face. Only what is on the ghost shows. */
 const CHEST: P[] = [[10, 22.8], [16.6, 23.6], [19, 25], [21.4, 23.6], [28, 22.8], [28, 30], [10, 30]];
-const cover = (b: Brush, base: string, shade: string, details: () => void): void => b.layer('source-atop', () => {
+export const cover = (b: Brush, base: string, shade: string, details: () => void): void => b.layer('source-atop', () => {
   b.poly(CHEST, base); b.poly([[23, 23.4], [28, 22.8], [28, 30], [22, 30]], shade); details();
   for (const d of [-1, 1]) b.line([19, 25], [19 + d * 2.4, 23.6], 0.5, INKLINE);
   b.line([10, 22.8], [16.6, 23.6], 0.5, INKLINE); b.line([21.4, 23.6], [28, 22.8], 0.5, INKLINE);
@@ -155,10 +155,10 @@ export const WEAPONS: (Gear | null)[] = [null,
   } },
 ];
 
-type Face = 'plain' | 'rest' | 'needs' | 'tired';
+export type Face = 'plain' | 'rest' | 'needs' | 'tired';
 
 /** The bare ghost: a dome, a straight middle and three tails, lit from the upper left. */
-function body(b: Brush, look: string, face: Face): void {
+export function body(b: Brush, look: string, face: Face): void {
   const c = colourOf(look), whole = (cx: number, cy: number, col: string): void => { b.oval(cx, cy, 7, 6, col); b.box(cx - 7, cy, 14, 5.2, col); };
   whole(19, 20, c.a); for (const a of [14.3, 19, 23.7]) b.oval(a, 25, 2.2, 2.2, c.a);
   b.layer('source-atop', () => {

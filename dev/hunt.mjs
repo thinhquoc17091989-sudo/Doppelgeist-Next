@@ -14,6 +14,8 @@ import { dirname, join, resolve } from 'node:path';
 import { kindOf } from './sessions.mjs';
 
 export const XP = { edit: 1, test: 3, commit: 10 };
+/** What the Clear Crystal adds to a passed check, in percent, by its rank (src/ghosts/hunt/quest.ts, the same). */
+export const CRYSTAL = [5, 10, 15, 25];
 /** A page that was not heard of for this long does not lead any more. */
 export const LEASE = 12_000;
 export const FILE = () => process.env.DOPPELGEIST_HUNT || join(homedir(), '.doppelgeist', 'hunt.json');
@@ -25,6 +27,7 @@ export function readHunt(file = FILE()) {
   let s = {}; try { s = plain(JSON.parse(readFileSync(file, 'utf8'))); } catch { /* not there yet */ }
   return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), game: plain(s.game), log: some(s.log), made: some(s.made), owner: s.owner ? plain(s.owner) : null };
 }
+const rest = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /** Runs `work` while no other window's server writes the file; null when it stays busy. */
 function alone(file, patience, work) {
   const lock = `${file}.lock`, end = Date.now() + patience; mkdirSync(dirname(file), { recursive: true });
@@ -33,12 +36,16 @@ function alone(file, patience, work) {
       if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e;
       try { if (Date.now() - statSync(lock).mtimeMs > 10_000) rmSync(lock, { force: true }); } catch { /* just gone */ } // Left behind by a crash
       if (Date.now() >= end) return null;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
+      rest(15);
     }
   }
   try { return work(); } finally { rmSync(lock, { force: true }); }
 }
-function save(s, file) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(s)); renameSync(`${file}.new`, file); }
+/** Windows does not let a file be replaced while a program reads it, so that is tried again for a moment. */
+function save(s, file) {
+  mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(s));
+  for (let left = 10; ; left--) try { renameSync(`${file}.new`, file); return; } catch (e) { if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; rest(20); }
+}
 
 const first = (s) => { const t = String(s ?? '').trim().split('\n')[0].replace(/\s+/g, ' ').trim(); return t.length > 80 ? `${t.slice(0, 79).trimEnd()}…` : t; };
 /** The first line of the message in a `git commit` command; empty when the command does not show it. */
@@ -128,7 +135,7 @@ function leads(s, me, rank, now) {
  * `after` every one in the log that is newer than that.
  */
 export function countWork({ tools, home = join(homedir(), '.claude'), file = FILE(), now = Date.now(), me = '', rank = 0, after }) {
-  const answer = (s, lead, events) => ({ xp: s.xp, game: s.game, lead, events: (after === undefined ? events : s.log.filter((e) => e.n > after)).slice(-60) });
+  const answer = (s, lead, events) => ({ xp: s.xp, game: s.game, lead, events: (after === undefined ? events : s.log.filter((e) => e.n > after)) });
   const busy = () => { const s = readHunt(file); return answer(s, !!me && s.owner?.id === me, []); };
   try { return alone(file, 0, () => count({ tools, home, file, now, me, rank, answer })) ?? busy(); } catch { return busy(); } // Another window counts right now
 }
@@ -137,7 +144,7 @@ function count({ tools, home, file, now, me, rank, answer }) {
   let changed = !s.since; s.since ||= now;
   const [lead, asked] = leads(s, me, rank, now); changed ||= asked;
   const earn = (key, what, about) => {
-    const feats = plain(plain(s.game.gear)[key]).feats, quick = Array.isArray(feats) && feats.includes('study') ? 1.2 : 1; // The Quick Study feat
+    const { feats, charm } = plain(plain(s.game.gear)[key]), quick = (Array.isArray(feats) && feats.includes('study') ? 1.2 : 1) * (what === 'test' && charm === 'crystal' ? 1 + (CRYSTAL[plain(s.game.charms).crystal] ?? 0) / 100 : 1); // The Quick Study feat, and the Clear Crystal
     const gain = Math.round(XP[what] * quick * 10) / 10; s.xp[key] = Math.round(((Number(s.xp[key]) || 0) + gain) * 10) / 10;
     const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp: gain }; events.push(e); s.log.push(e); // The number is a time, so it grows even when the file was started anew
   };
@@ -176,20 +183,22 @@ function count({ tools, home, file, now, me, rank, answer }) {
     } catch { /* no commit yet */ }
   }
   for (const path of Object.keys(s.repos)) if (!seen.has(path)) { delete s.repos[path]; changed = true; }
-  s.log = s.log.slice(-60);
-  if (changed) try { save(s, file); } catch { /* a home that cannot be written: counted again next time */ }
+  s.log = s.log.filter((e, i, l) => e.what !== 'edit' || i >= l.length - 40).slice(-200); // Commits and checks wear a quest down, even those made while no page was open
+  if (changed) try { save(s, file); } catch { return answer(readHunt(file), lead, []); } // Counted again next time, so nothing of it is told now: a commit would strike twice
   return answer(s, lead, events);
 }
 
+/** Why a page may not save: any other reason passes by itself. */
+export const LED = 'Another window leads the Hunt.';
 /**
  * Keeps the game as the page has it. The count of work is the server's and stays. Only the page that leads may; one
  * where the person just bought something takes the lead.
  */
 export function saveGame(game, { file = FILE(), me = '', force = false, now = Date.now() } = {}) {
-  const g = plain(game); if (!Object.keys(g).length || JSON.stringify(g).length > 1e5) return 'That game cannot be saved.';
-  const done = alone(file, 500, () => {
-    const s = readHunt(file), o = s.owner; if (me && !force && o && o.id !== me && now - o.at < LEASE) return 'Another window leads the Hunt.';
+  const g = plain(game); if (!Object.keys(g).length || JSON.stringify(g).length > 2e5) return 'That game cannot be saved.';
+  let done; try { done = alone(file, 500, () => {
+    const s = readHunt(file), o = s.owner; if (me && !force && o && o.id !== me && now - o.at < LEASE) return LED;
     save({ ...s, game: g, owner: me ? { id: me, rank: o?.id === me ? o.rank : force ? 2 : 0, at: now } : o }, file); return '';
-  });
+  }); } catch { return 'The game could not be written.'; }
   return done === null ? 'The game is being saved in another window.' : done || null;
 }

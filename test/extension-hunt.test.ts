@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const need = createRequire(import.meta.url), file = join(__dirname, '..', 'extension', 'hunt.js');
 const loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown }, load = loader._load;
 type Layout = { orientation: number; groups: { size?: number; groups?: Layout['groups'] }[] };
-type Hunt = { withHeight: (l: Layout, n: number, h: number) => Layout | null; chatGroup: (g: object) => unknown; news: (s: object, after: number, key: string) => { n: number; text: string } | null; calm: (g?: object) => string };
+type Hunt = { withHeight: (l: Layout, n: number, h: number) => Layout | null; chatGroup: (g: object) => unknown; news: (s: object, after: number, key: string) => { n: number; text: string } | null; calm: (g?: object, key?: string) => string };
 let hunt: Hunt;
 beforeAll(() => { loader._load = (id, ...rest) => (id === 'vscode' ? {} : load(id, ...rest)); hunt = need(file) as Hunt; });
 afterAll(() => { loader._load = load; delete need.cache[file]; });
@@ -36,5 +36,6 @@ describe('the status bar', () => {
     expect(hunt.news({ log: [...log, { n: 9, tool: 'a', what: 'commit', text: 'Fix it' }] }, 5, 'a')).toEqual({ n: 9, text: 'Commit Strike! “Fix it”' });
     expect(hunt.news({ log }, 0, 'a')).toEqual({ n: 5, text: 'Commit Strike! “Old”' });
   });
+  it('says how the quest of its tool does', () => { const game = { foe: 'Moss Golem', hp: 60, full: 200, quests: { k: { name: 'Ship it', hp: 20, max: 80 }, c: { name: 'Done', hp: 1, max: 80, chest: 5 } } }; expect([hunt.calm(game, 'k'), hunt.calm(game, 'c'), hunt.calm(game, 'x')]).toEqual(['Hunt: Ship it 25%', 'Hunt: a chest to open', 'Hunt: Moss Golem 30%']); });
   it('else says how the monster does', () => { expect([hunt.calm({ foe: 'Moss Golem', hp: 60, full: 200 }), hunt.calm({})]).toEqual(['Hunt: Moss Golem 30%', 'Hunt']); });
 });

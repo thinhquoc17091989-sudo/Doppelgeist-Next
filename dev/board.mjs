@@ -5,6 +5,7 @@ import { addItem, briefOf, changeItem, handOver, keepItem, keyOf, missing, moveI
 import { hasTool, installTool } from './backlog-tool.mjs';
 import { chatOf, picturesOf, say } from './chat.mjs';
 import { archOf, ASK_MAP, prepare } from './projects.mjs';
+import { countReqs } from './requirements.mjs';
 
 const cut = (s, n = 1200) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
 /**
@@ -31,7 +32,7 @@ export function board({ tools, settings, looks, dir, home }) {
 }
 
 /** The ghosts page says for each tool what is planned there, and whether it has an architecture. */
-export function withProjects(tools, { dir } = {}) { const l = readBacklog(dir); return tools.map((t) => { const mine = l.filter((i) => i.key === t.key), n = (lane) => mine.filter((i) => i.lane === lane).length, map = mine.find((i) => i.arch && i.lane === 'run'); return { ...t, project: { arch: archOf(t.folder), drawing: !!map && standing(map, t.sessions).lane === 'run', next: n('next'), ideas: n('idea'), check: mine.filter((i) => standing(i, t.sessions).lane === 'check').length } }; }); }
+export function withProjects(tools, { dir, reqs } = {}) { const l = readBacklog(dir); return tools.map((t) => { const mine = l.filter((i) => i.key === t.key), n = (lane) => mine.filter((i) => i.lane === lane).length, map = mine.find((i) => i.arch && i.lane === 'run'); return { ...t, project: { arch: archOf(t.folder), reqs: countReqs(t.folder, reqs), drawing: !!map && standing(map, t.sessions).lane === 'run', next: n('next'), ideas: n('idea'), check: mine.filter((i) => standing(i, t.sessions).lane === 'check').length } }; }); }
 
 const SAVE = 'Put what we worked out in this chat in my backlog, with the add_to_backlog tool: every idea, task and bug that is not done yet, each with its background. Look at the backlog first, so nothing is there twice. If something important is missing, ask me before you save. If you do not have that tool, tell me to start this session again.';
 const TALK = (i, start) => `${start} Do not build anything and do not change any files. Ask me one question at a time, with a suggestion where you have one. When it is clear, save what we agreed with the update_backlog_item tool (id ${i.id}).\n\n${briefOf(i)}`;

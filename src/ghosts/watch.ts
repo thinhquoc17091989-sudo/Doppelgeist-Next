@@ -5,6 +5,7 @@ import { fold, type Item } from './fold';
 import { outputAt, withCards, type Output, type Told } from './made';
 import { wordAt, type Doing } from './mood';
 import { rail } from './rail';
+import { pen } from './rename';
 import { portrait } from './sprite';
 import { words } from './words';
 
@@ -46,7 +47,13 @@ const box = chatBox(ask, (was, id) => change(watched().map((x) => (x === was ? i
 const show = (id: string, o: Output): void => { if (o.kind === 'pdf') void ask('open', { id, file: o.file }); else view(id, o); };
 const KIND = { page: 'Page', picture: 'Picture', pdf: 'PDF' };
 function card(id: string, o: Output): HTMLElement { const b = button('', () => show(id, o), 'made'); b.dataset.k = `made ${id} ${o.file}`; b.title = o.file; b.append(el('span', '', el('b', '', o.name), el('small', '', `${KIND[o.kind]} · changed ${ago(o.at)}`)), el('span', 'open', 'Open')); return b; }
+/** The chat was compacted, by itself or with /compact: Claude Code summed it up and went on from there. Nobody wrote that: a line that opens. */
+function summary(id: string, x: Item): HTMLElement {
+  const key = `${id} sum ${x.at}`, d = el('details', 'steps sum', el('summary', '', 'Chat compacted: Claude summed up everything above')) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
+  const fill = (): void => { if (d.open && d.children.length < 2) d.append(words(x.text)); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
+}
 function item(id: string, x: Item): HTMLElement {
+  if (x.kind === 'sum') return summary(id, x);
   if (x.kind === 'you') return el('div', 'you', x.text, ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') return el('div', x.kind, x.kind === 'said' ? words(x.text, (p) => { const o = outputAt(p, outputs[id] ?? []); return o && (() => show(id, o)); }) : x.text);
   const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', x.output)); return e;
 }
@@ -79,7 +86,7 @@ function column(id: string): HTMLElement {
   const got = find(id);
   if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), swap, close));
   const [t, s] = got, feed = feeds[id] ?? [], works = s.state !== 'needs' && s.state !== 'rest', now = works ? feed.filter((x) => x.open).at(-1) : undefined; close.ariaLabel = `Close ${s.title}`;
-  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('h1', '', s.title), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), swap, close)); out.ariaLabel = `${t.name}: ${s.title}`;
+  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('div', 'titled', el('h1', '', s.title), pen(s, (name) => ask('rename', { id: s.id, name }))), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), swap, close)); out.ariaLabel = `${t.name}: ${s.title}`;
   if (works) { // Nothing is written down while it thinks or writes, so say that instead of the last step
     const at = now ? now.at : s.last ?? 0, clock = el('span', 'clock'); clock.dataset.since = String(at || ''); const box = el('div', 'now', el('b', '', el('span', '', 'Running now'), clock), now ? now.text : 'Thinking or writing'); if (now?.command) box.append(el('pre', '', now.command)); out.append(box); tick(out);
   }

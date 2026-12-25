@@ -54,6 +54,9 @@ const INCLUDE = [
   'mcp/backlog.mjs',            // that tool
   'dev/projects.mjs',           // architecture for any tool, from the ghosts page
   'extension/map-architecture.md', // the guide a session follows to draw the first map
+  'dev/requirements.mjs',       // what a project must do: its requirements.md
+  'dev/req-page.mjs',           // the requirements page, and giving one to a session
+  'dev/names.mjs',              // the names people give their sessions
   'dev/ghosts.mjs',             // the ghosts page: its tools, looks and jumps
   'mcp/arch-files.mjs',
   'mcp/update-trace.mjs',
@@ -62,7 +65,7 @@ const INCLUDE = [
   'mcp/codemap.mjs',            // an existing project's code: its files, and what changed since approval
 ];
 
-const missing = ['dist/index.html', 'dist/ghosts.html', 'dist/watch.html', 'dist/backlog.html', 'dist/architecture.html', 'dist/hunt.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));
+const missing = ['dist/index.html', 'dist/ghosts.html', 'dist/watch.html', 'dist/backlog.html', 'dist/requirements.html', 'dist/architecture.html', 'dist/hunt.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));
 if (missing.length) {
   console.error('Build Doppelgeist first — these are missing:');
   for (const m of missing) console.error(`  ${m}`);

@@ -14,12 +14,18 @@ a.brand { color: inherit; text-decoration: none; }
 .now pre { background: none; color: inherit; padding: 0; max-height: 7.5em; }
 .feed { flex: 1; min-height: 0; overflow: auto; padding: 4px 14px 14px; }
 .feed > * { margin-top: 12px; overflow-wrap: anywhere; }
-.you { padding: 8px 11px; border-radius: 9px; background: #f1efe9; white-space: pre-wrap; }
-.you small { display: block; margin-top: 4px; color: var(--muted); }
+/* What you wrote: a dark bubble on the right. What the session says is plain text on the left. */
+.you { width: fit-content; max-width: 86%; margin-left: auto; padding: 9px 13px; border-radius: 14px 14px 4px 14px; background: #1b1c20; color: #fff; white-space: pre-wrap; }
+.you::selection { background: #f26a1b; }
+.you small { display: block; margin-top: 4px; color: #c9cbd4; }
+.feed > .said { padding: 2px 2px 4px; border: 0; border-radius: 0; background: none; }
+.feed > .you + *, .feed > * + .you { margin-top: 18px; }
 .step { color: var(--muted); font-size: 13px; }
 .steps { border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
 .steps summary { padding: 7px 11px; cursor: pointer; color: var(--muted); }
 .steps > .step { padding: 0 11px 9px; }
+.steps.sum { border-style: dashed; }
+.steps.sum .words { max-height: 420px; overflow: auto; padding: 0 11px 11px; }
 .bad { color: #b3261e; font-weight: 600; }
 .step.failed > span { color: #b3261e; font-weight: 600; }
 pre { margin: 4px 0 0; padding: 7px 9px; border-radius: 7px; background: #f6f6f3; color: var(--text); font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; max-height: 11em; }

@@ -1,0 +1,88 @@
+header { height: auto; min-height: 56px; padding: 8px 16px; }
+#tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { display: flex; align-items: center; gap: 6px; padding: 3px 12px 3px 6px; min-height: 38px; border-color: var(--line); }
+.tab .portrait { width: 35px; height: 30px; }
+.tab[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.tab.none { font-weight: 400; color: var(--muted); }
+.tab i { font-style: normal; font-size: 12px; border-radius: 20px; padding: 0 8px; background: #ff9a4d; color: #1b1c20; }
+#bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 12px 16px 0; }
+#filters { display: flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
+#filters button { border-color: transparent; background: none; font-weight: 500; }
+#filters button:hover { background: #eceae3; }
+#filters [aria-pressed="true"], #filters [aria-pressed="true"]:hover { background: #e6e3da; font-weight: 600; }
+#filters b { margin-left: 5px; color: var(--muted); }
+#filters .hot b { color: var(--hot); }
+#bar input, #one input, #one textarea { padding: 7px 11px; font: 14px/1.45 var(--sans); color: var(--text); background: #fff; border: 1px solid #d3d0c6; border-radius: 8px; }
+#find { width: 180px; }
+#add { display: flex; gap: 6px; margin: 0; padding: 0; border: 0; }
+#words { width: 290px; }
+#list { position: static; inset: auto; flex: 1; width: auto; min-width: 0; max-height: none; overflow: auto; padding: 12px 16px 20px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#list .note { margin: 0 0 12px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; background: #1b1c20; color: #fff; border-radius: 12px; }
+#list .note span { flex: 1; }
+.empty { margin: 60px auto; max-width: 46ch; text-align: center; color: var(--muted); }
+table { width: 100%; min-width: 700px; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+th { position: sticky; top: -12px; z-index: 1; padding: 9px 12px; background: #eceae3; font-size: 13px; text-align: left; }
+th:first-child { width: 38%; border-radius: 13px 0 0; }
+th:last-child { border-radius: 0 13px 0 0; }
+td { padding: 9px 12px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.part td { padding: 7px 12px; background: #faf9f6; font-weight: 700; }
+.part small { margin-left: 9px; font-weight: 400; }
+small, .small { font-size: 12px; color: var(--muted); }
+.req { cursor: pointer; }
+.req:hover td { background: #faf9f6; }
+.req.on td { background: #fff3e8; }
+.req small { display: block; }
+.name { padding: 0; border: 0; background: none; font-size: 14px; text-align: left; }
+.name:hover { background: none; }
+.id { margin-right: 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.hot { color: var(--hot); font-weight: 600; }
+.st { display: inline-flex; align-items: center; gap: 6px; }
+.st::before { content: ""; flex: none; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: #2fae7e; }
+.st.draft::before { background: none; border: 2px solid #a9abb3; }
+.st.agreed::before { background: none; border: 2px solid #3f92dc; }
+.st.building::before { background: #3f92dc; }
+.st.untested::before { background: #e8b52f; }
+.st.changed { color: var(--hot); font-weight: 600; }
+.st.changed::before { background: #ff8a3d; }
+code { font: 12.5px ui-monospace, Consolas, monospace; }
+#one { flex: none; width: 470px; overflow: auto; padding: 16px 20px 28px; background: var(--panel); border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+#one .top { align-items: flex-start; }
+#one .top h1 { flex: 1; min-width: 0; }
+#one p { margin: 0; }
+#one .meta { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 6px 0 14px; font-size: 13px; color: var(--muted); }
+#one .meta .st:not(.changed) { color: var(--text); }
+#one .say { font-size: 16px; line-height: 1.55; }
+#one h3 { margin: 20px 0 6px; font-size: 13px; color: var(--muted); }
+#one ul { margin: 0; padding-left: 18px; }
+#one label { display: block; margin: 12px 0 3px; font-size: 13px; font-weight: 600; color: var(--muted); }
+#one input, #one textarea { display: block; width: 100%; resize: vertical; }
+#one .does { flex-wrap: wrap; margin-top: 12px; }
+.box { margin-top: 14px; padding: 13px 14px; border: 1px solid #f7b985; border-radius: 12px; background: #fff8f1; }
+.box.runs { background: #1b1c20; border-color: #1b1c20; color: #fff; }
+.box.runs button { background: #fff; border-color: #fff; color: #1b1c20; }
+.box .new { margin-top: 8px !important; font-size: 15px; }
+.box .why { margin-top: 8px !important; }
+.box input { margin-top: 8px; }
+del { background: #fde0dc; color: #8c2822; }
+ins { background: #cfeedd; color: #125a3c; font-weight: 600; text-decoration: none; }
+#one .checks { list-style: none; padding: 0; }
+.checks li { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.checks li:first-child { border: 0; }
+.checks span { flex: 1; min-width: 0; }
+.checks small { flex: none; max-width: 45%; padding-top: 2px; text-align: right; }
+.where { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px 10px; align-items: center; }
+.where > :nth-child(3n + 1) { color: var(--muted); }
+.where button { padding: 3px 10px; font-size: 12px; }
+.begin { max-width: 560px; margin: 40px auto; text-align: center; }
+.begin .portrait { width: 112px; height: 96px; }
+.begin p { margin: 8px 0 0; color: var(--muted); }
+.begin .ways { display: grid; gap: 10px; margin-top: 22px; }
+.begin .ways > button { padding: 14px 16px; font-size: 14px; }
+.begin .ways small { display: block; font-size: 13px; font-weight: 400; }
+.ideas { display: grid; gap: 6px; text-align: left; }
+.ideas button { text-align: left; font-weight: 500; }
+@media (max-width: 1150px) { #one { width: 390px; } }
+#one form:not(.box) { margin: 0; padding: 0; border: 0; }
+#one datalist { display: none; }
+.danger { background: #d6493e; border-color: #d6493e; color: #fff; }
+.danger:hover { background: #b93a30; }
