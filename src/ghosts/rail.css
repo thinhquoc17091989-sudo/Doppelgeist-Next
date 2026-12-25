@@ -1,0 +1,23 @@
+body.railed { padding-left: 48px; }
+#rail { position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: 48px; overflow: hidden; background: var(--panel); border-right: 1px solid var(--line); transition: width .16s ease-out; }
+#rail.open { width: 236px; box-shadow: 6px 0 30px #0002; }
+#rail .inner { width: 236px; height: 100%; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column; padding: 6px 0; }
+#rail .mode { flex: none; position: relative; display: flex; align-items: center; width: 100%; height: 66px; padding: 0; border: 0; border-radius: 0; background: none; color: #50525b; text-align: left; text-decoration: none; font: 400 14px/1.35 var(--sans); }
+#rail .mode:hover { background: #f6f6f3; color: var(--text); }
+#rail [aria-current], #rail [aria-current]:hover { background: #fff3e8; color: var(--text); box-shadow: inset 3px 0 var(--accent); }
+#rail :focus-visible { outline-offset: -3px; }
+#rail .face { flex: none; position: relative; display: grid; place-items: center; width: 47px; height: 100%; transition: width .16s ease-out; }
+#rail.open .face { width: 74px; }
+#rail svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; transition: width .16s ease-out, height .16s ease-out; }
+#rail.open svg { width: 40px; height: 40px; stroke-width: 1.5; }
+#rail .num { position: absolute; right: 3px; top: 8px; min-width: 17px; padding: 0 4px; border-radius: 20px; background: #ff9a4d; color: #1b1c20; font: 700 11px/17px var(--sans); text-align: center; }
+#rail.open .num { right: 8px; }
+#rail .txt { flex: 1; min-width: 0; opacity: 0; transition: opacity .12s; }
+#rail.open .txt, #rail.open kbd { opacity: 1; }
+#rail .txt b, #rail .txt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rail .mode b { font-size: 15px; }
+#rail .txt small { font-size: 12px; opacity: .75; }
+#rail kbd { flex: none; margin: 0 14px 0 8px; padding: 0 6px; border: 1px solid; border-radius: 5px; font: 600 11px/17px ui-monospace, Consolas, monospace; opacity: 0; transition: opacity .12s; }
+#rail kbd { color: #8b8d96; }
+#rail .fit { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) { #rail, #rail * { transition: none; } }

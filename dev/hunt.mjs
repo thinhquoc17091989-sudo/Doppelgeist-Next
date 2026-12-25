@@ -1,0 +1,195 @@
+/**
+ * The server's side of the Hunt on the ghosts page. A tool's ghost gains experience only from real work in its
+ * sessions: a turn that changed files, a check that passed, a commit that was made; and from the person's own
+ * commits in its folder. Reading and chatting give nothing. Counting starts the first time the page is opened, so
+ * every ghost begins plain. The game itself (gold, gear, the monster) is kept beside the count, in the person's
+ * home folder: ~/.doppelgeist/hunt.json.
+ *
+ * Several pages can show the Hunt at once, in several windows with a server each. All of them share that file: what
+ * happened stays in its log so that every page can show it, and one page at a time leads: only its game is kept.
+ */
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { kindOf } from './sessions.mjs';
+
+export const XP = { edit: 1, test: 3, commit: 10 };
+/** A page that was not heard of for this long does not lead any more. */
+export const LEASE = 12_000;
+export const FILE = () => process.env.DOPPELGEIST_HUNT || join(homedir(), '.doppelgeist', 'hunt.json');
+const plain = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+const COMMIT = /\bgit\b[^\n;&|]*?\scommit\b/;
+
+const some = (l) => (Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []);
+export function readHunt(file = FILE()) {
+  let s = {}; try { s = plain(JSON.parse(readFileSync(file, 'utf8'))); } catch { /* not there yet */ }
+  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), game: plain(s.game), log: some(s.log), made: some(s.made), owner: s.owner ? plain(s.owner) : null };
+}
+/** Runs `work` while no other window's server writes the file; null when it stays busy. */
+function alone(file, patience, work) {
+  const lock = `${file}.lock`, end = Date.now() + patience; mkdirSync(dirname(file), { recursive: true });
+  for (;;) {
+    try { closeSync(openSync(lock, 'wx')); break; } catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e;
+      try { if (Date.now() - statSync(lock).mtimeMs > 10_000) rmSync(lock, { force: true }); } catch { /* just gone */ } // Left behind by a crash
+      if (Date.now() >= end) return null;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
+    }
+  }
+  try { return work(); } finally { rmSync(lock, { force: true }); }
+}
+function save(s, file) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(s)); renameSync(`${file}.new`, file); }
+
+const first = (s) => { const t = String(s ?? '').trim().split('\n')[0].replace(/\s+/g, ' ').trim(); return t.length > 80 ? `${t.slice(0, 79).trimEnd()}…` : t; };
+/** The first line of the message in a `git commit` command; empty when the command does not show it. */
+export function subjectOf(command) {
+  const c = String(command ?? ''), at = c.search(COMMIT), rest = at < 0 ? '' : c.slice(at), here = /<<-?\s*(['"]?)\w+\1[^\n]*\n\s*([^\n]+)/.exec(rest) ?? /@(['"])\r?\n\s*([^\n]+)/.exec(rest);
+  if (here) return first(here[2]);
+  const m = /\s(?:-[a-zA-Z]*m|--message)[\s=]*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s"']+))/.exec(rest);
+  return first(m ? (m[1]?.replace(/\\(["\\$`])/g, '$1') ?? m[2] ?? m[3]) : '');
+}
+
+/**
+ * The work in some new lines of a transcript, oldest first. `mark` carries what is still open between two reads:
+ * the calls that have no result yet, and whether this request has already counted a change. The time and message
+ * of each commit are added to `commits`.
+ */
+export function workIn(rows, mark, commits = []) {
+  const out = [], open = (mark.open = plain(mark.open));
+  for (const r of rows) {
+    if (r.isSidechain) continue; // A helper agent's own work
+    const c = r.message?.content;
+    if (r.type === 'user' && !r.isMeta && (typeof c === 'string' || (Array.isArray(c) && c.some((x) => x?.type === 'text')))) mark.edited = false; // A new request
+    if (!Array.isArray(c)) continue;
+    for (const x of c) {
+      if (r.type === 'assistant' && x.type === 'tool_use') {
+        const shell = x.name === 'Bash' || x.name === 'PowerShell', what = shell && COMMIT.test(String(x.input?.command ?? '')) ? 'commit' : { build: 'edit', test: 'test' }[kindOf(x.name, x.input)];
+        if (what) open[x.id] = what === 'commit' ? `commit ${subjectOf(x.input?.command)}` : what;
+      }
+      if (r.type === 'user' && x.type === 'tool_result') {
+        const call = open[x.tool_use_id]; if (!call) continue; delete open[x.tool_use_id]; const what = String(call).split(' ')[0];
+        if (x.is_error === true || (what === 'edit' && mark.edited)) continue;
+        if (what === 'edit') mark.edited = true;
+        if (what === 'commit') commits.push({ at: Date.parse(r.timestamp) || 0, text: String(call).slice(7) });
+        out.push(what);
+      }
+    }
+  }
+  const ids = Object.keys(open); for (const id of ids.slice(0, Math.max(0, ids.length - 50))) delete open[id]; // Calls that never answered
+  return out;
+}
+
+/** The new whole lines of a transcript, from where the last read stopped. */
+function newRows(path, mark, size) {
+  let from = mark.at; if (size - from > 8e6) from = size - 8e6;
+  const fd = openSync(path, 'r');
+  try {
+    const b = Buffer.alloc(size - from), got = readSync(fd, b, 0, b.length, from), end = b.lastIndexOf(10, got - 1);
+    if (end < 0) return [];
+    mark.at = from + end + 1;
+    return b.toString('utf8', 0, end).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  } finally { closeSync(fd); }
+}
+
+/** Git's own list of what happened to a folder's current branch, looked for in the folder and above it. */
+const logs = new Map();
+function gitLog(folder) {
+  const old = logs.get(folder); if (old && Date.now() - old.at < 60_000) return old.path;
+  let path = null;
+  for (let d = resolve(folder), up = ''; d !== up; up = d, d = dirname(d)) {
+    const g = join(d, '.git'); if (!existsSync(g)) continue;
+    try { path = join(statSync(g).isFile() ? resolve(d, readFileSync(g, 'utf8').replace(/^gitdir:\s*/, '').trim()) : g, 'logs', 'HEAD'); } catch { /* not readable */ } // A worktree names its place in a file
+    break;
+  }
+  logs.set(folder, { at: Date.now(), path }); return path;
+}
+/** The new commits in some lines of that list. What a pull, a rebase or an amend moved is not one. */
+export const commitsIn = (text) => text.split('\n').flatMap((l) => { const m = /\s(\d{9,}) [+-]\d{4}\tcommit(?: \((?:initial|merge)\))?: (.*)$/.exec(l); return m ? [{ at: Number(m[1]) * 1000, text: first(m[2]) }] : []; });
+/** A session's commit shows up in its transcript and in Git. The second one to arrive is the same commit. */
+function isNew(s, by, c) {
+  const twin = s.made.find((m) => m.by !== by && !m.twin && Math.abs(m.at - c.at) < 600_000 && (m.text === c.text || !m.text || !c.text));
+  if (twin) { twin.twin = true; return false; }
+  s.made.push({ by, ...c }); s.made = s.made.slice(-40); return true;
+}
+
+/**
+ * Whether the page `me` leads. The one in charge stays so while it is heard of, unless a page asks that is easier
+ * to see: `rank` is 2 for the full page, 1 for the strip in VS Code, 0 for a page nobody sees.
+ */
+function leads(s, me, rank, now) {
+  if (!me) return [false, false]; const o = s.owner, mine = o?.id === me;
+  if (o && !mine && now - o.at < LEASE && !(rank > o.rank)) return [false, false];
+  if (mine && o.rank === rank && now - o.at < LEASE / 4) return [true, false];
+  s.owner = { id: me, rank, at: now }; return [true, true];
+}
+
+/**
+ * Reads what the known sessions did since the last time and adds it to their tool. Returns the new events, or with
+ * `after` every one in the log that is newer than that.
+ */
+export function countWork({ tools, home = join(homedir(), '.claude'), file = FILE(), now = Date.now(), me = '', rank = 0, after }) {
+  const answer = (s, lead, events) => ({ xp: s.xp, game: s.game, lead, events: (after === undefined ? events : s.log.filter((e) => e.n > after)).slice(-60) });
+  const busy = () => { const s = readHunt(file); return answer(s, !!me && s.owner?.id === me, []); };
+  try { return alone(file, 0, () => count({ tools, home, file, now, me, rank, answer })) ?? busy(); } catch { return busy(); } // Another window counts right now
+}
+function count({ tools, home, file, now, me, rank, answer }) {
+  const s = readHunt(file), tool = new Map(tools.flatMap((t) => t.sessions.map((x) => [x.id, { key: t.key, title: x.title }]))), events = [];
+  let changed = !s.since; s.since ||= now;
+  const [lead, asked] = leads(s, me, rank, now); changed ||= asked;
+  const earn = (key, what, about) => {
+    const feats = plain(plain(s.game.gear)[key]).feats, quick = Array.isArray(feats) && feats.includes('study') ? 1.2 : 1; // The Quick Study feat
+    const gain = Math.round(XP[what] * quick * 10) / 10; s.xp[key] = Math.round(((Number(s.xp[key]) || 0) + gain) * 10) / 10;
+    const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp: gain }; events.push(e); s.log.push(e); // The number is a time, so it grows even when the file was started anew
+  };
+  let folders = []; try { folders = readdirSync(join(home, 'projects'), { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { /* no transcripts yet */ }
+  for (const d of folders) {
+    let names = []; try { names = readdirSync(join(home, 'projects', d.name)); } catch { continue; }
+    for (const name of names) {
+      if (!name.endsWith('.jsonl')) continue;
+      const id = name.slice(0, -6), who = tool.get(id); if (!who) continue;
+      const path = join(home, 'projects', d.name, name);
+      try {
+        const st = statSync(path);
+        let mark = s.marks[id]; if (!mark) { mark = s.marks[id] = { at: st.birthtimeMs >= s.since ? 0 : st.size }; changed = true; } // Older work does not count
+        if (st.size <= mark.at) continue;
+        const rows = newRows(path, mark, st.size); changed = true;
+        const commits = [];
+        for (const what of workIn(rows, mark, commits)) {
+          const c = what === 'commit' ? commits.shift() : null; if (c && !isNew(s, 'session', { ...c, at: c.at || now })) continue;
+          earn(who.key, what, { id, title: who.title, ...(c ? { text: c.text } : {}) });
+        }
+      } catch { /* gone since it was listed */ }
+    }
+  }
+  for (const id of Object.keys(s.marks)) if (!tool.has(id)) { delete s.marks[id]; changed = true; } // Older than the sessions the page shows
+  // The person's own commits. Tools inside one repository share its list: it counts for the outermost.
+  const seen = new Set();
+  for (const t of [...tools].sort((a, b) => (a.folder ?? '').length - (b.folder ?? '').length)) {
+    const path = t.folder && gitLog(t.folder); if (!path || seen.has(path)) continue; seen.add(path);
+    try {
+      const size = statSync(path).size, from = s.repos[path];
+      if (from === undefined || size < from) { s.repos[path] = size; changed = true; continue; } // Older commits do not count
+      if (size === from) continue;
+      const fd = openSync(path, 'r'); let text = '';
+      try { const b = Buffer.alloc(Math.min(size - from, 1e6)), got = readSync(fd, b, 0, b.length, from), end = b.lastIndexOf(10, got - 1); if (end < 0) continue; text = b.toString('utf8', 0, end); s.repos[path] = from + end + 1; } finally { closeSync(fd); }
+      changed = true; for (const c of commitsIn(text)) if (isNew(s, 'git', c)) earn(t.key, 'commit', { title: '', text: c.text });
+    } catch { /* no commit yet */ }
+  }
+  for (const path of Object.keys(s.repos)) if (!seen.has(path)) { delete s.repos[path]; changed = true; }
+  s.log = s.log.slice(-60);
+  if (changed) try { save(s, file); } catch { /* a home that cannot be written: counted again next time */ }
+  return answer(s, lead, events);
+}
+
+/**
+ * Keeps the game as the page has it. The count of work is the server's and stays. Only the page that leads may; one
+ * where the person just bought something takes the lead.
+ */
+export function saveGame(game, { file = FILE(), me = '', force = false, now = Date.now() } = {}) {
+  const g = plain(game); if (!Object.keys(g).length || JSON.stringify(g).length > 1e5) return 'That game cannot be saved.';
+  const done = alone(file, 500, () => {
+    const s = readHunt(file), o = s.owner; if (me && !force && o && o.id !== me && now - o.at < LEASE) return 'Another window leads the Hunt.';
+    save({ ...s, game: g, owner: me ? { id: me, rank: o?.id === me ? o.rank : force ? 2 : 0, at: now } : o }, file); return '';
+  });
+  return done === null ? 'The game is being saved in another window.' : done || null;
+}

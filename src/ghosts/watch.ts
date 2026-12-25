@@ -1,9 +1,10 @@
 /** The watch window: three sessions side by side, more on further pages, from one tool or several: what each is doing now, and a chat with it. */
-import { $, ago, button, el, line, mini, MOST, pageOf, runs, SHOW, SIDE, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
+import { $, ago, button, el, line, mini, MOST, OWN, OWNED, ownWindow, pageOf, runs, SHOW, SIDE, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
 import { chatBox, NEW, type Chat } from './chat';
 import { fold, type Item } from './fold';
 import { outputAt, withCards, type Output, type Told } from './made';
 import { wordAt, type Doing } from './mood';
+import { rail } from './rail';
 import { portrait } from './sprite';
 import { words } from './words';
 
@@ -12,6 +13,9 @@ let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string
 const find = (id: string): [Tool, Session] | undefined => { for (const t of tools) { const s = t.sessions.find((x) => x.id === id); if (s) return [t, s]; } return undefined; };
 
 /** The page in view, and its sessions. Only these are read; the others keep what they last showed, and what you typed. */
+// A start may come from another project's address, where the browser does not know which chats were open
+const were = new URLSearchParams(location.search).get('ids')?.split(',').filter(Boolean) ?? [];
+if (were.length) { if (were.join() !== watched().filter((x) => !x.startsWith(NEW)).join()) watch(were); history.replaceState(null, '', 'watch.html'); }
 let page = pageOf(watched(), localStorage.getItem(SHOW));
 const inView = (): string[] => watched().slice(page * SIDE, page * SIDE + SIDE);
 function turnTo(to: number): void { page = pageOf(watched(), null, to); const id = inView()[0]; if (id) localStorage.setItem(SHOW, id); menu = null; draw(); void load(); }
@@ -150,4 +154,9 @@ function draw(): void {
 }
 window.addEventListener('storage', (e) => { if (e.key === WATCH || e.key === SHOW) { page = pageOf(watched(), localStorage.getItem(SHOW), page); draw(); void load(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
+/** In a window of its own there is nothing but the sessions; in the main one the bar leads to the other modes. */
+if (window.name === OWN) { localStorage.setItem(OWNED, '1'); window.addEventListener('pagehide', () => localStorage.removeItem(OWNED)); window.addEventListener('pageshow', () => localStorage.setItem(OWNED, '1')); } else {
+  document.title = 'Doppelgeist'; rail({ mode: 'talk', busy: () => !!menu });
+  const own = $<HTMLButtonElement>('own'); own.hidden = window.top !== window; own.onclick = () => { const w = ownWindow(); if (w) { w.focus(); location.href = 'ghosts.html'; } };
+}
 draw(); void poll();

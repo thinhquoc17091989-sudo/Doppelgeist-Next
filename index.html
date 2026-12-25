@@ -10,10 +10,13 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="any" />
   <link rel="stylesheet" href="/src/ui/style.css" />
   <link rel="stylesheet" href="/src/ui/theme-kiroween.css" />
+  <!-- Shown inside the Architecture mode (architecture.html), whose own bar leads to the other modes. -->
+  <script>if (window.parent !== window && /[?&]in=/.test(location.search)) document.documentElement.classList.add('inside');</script>
 </head>
 <body>
   <header>
     <a class="brand" href="./ghosts.html" title="All your tools: which AI session needs you"><span class="logo">D</span><b>Doppelgeist</b></a>
+    <button id="toMaps" type="button" title="The maps of all your projects">‹ All maps</button>
     <a id="toGhosts" href="./ghosts.html" title="Every tool and AI session on this computer, and which one needs you">All ghosts</a>
     <!-- Where you are: the project, then the file on the canvas, then how much of it waits on you. -->
     <div class="crumbs">

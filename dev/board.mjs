@@ -31,7 +31,7 @@ export function board({ tools, settings, looks, dir, home }) {
 }
 
 /** The ghosts page says for each tool what is planned there, and whether it has an architecture. */
-export function withProjects(tools, { dir } = {}) { const l = readBacklog(dir); return tools.map((t) => { const mine = l.filter((i) => i.key === t.key), n = (lane) => mine.filter((i) => i.lane === lane).length, map = mine.find((i) => i.arch && i.lane === 'run'); return { ...t, project: { arch: archOf(t.folder), drawing: !!map && standing(map, t.sessions).lane === 'run', next: n('next'), ideas: n('idea') } }; }); }
+export function withProjects(tools, { dir } = {}) { const l = readBacklog(dir); return tools.map((t) => { const mine = l.filter((i) => i.key === t.key), n = (lane) => mine.filter((i) => i.lane === lane).length, map = mine.find((i) => i.arch && i.lane === 'run'); return { ...t, project: { arch: archOf(t.folder), drawing: !!map && standing(map, t.sessions).lane === 'run', next: n('next'), ideas: n('idea'), check: mine.filter((i) => standing(i, t.sessions).lane === 'check').length } }; }); }
 
 const SAVE = 'Put what we worked out in this chat in my backlog, with the add_to_backlog tool: every idea, task and bug that is not done yet, each with its background. Look at the backlog first, so nothing is there twice. If something important is missing, ask me before you save. If you do not have that tool, tell me to start this session again.';
 const TALK = (i, start) => `${start} Do not build anything and do not change any files. Ask me one question at a time, with a suggestion where you have one. When it is clear, save what we agreed with the update_backlog_item tool (id ${i.id}).\n\n${briefOf(i)}`;
@@ -41,7 +41,7 @@ export async function boardAct(what, b, { tools, items = readBacklog, dir, home,
   const send = (to, text, pictures) => { const s = sessions.find((x) => x.id === to); return say({ id: s?.id, folder: i?.folder ?? folder, live: s?.live, text, pictures, mode: b.mode }, o); };
   if (what === 'tool') return { hint: install({ home }) ?? undefined };
   if (what === 'save') { // From the session window: this chat's results. A session open in VS Code gets the words to paste
-    const s = sessions.find((x) => x.id === b.session); if (!s) return { hint: 'That session is gone.' }; if (!hasTool({ home })) return { hint: 'Sessions cannot save yet. Open the backlog and turn it on there.' }; return s.live && !s.chat ? { text: SAVE } : say({ id: s.id, folder: tools.find((t) => t.sessions.includes(s)).folder, live: s.live, text: SAVE, mode: b.mode }, o);
+    const s = sessions.find((x) => x.id === b.session); if (!s) return { hint: 'That session is gone.' }; if (!hasTool({ home })) return { hint: 'Sessions cannot save yet. Open the backlog and turn it on there.' }; return s.live && !s.chat ? { text: SAVE } : say({ id: s.id, folder: tools.find((t) => t.sessions.includes(s)).folder, live: s.live, text: SAVE, mode: b.mode, model: b.model, effort: b.effort }, o);
   }
   if (what === 'add') { const pictures = picturesOf(b.pictures); if (!folder) return { hint: 'Choose a tool first.' }; if (!pictures) return { hint: 'A picture could not be added. Up to four fit, as PNG, JPEG or WebP.' }; const n = addItem(b.item, { folder, pictures, dir }); return n ? { id: n.id } : { hint: 'Write what it is about first.' }; }
   if (what === 'map') { // The first map of a project's architecture is work like any other: it stands on the board and has a session

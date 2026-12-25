@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Exactly this, as on the ghosts page: the extension finds its window by the title. -->
+  <title>Doppelgeist</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="any" />
+  <link rel="stylesheet" href="/src/ghosts/style.css" />
+  <link rel="stylesheet" href="/src/ghosts/rail.css" />
+  <link rel="stylesheet" href="/src/ghosts/architecture.css" />
+</head>
+<body>
+  <main id="map" aria-label="Architecture"></main>
+  <button id="out" type="button" class="main" title="Esc" hidden>‹ Back</button>
+  <dialog id="setup"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/src/ghosts/architecture.ts"></script>
+</body>
+</html>

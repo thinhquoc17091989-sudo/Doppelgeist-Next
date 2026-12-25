@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doppelgeist mockup: the page of all maps</title>
+<style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--edge:#d3d0c6;--text:#1b1c20;--muted:#666972;--hot:#b8460a;--accent:#f26a1b}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+h1,h2,p{margin:0}h1{font-size:22px;line-height:1.3}h2{margin:28px 0 12px;font-size:14px;color:var(--muted)}b,small{display:block}small{font-size:12.5px;color:var(--muted)}
+button{font:600 13px/1.4 Inter,"Segoe UI",system-ui,sans-serif;color:var(--text);background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:7px 12px;cursor:pointer}button:hover{background:#f1efe9}:focus-visible{outline:3px solid #f26a1b88;outline-offset:2px}
+.portrait{image-rendering:pixelated;flex:none;width:56px;height:48px}
+.mock{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 16px;background:#22232a;color:#fff}.pick{display:flex;gap:4px;padding:3px;border-radius:10px;background:#393b45}.pick button{border:0;background:none;color:#d9dae0;padding:5px 12px}.pick button[aria-pressed=true]{background:#fff;color:var(--text)}
+.app{flex:1;min-height:0;display:flex}nav{flex:none;width:48px;background:var(--panel);border-right:1px solid var(--line);padding:6px 0}nav span{display:grid;place-items:center;height:66px;color:#50525b}nav svg{width:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}nav .on{background:#fff3e8;box-shadow:inset 3px 0 var(--accent);color:var(--text)}
+main{flex:1;overflow:auto;padding:24px 30px}h1{margin-bottom:16px}.grid{display:grid;gap:14px}
+.off .portrait{filter:grayscale(1);opacity:.5}.hot small{color:var(--hot);font-weight:600}
+.card{padding:0;overflow:hidden;text-align:left;font-weight:400;border-color:var(--line);border-radius:14px}.card:hover{background:var(--panel);border-color:var(--text)}.card.hot,.card.hot:hover{border-color:#f28a3c}
+/* 1 */
+.one{grid-template-columns:repeat(auto-fill,minmax(235px,1fr))}.band{display:grid;place-items:center;height:150px;position:relative}.band .portrait{width:126px;height:108px}.card:hover .portrait{transform:translateY(-3px)}.portrait{transition:transform .15s}.card .txt{padding:12px 16px 14px;display:block}.card b{font-size:16px}
+.badge{position:absolute;right:12px;top:12px;display:flex;gap:6px;align-items:center;padding:3px 9px;border-radius:20px;background:#fff;font-weight:600;font-size:12.5px}.badge svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+/* 2 */
+.list{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}.row{display:grid;grid-template-columns:56px 210px 1fr auto;gap:18px;align-items:center;width:100%;padding:14px 20px;border:0;border-radius:0;text-align:left;font-weight:400}.row+.row{border-top:1px solid var(--line)}.row:hover{background:#faf9f6}.row b{font-size:16px}.row.hot{background:#fff8f1}.row:focus-visible{outline-offset:-3px}.parts{font-size:14px;line-height:1.55}.parts i{font-style:normal;color:#b9b6ac;margin:0 7px}.arrow{color:var(--muted);font-size:20px}
+/* 3 */
+.three{grid-template-columns:repeat(auto-fill,minmax(430px,1fr))}.pic{display:grid;grid-template-columns:repeat(3,1fr);gap:0 12px;height:206px;padding:14px;background:#f7f4ec;border-bottom:1px solid var(--line);align-content:start}.pic>span{display:flex;flex-direction:column;gap:6px;min-width:0}.pic em{font-style:normal;font-size:12px;color:var(--muted)}.pic u{text-decoration:none;display:block;height:32px;line-height:30px;padding:0 9px;border:1px solid #cfd8d0;border-radius:7px;background:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pic .who u{border-radius:16px}.pic .out u{background:none;border-style:dashed;border-color:#b9b6ac}.pic s{text-decoration:none;font-size:12.5px;color:var(--muted);padding-left:9px}.cap{display:flex;gap:14px;align-items:center;padding:11px 16px}
+/* without */
+.rest{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}.bare{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px dashed var(--edge);border-radius:12px}.bare>span{flex:1}
+#say{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:#fff;border-radius:10px;padding:9px 15px}
+@media(prefers-reduced-motion:reduce){.portrait{transition:none}}
+</style></head><body>
+<div class="mock"><b>Mockup</b><div class="pick" id="pick"></div><span id="about"></span></div>
+<div class="app"><nav id="nav" aria-label="Modes"></nav><main id="main"></main></div><div id="say" role="status" hidden></div>
+<script>
+/** The pixel ghosts, drawn cell by cell: five kinds in three colours, each holding what it is doing. */
+const COLOUR                         = {
+  lantern: { a: '#f0893a', d: '#a9501a', t: '#ffcfa6' }, 'lantern-b': { a: '#d9a520', d: '#8a6410', t: '#ffe79a' }, 'lantern-c': { a: '#c456c9', d: '#7c2a80', t: '#efb6f1' },
+  scholar: { a: '#8b68e0', d: '#4c3596', t: '#cdbcff' }, 'scholar-b': { a: '#1fa3a8', d: '#0f6569', t: '#9fe3e5' }, 'scholar-c': { a: '#5c9c93', d: '#2f625b', t: '#bfe0db' },
+  rider: { a: '#2fae7e', d: '#14694a', t: '#a6e8cb' }, 'rider-b': { a: '#d9534a', d: '#8f2b25', t: '#ffb9b3' }, 'rider-c': { a: '#4a5fc9', d: '#2a3889', t: '#b7c1f7' },
+  tinker: { a: '#3f92dc', d: '#1d5891', t: '#abd5fb' }, 'tinker-b': { a: '#6f7f99', d: '#414e64', t: '#c3cedf' }, 'tinker-c': { a: '#a9744a', d: '#6b4425', t: '#e3c3a5' },
+  gardener: { a: '#e4638c', d: '#97305a', t: '#ffbdd1' }, 'gardener-b': { a: '#86ad35', d: '#50701a', t: '#d3e8a0' }, 'gardener-c': { a: '#e08a6a', d: '#9c4c30', t: '#fcd0bf' },
+};
+const colourOf = (look        )         => COLOUR[look] ?? COLOUR.lantern ;
+const INK = '#2a2142', LINE = '#2b2438', GOLD = '#ffd36b', WOOD = '#7a5233', STRAW = '#efc468', STEEL = '#aebad0', GREEN = '#4fd79a';
+const BODY = ['....######....', '..##########..', '.############.', '.############.', ...Array        (7).fill('##############'), '####.####.####', '.##...##...##.'];
+/** Colour per cell "x,y"; 0,0 is the body's top left, and hats and hands go past it. */
+function cells(look        , st       , f        )                      {
+  const c = colourOf(look), m = new Map                (), on = (x        , y        , col        )       => { m.set(`${x},${y}`, col); };
+  const map = (x0        , y0        , rows          , col        )       => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') on(x0 + i, y0 + j, col); }));
+  map(0, 0, BODY, c.t); BODY.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#' && (i > 11 || j > 10)) on(i, j, c.a); }));
+  switch (look.split('-')[0]) {
+    case 'scholar': map(2, -1, ['##########', '##########'], c.d); map(-1, -3, ['....########....', '################'], c.a); map(14, -1, ['#', '#', '#'], GOLD); break;
+    case 'rider': map(0, -1, ['...########...', '..##########..', '.############.', '##############'], c.a); map(4, -1, ['#....#', '#....#', '#....#'], c.d); break;
+    case 'tinker': map(0, 1, ['##############'], WOOD); map(2, -1, ['####..####', '#..#..#..#', '#..#..#..#', '####..####'], WOOD); map(3, 0, ['##....##', '##....##'], '#8fe0f5'); break;
+    case 'gardener': map(3, -4, ['.######.', '########'], STRAW); map(3, -2, ['########'], c.a); map(-2, -1, ['##################', '.################.'], STRAW); break;
+    default: map(5, -2, ['..#.', '.##.'], c.a); map(-5, 5, ['.##.', '####'], WOOD); map(-5, 7, ['####', '####', '####'], GOLD); map(-4, 8, ['##'], '#ff8a2a'); map(-5, 10, ['####'], WOOD);
+  }
+  if (st === 'rest') map(2, 6, ['###....###'], INK); else { map(3, 4, ['##....##', '##....##', '##....##'], INK); on(3, 4, '#fff'); on(9, 4, '#fff'); }
+  on(2, 8, '#ff8fa3'); on(11, 8, '#ff8fa3'); if (st === 'needs') map(6, 8, ['##', '##'], INK); else if (st !== 'read') map(6, 8, ['##'], INK);
+  if (st === 'read') { map(1, 8, ['#####..#####', '############', '############', '############'], '#fff'); map(6, 9, ['#', '#', '#', '#'], c.d); map(2, 9 + f, ['###..###'], '#c9c4d6'); map(1, 12, ['############'], c.d); }
+  if (st === 'build') { const y = f ? 1 : -1; map(14, y + 3, ['.#', '.#', '#.', '#.', '#.'], WOOD); map(13, y, ['#####', '#####', '#####'], STEEL); }
+  if (st === 'test') { map(14, 3, ['.##.', '.##.'], '#fff'); map(14, 5, ['.##.', '####', '####', '####'], GREEN); on(f ? 15 : 16, 6, '#fff'); if (f) on(15, 1, GREEN); }
+  if (st === 'needs') map(14, f ? 1 : 3, ['.##', '.##', '##.', '##.'], c.t);
+  if (st === 'rest') map(15, f ? -5 : -4, ['####', '..#.', '.#..', '####'], c.t);
+  for (const key of [...m.keys()]) { const [x, y] = key.split(',').map(Number)                    ; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]         ) if (!m.has(`${x + a},${y + b}`)) on(x + a, y + b, LINE); }
+  return m;
+}
+/** A picture 28 by 24 cells, u pixels a cell, with the body's top left at 7,7. */
+const sheets = new Map                           ();
+function picture(look        , st       , f = 0, u = 8)                    {
+  const key = [look, st, f, u].join(), old = sheets.get(key); if (old) return old;
+  const cv = document.createElement('canvas'); cv.width = 28 * u; cv.height = 24 * u; const x = cv.getContext('2d') ;
+  for (const [p, col] of cells(look, st, f)) { const [a, b] = p.split(',').map(Number)                    ; x.fillStyle = col; x.fillRect((a + 7) * u, (b + 7) * u, u, u); }
+  sheets.set(key, cv); return cv;
+}
+/** The same picture for the panel: a new image each time, since one canvas can only be in one place. */
+const links = new Map                ();
+function portrait(look        , st       , f = 0)                   { const key = `${look},${st},${f}`, img = new Image(); if (!links.has(key)) links.set(key, picture(look, st, f, 4).toDataURL()); img.src = links.get(key) ; img.alt = ''; img.className = 'portrait'; return img; }
+
+const el=(t,c='',...k)=>{const e=document.createElement(t);if(c)e.className=c;e.append(...k);return e},svg=d=>{const s=document.createElement('span');s.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;return s.firstChild};
+const MAP='M8 4h8v5H8zM3 15h7v5H3zM14 15h7v5h-7zM12 9v3M6.5 15v-3h11v3';
+['M4 20V11a8 8 0 0 1 16 0v9l-2.7-2-2.6 2-2.7-2-2.7 2-2.6-2zM9 11h.01M15 11h.01','M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z','M4 5h16v11H11l-4 4v-4H4z',MAP].forEach((d,i)=>nav.append(el('span',i===3?'on':'',svg(d))));
+const has=[
+ {n:'Lock Firmware',k:'scholar',c:9,hot:1,w:['Rider app','Service tool'],p:['Motor control','Radio','Battery watch','Update loader'],o:['Phone','Lock hardware']},
+ {n:'Bike Share',k:'rider',c:12,t:'2 d ago',w:['Rider','Station staff'],p:['Trips','Fees','Stations','Accounts','Repairs','Reports'],o:['Card payments','Street maps','Text messages']},
+ {n:'Route Planner',k:'tinker',c:37,t:'13 d ago',w:['Traveller'],p:['Search','Route finder','Timetables','Saved routes'],o:['Street maps','Train times']},
+ {n:'Support Desk',k:'gardener',c:5,t:'20 d ago',w:['Customer','Agent'],p:['Tickets','Inbox','Answers'],o:['Mail']}];
+const none=[['Photo Album','lantern'],['Recipe Box','scholar-b'],['Weather Wall','tinker-c'],['Chess Club','rider-c']];
+const say=t=>{const s=document.getElementById('say');s.textContent=t;s.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>s.hidden=true,2500)};
+const btn=(c,go,...k)=>{const b=el('button',c,...k);b.type='button';b.onclick=go;return b},open=x=>()=>say(`This opens the map of ${x.n}`),says=x=>x.hot?'New: look at it and approve it':`${x.c} diagrams, changed ${x.t}`,face=x=>portrait(x.k,x.hot?'needs':'read');
+const V=[
+ ['1  Only the ghosts','No drawing. You see who has a map, and a click opens it.',()=>el('div','grid one',...has.map(x=>{const band=el('span','band',face(x),el('span','badge',svg(MAP),String(x.c)));band.style.background=`color-mix(in srgb, ${colourOf(x.k).t} 45%, #fff)`;return btn('card'+(x.hot?' hot':''),open(x),band,el('span','txt',el('b','',x.n),el('small','',x.hot?says(x):`Map changed ${x.t}`)))}))],
+ ['2  In words','No drawing, but the main parts by name.',()=>el('div','list',...has.map(x=>{const p=el('span','parts');x.p.forEach((t,i)=>{if(i)p.append(el('i','','·'));p.append(t)});return btn('row'+(x.hot?' hot':''),open(x),face(x),el('span','',el('b','',x.n),el('small','',says(x))),p,el('span','arrow','›'))}))],
+ ['3  A tidy picture','Always the same three columns, the same size of text, and no lines.',()=>el('div','grid three',...has.map(x=>{const col=(c,h,l)=>el('span',c,el('em','',h),...l.slice(0,l.length>4?3:4).map(t=>el('u','',t)),...(l.length>4?[el('s','',`and ${l.length-3} more`)]:[]));return btn('card'+(x.hot?' hot':''),open(x),el('span','pic',col('who','Used by',x.w),col('','Parts',x.p),col('out','Outside',x.o)),el('span','cap',face(x),el('span','',el('b','',x.n),el('small','',says(x)))))}))]];
+function show(i){location.hash=i+1;[...pick.children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));about.textContent=V[i][1];
+ main.replaceChildren(el('h1','','Architecture'),V[i][2](),el('h2','','Without a map. They work just as well.'),el('div','grid rest',...none.map(([n,k])=>el('div','bare off',portrait(k,'rest'),el('span','',el('b','',n),el('small','','No map')),btn('',()=>say(`This starts the set up of ${n}`),'Set up…')))));}
+V.forEach((v,i)=>pick.append(btn('',()=>show(i),v[0])));show(Math.max(0,Math.min(2,(+location.hash.slice(1)||1)-1)));
+</script></body></html>

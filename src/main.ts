@@ -11625,3 +11625,14 @@ startBoo($('#canvasWrap'), {
 });
 
 void init();
+
+// Inside the Architecture mode: Full screen there leaves only the drawing here, and Esc ends it.
+if (document.documentElement.classList.contains('inside')) {
+  let panels = true; $('#toMaps').addEventListener('click', () => window.parent.postMessage({ doppel: 'maps' }, '*'));
+  window.addEventListener('message', (e) => {
+    const d = e.data as { doppel?: string; on?: boolean } | null; if (e.source !== window.parent || d?.doppel !== 'full') return;
+    const on = d.on === true, html = document.documentElement; if (html.classList.contains('bare') === on) return;
+    html.classList.toggle('bare', on); if (on) panels = state.panels; state.panels = on ? false : panels; draw(); window.dispatchEvent(new Event('resize'));
+  });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && document.documentElement.classList.contains('bare')) window.parent.postMessage({ doppel: 'back' }, '*'); });
+}

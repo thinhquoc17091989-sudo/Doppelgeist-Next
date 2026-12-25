@@ -16,7 +16,8 @@
   "main": "./extension.js",
   "activationEvents": [
     "onStartupFinished",
-    "onUri"
+    "onUri",
+    "onWebviewPanel:doppel.hunt"
   ],
   "contributes": {
     "commands": [
@@ -25,8 +26,16 @@
         "title": "Doppelgeist: Open architecture review"
       },
       {
+        "command": "doppel.start",
+        "title": "Doppelgeist: Open where I left off"
+      },
+      {
         "command": "doppel.openGhosts",
         "title": "Doppelgeist: Open ghosts (all your AI sessions)"
+      },
+      {
+        "command": "doppel.showHunt",
+        "title": "Doppelgeist: Show or close the Hunt under your chat"
       },
       {
         "command": "doppel.openInBrowser",
@@ -61,6 +70,17 @@
         "title": "Doppelgeist: Map this project with your AI"
       }
     ],
+    "views": {
+      "claude-sidebar-secondary": [
+        {
+          "type": "webview",
+          "id": "doppel.huntView",
+          "name": "Hunt",
+          "when": "doppel.huntView",
+          "initialSize": 1
+        }
+      ]
+    },
     "configuration": {
       "title": "Doppelgeist",
       "properties": {

@@ -1,0 +1,125 @@
+/** The rules of the Hunt, after Dungeons & Dragons: a d20 against armor class, weapon dice for damage. No drawing here. */
+import type { Worn } from './art';
+
+/** Weapon tier 0 is bare hands. What a tier adds to the roll, and the dice it does. */
+export const AIM = [0, 1, 2, 3, 4, 5, 6];
+export const DICE: [number, number][] = [[1, 4], [1, 6], [1, 8], [1, 12], [2, 8], [2, 10], [2, 12]];
+/** What a hat or an armor tier adds to the damage. */
+export const WEAR = [0, 1, 1, 2, 2, 3];
+/** The level a ghost needs before it can have a tier. The first is open to a new ghost: gold alone buys it. */
+export const NEED = [0, 0, 3, 6, 10, 15, 22];
+export const GOLD_PER_DAMAGE = 4, TRAIN_MOST = 5;
+export type Slot = 'w' | 'h' | 'a';
+export const SLOTS: [Slot, string, string[], number[]][] = [
+  ['w', 'Weapon', ['Splinterfang', 'Moonsteel Edge', 'Stackbreaker', 'Rimewhisper', 'Phoenix Brand', 'Soul Harvester'], [20, 120, 700, 4000, 25000, 160000]],
+  ['h', 'Hat', ['Crimson Scout Cap', 'Ironhorn Helm', 'Starweaver Hat', 'Sovereign Crown', 'Dawnfire Halo'], [30, 180, 1100, 6500, 40000]],
+  ['a', 'Armor', ["Tanner's Jerkin", 'Linkguard Mail', 'Bastion Plate', 'Wyrmscale Aegis', 'Nebula Mantle'], [40, 240, 1500, 9000, 55000]],
+];
+export const trainCost = (level: number): number => 100 * 3 ** level;
+
+/**
+ * What keeps the Hunt going without end: forging, which has no last step, and the level, which work in the
+ * sessions raises without end. Both multiply damage.
+ */
+export const FORGE_GAIN = 1.3, LEVEL_GAIN = 0.05;
+export const forgeCost = (forge: number): number => Math.round(500 * 1.5 ** forge);
+/** A ghost may forge once it owns a weapon and its level allows no better one. `owned` is its best tier. */
+export const canForge = (owned: number, level: number): boolean => owned > 0 && (owned >= AIM.length - 1 || level < NEED[owned + 1]!);
+/** What level and forging multiply a ghost's damage by. The forging is in the hand: bare hands do without it. */
+export const might = (level: number, gear: { w: number; f?: number }): number => (1 + LEVEL_GAIN * level) * (gear.w ? FORGE_GAIN ** (gear.f ?? 0) : 1);
+
+/** The level a total of experience makes: level n to n+1 takes 10 + 5n. */
+export function levelOf(total: number): { level: number; xp: number; next: number } {
+  let level = 0, xp = Math.max(0, Math.floor(total));
+  while (xp >= 10 + 5 * level) { xp -= 10 + 5 * level; level++; }
+  return { level, xp, next: 10 + 5 * level };
+}
+
+// Name and armor class. Each has a picture of its own, in the same order (foes.ts, foes-more.ts)
+const LADDER: [string, number][] = [['Dust Slime', 8], ['Gloom Bat', 8], ['Sporecap', 9], ['Bone Rattler', 10], ['Moss Golem', 10], ['Cinder Drake', 11],
+  ['Crystal Crab', 11], ['Dusk Eye', 12], ['Thorn Snapper', 12], ['Grave Warden', 13], ['Rune Totem', 13], ['Frost Wyrm', 14],
+  ['Void Jelly', 14], ['Night Stalker', 15], ['Plague Crown', 16], ['Ashen Lich', 16], ['Obsidian Titan', 17], ['Eclipse Dragon', 17]];
+export const MONSTERS = LADDER.length;
+/** How far the colours turn each time the monsters come again, so that a second Dust Slime is another one. */
+const HUE = 75;
+export type Foe = { name: string; art: number; ac: number; hue: number; boss: boolean; hp: number };
+/** No monster is harder to hit than this, so the die always matters. */
+export const AC_MOST = 18;
+/**
+ * Monster m, counted from 0. After the last they come again, harder. Every sixth is a boss. Health climbs
+ * steeply over the first round and gently after it, so that forging and levels can keep up for good.
+ */
+export function foeAt(m: number): Foe {
+  const art = m % LADDER.length, [name, ac] = LADDER[art]!, round = Math.floor(m / LADDER.length), boss = m % 6 === 5;
+  const steep = Math.min(m, LADDER.length), hp = Math.round(25 * 1.42 ** steep * 1.15 ** (m - steep) * (boss ? 1.5 : 1));
+  return { name: name + (round ? ` +${round}` : ''), art, hue: (round * HUE) % 360, boss, ac: Math.min(AC_MOST, ac + 2 * round), hp };
+}
+
+/** What feats change about an attack: the bonus to the roll, which rolls are critical and how hard, a second try on a low roll, extra d6. */
+export type Mods = { aim?: number; critFrom?: number; critTimes?: number; lucky?: boolean; extra?: number };
+/** The lucky roll again when the die shows this or less. */
+export const LUCKY_UPTO = 2;
+/** A 1 always misses, a 20 always hits; otherwise the die plus the weapon must reach the armor class. */
+export const lands = (roll: number, weapon: number, ac: number, aim = 0): boolean => roll === 20 || (roll > 1 && roll + AIM[weapon]! + aim >= ac);
+export const chance = (weapon: number, ac: number, aim = 0): number => Math.max(1, Math.min(19, 21 - (ac - AIM[weapon]! - aim))) / 20;
+
+/** How a ghost is: a session works, or one waits for you; or nobody is awake and it is one of the last two up; or it sleeps. */
+export type Mood = 'works' | 'waits' | 'hangs' | 'sleeps';
+export const HANG_ON = 2;
+export type Shift = { key: string; working: number; waiting: number; open: number; last: number };
+/**
+ * Who is awake. When nobody is, the two that were active last barely hang on, so the fight never stops; those
+ * with an open session come first, since the others went home.
+ */
+export function moodsOf(l: Shift[]): Map<string, Mood> {
+  const out = new Map(l.map((t): [string, Mood] => [t.key, t.working ? 'works' : t.waiting ? 'waits' : 'sleeps']));
+  if (l.every((t) => out.get(t.key) === 'sleeps')) for (const t of [...l].sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || b.last - a.last).slice(0, HANG_ON)) out.set(t.key, 'hangs');
+  return out;
+}
+/**
+ * How hard a ghost hits. One working session is full strength and each further one adds a quarter, to one and a
+ * half; a ghost that waits for you hits at a quarter, one that barely hangs on at a tenth, and a sleeping one not at all.
+ */
+export const strength = (mood: Mood, working = 1): number => ({ works: Math.min(1.5, 0.75 + 0.25 * working), waits: 0.25, hangs: 0.1, sleeps: 0 })[mood];
+
+export const flat = (gear: Worn, train: number): number => AIM[gear.w]! + WEAR[gear.h]! + WEAR[gear.a]! + train;
+export const dice = ([n, die]: [number, number], plus: number): string => `${n}d${die}${plus ? `+${plus}` : ''}`;
+const average = ([n, die]: [number, number]): number => (n * (die + 1)) / 2;
+/** Average damage of one attack, with the second set of dice a critical brings. */
+export function perAttack(gear: Worn, train: number, ac: number, effort: number, mods: Mods = {}): number {
+  const { aim = 0, critFrom = 20, critTimes = 1, lucky = false } = mods, mean = average(DICE[gear.w]!), plus = flat(gear, train);
+  let sum = 0;
+  for (let roll = 1; roll <= 20; roll++) {
+    const odds = !lucky ? 1 / 20 : (roll <= LUCKY_UPTO ? 0 : 1 / 20) + LUCKY_UPTO / 400;
+    if (lands(roll, gear.w, ac, aim)) sum += odds * (roll >= critFrom ? (mean * 2 + plus) * critTimes : mean + plus);
+  }
+  return effort * sum;
+}
+
+export type Hit = { roll: number; aim: number; ok: boolean; crit: boolean; again: boolean; dice: string; damage: number };
+/** One attack. A critical rolls the damage dice twice. */
+export function attack(gear: Worn, train: number, ac: number, effort: number, random: () => number = Math.random, mods: Mods = {}): Hit {
+  const { aim = 0, critFrom = 20, critTimes = 1, lucky = false, extra = 0 } = mods, d20 = (): number => 1 + Math.floor(random() * 20);
+  let roll = d20(); const again = lucky && roll <= LUCKY_UPTO; if (again) roll = d20();
+  const ok = lands(roll, gear.w, ac, aim), crit = ok && roll >= critFrom, [n, die] = DICE[gear.w]!, count = crit ? n * 2 : n, plus = flat(gear, train);
+  let sum = plus; if (ok) { for (let k = 0; k < count; k++) sum += 1 + Math.floor(random() * die); for (let k = 0; k < extra; k++) sum += 1 + Math.floor(random() * 6); }
+  return { roll, aim: AIM[gear.w]! + aim, ok, crit, again, dice: dice([count, die], plus) + (extra ? ` +${extra}d6 sneak` : ''), damage: ok ? Math.max(1, Math.round(effort * sum * (crit ? critTimes : 1))) : 0 };
+}
+/**
+ * A commit is a strike of its own: it never misses, and does as much as ten full turns or a good part of the
+ * monster's health, whichever is more, so that it is felt at any level.
+ */
+export const STRIKE_TURNS = 10, STRIKE_PART = 0.08;
+export const strikeDamage = (gear: Worn, train: number, power: number, health: number): number => Math.round(Math.max(STRIKE_TURNS * power * (average(DICE[gear.w]!) + flat(gear, train)), STRIKE_PART * health));
+
+/** A session that waited and was answered within this time rallies its ghost, for that long, to hit that much harder. */
+export const QUICK = 5 * 60_000, RALLY = 5 * 60_000, RALLY_GAIN = 2;
+type Asking = { state: string; question: object | null; since: number; last?: number; asked: string };
+const running = (state: string): boolean => state !== 'needs' && state !== 'rest';
+/** When a waiting session began to wait. */
+export const waitsSince = (s: Asking): number => (s.question && s.last ? Math.max(s.since, s.last) : s.since);
+/** Whether the person answered a session quickly. One that woke by itself, with no question open and nothing new asked, was not answered. */
+export const quick = (was: Asking, is: Asking, now: number): boolean => was.state === 'needs' && running(is.state) && (!!was.question || is.asked !== was.asked) && now - waitsSince(was) < QUICK;
+
+/** A round is six seconds, longer when so many fight that a turn would be too short to read. */
+export const roundLength = (fighters: number): number => Math.max(6, 2.5 * fighters);

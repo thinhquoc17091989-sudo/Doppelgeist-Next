@@ -16,6 +16,9 @@ import { createInterface } from 'node:readline';
 const ASK = JSON.stringify({ permissions: { ask: ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit'] } });
 /** Saving to the person's own backlog needs no permission: what comes in is marked as new there (mcp/backlog.mjs). */
 const FREE = ['--allowedTools', 'mcp__doppelgeist-backlog'];
+/** The model and the effort a person chose, as Claude Code takes them; nothing else gets through, and without a choice it decides. */
+const MODELS = ['fable', 'opus', 'sonnet', 'haiku'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const withOf = ({ model, effort } = {}) => [...(MODELS.includes(model) ? ['--model', model] : []), ...(EFFORTS.includes(effort) ? ['--effort', effort] : [])];
 const IDLE = 30 * 60000, LONG = 20000;
 
 /** Claude Code's own program: the newest one an editor's extension brought, or the one installed for the terminal. */
@@ -55,9 +58,9 @@ export function withChats(sessions) {
 
 function env() { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(ELECTRON_|VSCODE_|CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_AGENT_SDK_|CLAUDE_CODE_(SESSION|CHILD|ENTRYPOINT|MESSAGING|SSE_PORT|EXECPATH|HOST|STARTER))/.test(k)) delete e[k]; return e; } // What belongs to the session Doppelgeist itself may have been started from
 
-function begin(id, folder, resume, [exe, ...first], mode) {
-  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio', ...FREE, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
-  const c = { id, folder, p, mode, busy: false, at: Date.now(), stopping: false, asks: new Map(), timer: null, err: '' }; chats.set(id, c); notes.delete(id);
+function begin(id, folder, resume, [exe, ...first], mode, extra) {
+  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio', ...FREE, ...extra, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
+  const c = { id, folder, p, mode, extra, busy: false, at: Date.now(), stopping: false, asks: new Map(), timer: null, err: '' }; chats.set(id, c); notes.delete(id);
   c.send = (o) => { if (p.stdin.writable) p.stdin.write(`${JSON.stringify(o)}\n`); };
   c.rest = () => { clearTimeout(c.timer); c.timer = setTimeout(() => void leave(id), IDLE); c.timer.unref?.(); }; // Left alone it ends, so the session can be opened elsewhere
   c.gone = new Promise((done) => {
@@ -84,13 +87,13 @@ export function picturesOf(l) {
   return l.every((p) => /^image\/(png|jpeg|webp)$/.test(p?.type) && typeof p.data === 'string' && p.data.length > 0 && p.data.length < 5e6 && /^[A-Za-z0-9+/]+={0,2}$/.test(p.data)) ? l.map(({ type, data }) => ({ type, data })) : null;
 }
 /** Sends a message. A closed session is continued here; `folder` alone starts a new one. Returns { id } or { hint }. */
-export function say({ id, folder, live = false, text, pictures, mode }, { claude = [findClaude()] } = {}) {
+export function say({ id, folder, live = false, text, pictures, mode, model, effort }, { claude = [findClaude()] } = {}) {
   const t = String(text ?? '').trim(), pics = picturesOf(pictures); if (!pics) return { hint: 'A picture could not be sent. Up to four fit, as PNG, JPEG or WebP.' }; if (!t && !pics.length) return { hint: 'Write a message first.' }; let c = id && chats.get(id);
   if (c?.leaving) return { hint: 'One moment, it is changing over. Send it again.' };
   if (!c) {
     if (live) return { hint: 'This session is open somewhere else. Close it there first, or answer it there.' };
     if (!claude[0]) return { hint: 'Claude Code was not found. Install its VS Code extension first.' }; if (!existsSync(folder)) return { hint: `${folder} is gone.` };
-    c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask');
+    c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask', withOf({ model, effort }));
   }
   c.busy = true; clearTimeout(c.timer); notes.delete(c.id); c.send({ type: 'user', message: { role: 'user', content: [...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), ...(t ? [{ type: 'text', text: t }] : [])] }, parent_tool_use_id: null, session_id: c.id }); return { id: c.id };
 }
@@ -105,8 +108,8 @@ export function decide({ id, rid, allow, answers }) {
   }
   c.asks.delete(rid); c.send({ type: 'control_response', response: { subtype: 'success', request_id: rid, response: res } }); return null;
 }
-/** Asks every time, or auto. How a session asks is fixed when it starts, so it ends here once it is idle, and the next message starts it anew. */
-export async function setMode(id, mode) { const c = chats.get(id); if (!c) return null; c.change = c.mode !== (mode === 'auto' ? 'auto' : 'ask'); return c.change && !c.busy ? leave(id) : null; }
+/** Asks every time or auto, and the model and effort. How a session works is fixed when it starts, so it ends here once it is idle, and the next message starts it anew. */
+export async function setMode(id, mode, how) { const c = chats.get(id); if (!c) return null; c.change = c.mode !== (mode === 'auto' ? 'auto' : 'ask') || c.extra.join() !== withOf(how).join(); return c.change && !c.busy ? leave(id) : null; }
 /** Lets go of a session that was opened somewhere else as well: two programs writing one session split its history. */
 export function yieldTo(running) {
   for (const c of chats.values()) { if (c.leaving || !running.some((r) => r.id === c.id && r.pid !== c.p.pid && r.app !== 'sdk-cli')) continue; c.change = true; if (!c.busy) void leave(c.id); }

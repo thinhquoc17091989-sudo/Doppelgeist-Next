@@ -42,16 +42,16 @@ describe('a project without architecture is left alone', () => {
   for (const app of ['Visual Studio Code', 'Kiro']) it(`asks nothing in ${app}, and the status bar opens the ghosts`, async () => {
     const { asked, bar } = await start(app, root);
     expect(asked).toEqual([]);
-    expect(bar).toMatchObject({ shown: true, command: 'doppel.openGhosts', text: '$(circuit-board) Doppelgeist' });
+    expect(bar).toMatchObject({ shown: true, command: 'doppel.start', text: '$(circuit-board) Doppelgeist' });
     expect(String(bar.tooltip)).not.toMatch(/set ?up/i);
     expect(readdirSync(root)).toEqual([]);
   });
 
-  it('opens the review where there is a diagram, set up for Kiro or not', async () => {
+  it('opens the ghosts where there is a diagram too: architecture is a mode inside', async () => {
     mkdirSync(join(root, 'architecture')); writeFileSync(join(root, 'architecture', 'shop.md'), '# shop');
     const { asked, bar } = await start('Visual Studio Code', root);
     expect(asked).toEqual([]);
-    expect(bar).toMatchObject({ shown: true, command: 'doppel.open' });
+    expect(bar).toMatchObject({ shown: true, command: 'doppel.start' });
   });
 
   it('shows no item and asks nothing without a folder', async () => {

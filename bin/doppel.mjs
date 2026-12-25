@@ -156,6 +156,6 @@ console.log('  Press Ctrl+C to stop.\n');
 
 if (open) {
   const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  const args = process.platform === 'win32' ? ['/c', 'start', '', `${url}api/ghosts/start`] : [`${url}api/ghosts/start`];
   spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
 }

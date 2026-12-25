@@ -21,6 +21,7 @@ const { isKiroChat, chooseTarget } = require('./send.js');
 const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 const openLink = require('./open-link.js');
 const anyAi = require('./any-ai.js');
+const hunt = require('./hunt.js');
 
 /** One server per window. Starting it twice would fight over the port and confuse the page. */
 let server = null;
@@ -107,9 +108,14 @@ function workspaceRoot() {
   return folders && folders.length ? folders[0].uri.fsPath : null;
 }
 
-async function ensureServer(context) {
-  if (server) return server;
-
+/** Two that ask at the same moment, such as the Hunt coming back and the start of the window, get the same one. */
+let starting = null;
+function ensureServer(context) {
+  if (server) return Promise.resolve(server);
+  starting ??= startServer(context).finally(() => { starting = null; });
+  return starting;
+}
+async function startServer(context) {
   const root = workspaceRoot();
   if (!root) {
     vscode.window.showWarningMessage('Doppelgeist needs an open folder: it reads and writes the architecture of a project.');
@@ -129,7 +135,7 @@ async function ensureServer(context) {
     autoOpen: true,
     onNeedsPage: (url, file) => {
       say(`proposal: ${file} changed with no page open, opening the review`);
-      openReviewAt(url);
+      openReviewAt(architectureAt(url));
     },
     // Open already, but likely behind the editor or the terminal Kiro is working in, where the
     // banner inside it goes unseen. Bring it forward.
@@ -160,10 +166,13 @@ async function ensureServer(context) {
  * place this differs from the browser, and the panel says so with a way out: if an IDE build
  * blocks the frame, "Open in browser" is right there rather than being a dead end.
  */
+const START = 'api/ghosts/start';
 function showPanel(url) {
   if (panel) {
     panel.reveal(vscode.ViewColumn.One);
-    if (panelUrl !== url || panelMoved) { panelUrl = url; panelMoved = false; panel.webview.html = ''; panel.webview.html = panelPage(url); }
+    if (!url.endsWith(START) && (panelUrl !== url || panelMoved)) { // A start leaves an open page as it is
+      panelUrl = url; panelMoved = false; panel.webview.html = ''; panel.webview.html = panelPage(url);
+    }
     return;
   }
   panelUrl = url;
@@ -204,6 +213,9 @@ function panelPage(url) {
 </body>
 </html>`;
 }
+
+/** The architecture of this window's project, inside the tool: its bar leads to the other modes. */
+const architectureAt = (url) => new URL('architecture.html?here', url).href;
 
 /** Opens the review where the person asked for it. Shared by the command and by a proposal
  *  arriving, so the two can never disagree about where a review appears. */
@@ -519,7 +531,7 @@ async function showInArchitecture(context, uri) {
     const res = await (await localCall())(new URL('api/reveal', s.url).href, { method: 'POST', body: { path: rel } });
     pages = (res.json && res.json.pages) || 0;
   } catch (err) { say(`reveal: ${err && err.message ? err.message : err}`); }
-  if (pages) bringReviewToFront(); else openReviewAt(s.url);
+  if (pages) bringReviewToFront(); else openReviewAt(architectureAt(s.url));
   say(`reveal: ${rel} in the review`);
 }
 
@@ -633,8 +645,8 @@ async function addCliHooks(context) {
 }
 
 /**
- * The status bar says what clicking it will do. Architecture is a choice, project by project: one
- * without it gets the ghosts page and is never called unfinished.
+ * The status bar opens Doppelgeist, which starts with all ghosts; architecture is one of its modes.
+ * It is a choice, project by project, so one without it is never called unfinished.
  */
 function showStatus() {
   if (!status) return;
@@ -642,18 +654,14 @@ function showStatus() {
   if (!root) { status.hide(); return; } // nothing to open without a folder
   const ready = isSetUp(root).ready;
   const stale = ready ? outdatedParts(root) : [];
-  if (!ready && !anyAi.hasArchitecture(root)) {
-    status.text = '$(circuit-board) Doppelgeist';
-    status.tooltip = 'Doppelgeist: open your ghosts (all your AI sessions)';
-    status.command = 'doppel.openGhosts';
-  } else if (stale.length) {
+  if (stale.length) {
     status.text = '$(circuit-board) Doppelgeist: update';
     status.tooltip = `This project's Doppelgeist setup is older than the extension (${stale.join(', ')}). Click to update it.`;
     status.command = 'doppel.init';
   } else {
     status.text = '$(circuit-board) Doppelgeist';
-    status.tooltip = 'Doppelgeist: open the architecture review';
-    status.command = 'doppel.open';
+    status.tooltip = 'Open Doppelgeist where you left off';
+    status.command = 'doppel.start';
   }
   status.show();
 }
@@ -807,11 +815,19 @@ function activate(context) {
   context.subscriptions.push(blockStatus);
   // Links from Jira to a part's code (docs/open-code-from-link.md): no server needed.
   openLink.register(context, { packageDir, say });
+  // The Hunt under the AI chat, and commits in the status bar.
+  hunt.register(context, { ensureServer: () => ensureServer(context), folder: workspaceRoot, say });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('doppel.open', async () => {
       const s = await ensureServer(context);
-      if (s) openReviewAt(s.url);
+      if (s) openReviewAt(architectureAt(s.url));
+    }),
+
+    // Where the person was last; the server knows (dev/ghosts.mjs, startPlace)
+    vscode.commands.registerCommand('doppel.start', async () => {
+      const s = await ensureServer(context);
+      if (s) openReviewAt(new URL(START, s.url).href);
     }),
 
     vscode.commands.registerCommand('doppel.openGhosts', async () => {
@@ -821,7 +837,7 @@ function activate(context) {
 
     vscode.commands.registerCommand('doppel.openInBrowser', async () => {
       const s = await ensureServer(context);
-      if (s) vscode.env.openExternal(vscode.Uri.parse(s.url));
+      if (s) vscode.env.openExternal(vscode.Uri.parse(architectureAt(s.url)));
     }),
 
     vscode.commands.registerCommand('doppel.init', () => setUpProject(context)),

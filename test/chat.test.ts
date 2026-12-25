@@ -46,6 +46,14 @@ describe('auto', () => {
   });
 });
 
+describe('model and effort', () => {
+  const how = async (id: string): Promise<string> => (await until(id, (c) => !!c.note)).note;
+  it.each([[{}, 'none none'], [{ model: 'sonnet', effort: 'high' }, 'sonnet high'], [{ model: '--dangerously-skip-permissions', effort: 'x y' }, 'none none']])('%j starts it with %s', async (o, is) => expect(await how(tell('how', o))).toBe(is));
+  it('change over once it is idle, from the next message on', async () => {
+    const id = tell('hi', { model: 'opus' }); await until(id, (c) => !c.busy); await setMode(id, 'ask', { model: 'opus' }); expect(chatOf(id).mine).toBe(true); await setMode(id, 'ask', { model: 'haiku', effort: 'low' }); expect(chatOf(id).mine).toBe(false); expect(await how(tell('how', { id, model: 'haiku', effort: 'low' }))).toBe('haiku low');
+  });
+});
+
 describe('pictures', () => {
   const png = { type: 'image/png', data: 'iVBORw0KGgo=' };
   it('go with a message, or alone', async () => { const id = tell('', { pictures: [png] }), note = (await until(id, (c) => !!c.note)).note; expect(note).toBe('1 picture, no text'); });

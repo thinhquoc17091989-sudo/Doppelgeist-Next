@@ -598,8 +598,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             try { onNeedsPage(url, current.name); } catch { /* a host that cannot open one is not our failure */ }
             return;
           }
-          const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-          const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+          const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open', page = `${url}architecture.html?here`;
+          const args = process.platform === 'win32' ? ['/c', 'start', '', page] : [page];
           try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch { /* headless: fine */ }
           console.log(`\n  Doppelgeist: Kiro proposed a change in ${current.name} — opening ${url}\n`);
         } else {

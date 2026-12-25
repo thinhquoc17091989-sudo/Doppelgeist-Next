@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, LOOKS, restSession } from '../dev/ghosts.mjs';
+import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, keepPlace, LOOKS, restSession, startPlace } from '../dev/ghosts.mjs';
 import { LIMIT, Queue } from '../src/ghosts/queue';
 import { H, lay, move, newRunner, W, ZONE } from '../src/ghosts/circuit';
 import { active, pageOf, type Session } from '../src/ghosts/common';
@@ -57,6 +57,21 @@ describe('jumping to a session', () => {
   it('finds the program itself on Windows, never the .cmd, which needs a shell', () => {
     expect(findCode({ platform: 'win32', env: {}, where: () => 'D:\\Code\\bin\\code\r\nD:\\Code\\bin\\code.cmd\r\n', exists: (p: string) => /Code\.exe$/.test(p) })).toMatch(/Code\.exe$/);
     expect(findCode({ platform: 'win32', env: {}, where: () => { throw new Error('no'); }, exists: () => false })).toBeNull();
+  });
+});
+
+describe('where a start opens', () => {
+  const root = (n: string): string => join(home, n), start = (r = root('alarm')): string => startPlace({ file, root: r, tools: all(r) }), key = (n: string): string => all().find((t) => t.name === n)!.key;
+  it('is all ghosts at first, and then the page that was open last', () => {
+    expect(start()).toBe('/ghosts.html'); for (const [page, at] of [['talk', '/watch.html'], ['arch', '/architecture.html'], ['board', '/backlog.html'], ['ghosts', '/ghosts.html']]) { expect(keepPlace({ page }, { file })).toBeNull(); expect(start()).toBe(at); }
+    expect(keepPlace({ page: 'https://evil.example' }, { file })).toMatch(/not known/); expect(keepPlace({ page: 'constructor' }, { file })).toMatch(/not known/); expect(start()).toBe('/ghosts.html');
+  });
+  it('keeps the tool, also when another project starts it', () => {
+    const at = `?tool=${encodeURIComponent(key('bikes'))}`; keepPlace({ page: 'arch', here: true }, { file, root: root('bikes') }); expect([start(root('bikes')), start()]).toEqual(['/architecture.html?here', `/architecture.html${at}`]);
+    keepPlace({ page: 'board', tool: key('bikes') }, { file }); expect(start()).toBe(`/backlog.html${at}`); keepPlace({ page: 'board', tool: 'gone' }, { file }); expect(start()).toBe('/backlog.html');
+  });
+  it('keeps the open chats that are still there, and survives a broken file', () => {
+    keepPlace({ page: 'talk', ids: [ID, 'gone-1', 'new:x', 7] }, { file }); expect(start()).toBe(`/watch.html?ids=${ID}`); writeFileSync(join(home, 'mine', 'last.json'), '{'); expect(start()).toBe('/ghosts.html');
   });
 });
 

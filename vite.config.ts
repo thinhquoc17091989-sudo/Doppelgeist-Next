@@ -9,8 +9,8 @@ export default defineConfig({
   // recordPackages lists the npm packages that end up in the bundle, so the extension can
   // ship their notices (extension/notices.mjs). It adds one small JSON file to dist/.
   plugins: [doppelDevApi(process.cwd()), recordPackages('third-party.json')],
-  // Three pages: one project's architecture; the ghosts, every tool on this computer; up to three sessions live; the backlog.
-  build: { rollupOptions: { input: ['index.html', 'ghosts.html', 'watch.html', 'backlog.html'] } },
+  // One project's architecture; the ghosts, every tool on this computer; up to three sessions live; the backlog; the Hunt under a chat.
+  build: { rollupOptions: { input: ['index.html', 'ghosts.html', 'watch.html', 'backlog.html', 'architecture.html', 'hunt.html'] } },
   test: {
     include: ['test/**/*.test.ts'],
     // Auto lays a diagram out up to 20 ways and measures each (1-2 s for a dense one), and

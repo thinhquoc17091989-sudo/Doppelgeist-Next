@@ -2,6 +2,7 @@
 import { $, ago, backlogOf, button, el, mini, openWatch, type Answer, type Arch } from './common';
 import { pictureRow } from './pictures';
 import { openProject, setUp } from './setup';
+import { rail } from './rail';
 import { portrait, type State } from './sprite';
 import { words } from './words';
 
@@ -17,7 +18,7 @@ const item = (): Item | undefined => items.find((i) => i.id === picked), toolOf 
 
 let toastTimer = 0;
 function toast(s: string): void { const t = $('toast'); t.textContent = s; t.hidden = !s; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 6000); }
-async function call(path: string, body?: object): Promise<Got> { try { return await (await fetch(`api/ghosts/${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {})).json() as Got; } catch { return { ok: false, hint: GONE }; } }
+async function call(path: string, body?: object): Promise<Got> { try { return await (await fetch(`api/ghosts/${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: JSON.stringify(body).length < 2e4 } : {})).json() as Got; } catch { return { ok: false, hint: GONE }; } }
 async function load(force = false): Promise<void> { const at = ++turn, a = await call('backlog'); if (at !== turn) return; offline = !a.ok; if (a.ok) { tools = (a.tools ?? []) as unknown as Tool[]; items = a.items ?? []; canSave = a.tool === true; loaded = true; } draw(force); }
 /** One change, and then the board as it is now. */
 async function act(path: string, body: object, doing = ''): Promise<Got> { if (doing) toast(doing); turn++; const a = await call(path, body); if (!a.ok) toast(a.hint ?? 'That did not work.'); await load(true); return a; }
@@ -29,7 +30,7 @@ function show(key: string): void { only = key; history.replaceState(null, '', ke
 /** Gives an item to a session. The board stays, so the next one can follow. */
 async function start(i: Item): Promise<void> { const a = await on('start', { id: i.id, mode, where }, 'Starting a session…'); if (a.ok) { toast(`${toolOf(i.key)?.name ?? 'A session'} starts on it.`); } }
 const chatWith = (id: string): void => openWatch(id, toast);
-const arch = (t: Tool): void => { if (t.arch === 'no') setUp({ key: t.key, name: t.name, look: t.look, busy: t.busy[0]?.title }, act, () => void load(true)); else void openProject(t.key, act); };
+const arch = (t: Tool): void => { if (t.arch === 'no') setUp({ key: t.key, name: t.name, look: t.look, busy: t.busy[0]?.title }, act, () => void load(true)); else openProject(t.key); };
 
 /* Building a part again keeps the focus and the scrolling, and happens only when it says something new. */
 const drawn = new Map<HTMLElement, string>();
@@ -38,8 +39,9 @@ function again(at: HTMLElement, is: unknown, build: () => Node[], force = false)
   at.replaceChildren(...build()); at.scrollLeft = x; at.scrollTop = y; if (k) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === k)?.focus();
 }
 const typing = (at: HTMLElement): boolean => { const f = document.activeElement; return !!f && at.contains(f) && /^(TEXTAREA|INPUT|SELECT)$/.test(f.tagName); };
+const bar = rail({ mode: 'board', tool: () => only, busy: () => !!picked });
 function draw(force = false): void {
-  const minute = Math.floor(Date.now() / 60000), l = tools.filter((t) => !t.hidden); if (picked && !item()) picked = ''; if (only && !toolOf(only)) only = loaded ? '' : only;
+  const minute = Math.floor(Date.now() / 60000), l = tools.filter((t) => !t.hidden); if (picked && !item()) picked = ''; if (only && !toolOf(only)) only = loaded ? '' : only; bar.draw();
   again($('tools'), [l, only, items.map((i) => [i.key, i.lane])], () => [tab('', 'All tools', null, 0), ...l.map((t) => tab(t.key, t.name, t, of(t.key, 'check').length + items.filter((i) => i.key === t.key && i.asks).length))]);
   const s = $<HTMLSelectElement>('for'), now = JSON.stringify([l.map((t) => [t.key, t.name]), only]); if (s.dataset.is !== now) { const was = only || s.value; s.dataset.is = now; s.replaceChildren(...l.map((t) => { const o = el('option', '', t.name) as HTMLOptionElement; o.value = t.key; return o; })); if (was) s.value = was; if (s.selectedIndex < 0) s.selectedIndex = 0; }
   const offer = $('offer'); offer.hidden = !loaded || canSave || quiet || offline; if (!offer.hidden && !offer.childElementCount) offer.replaceChildren(el('span', '', el('b', '', 'Let your sessions save here. '), 'Then you brainstorm as usual, say “put these in the backlog”, and each item arrives with its background. This adds one tool to your Claude Code settings, for all projects.'), el('span', 'does', button('Turn on', () => void on('tool', {}, 'Adding it to Claude Code…').then((a) => { if (a.ok) toast('Done. Sessions you start from now on can save here; open ones after you start them again.'); }), 'main'), button('Not now', () => { quiet = true; draw(); })));
@@ -82,7 +84,7 @@ function card(i: Item): HTMLElement {
   return el('div', 'card look', drags(open(i, 'bare', el('b', '', i.title), el('span', 'last', plain(i.said || 'It has finished.'))), i), el('div', 'does', ...checks(i)));
 }
 function checks(i: Item): HTMLElement[] {
-  const t = toolOf(i.key)!, s = i.sessions.at(-1); if (i.arch && t.arch === 'check') { const b = button('Check the map', () => void openProject(i.key, act), 'main'); b.dataset.k = `map ${i.id}`; return [b]; }
+  const t = toolOf(i.key)!, s = i.sessions.at(-1); if (i.arch && t.arch === 'check') { const b = button('Check the map', () => openProject(i.key), 'main'); b.dataset.k = `map ${i.id}`; return [b]; }
   const yes = button('It is done', () => void on('move', { id: i.id, lane: 'done' }).then((a) => { if (a.ok) toast(`Done: ${i.title}`); }), 'main'), no = button('Not yet', () => { if (s && i.known) chatWith(s.id); else void on('move', { id: i.id, lane: 'next' }); }); yes.dataset.k = `yes ${i.id}`; no.dataset.k = `no ${i.id}`; no.title = s && i.known ? 'Opens the session, to say what is missing' : 'Puts it back up next'; return [yes, no];
 }
 

@@ -2,7 +2,7 @@
  * Architecture for any tool on this computer, from the ghosts page or the backlog: whether a project has one,
  * having a session draw the first map, and opening its page without that project's VS Code window.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keyOf } from './backlog.mjs';
@@ -12,6 +12,16 @@ const read = (f) => { try { return readFileSync(f, 'utf8'); } catch { return '';
 const diagrams = (d) => { try { return readdirSync(d, { withFileTypes: true }).some((e) => (e.isDirectory() ? diagrams(join(d, e.name)) : e.name.endsWith('.md'))); } catch { return false; } };
 /** 'on': an approved diagram. 'check': a proposal waits to be looked at. 'no': neither, and that is fine. */
 export const archOf = (folder) => (diagrams(join(folder, 'architecture')) ? 'on' : ['proposals.md', 'doppel/proposals.md'].some((f) => read(join(folder, f)).includes('```mermaid')) ? 'check' : 'no');
+
+/** The files of a project's diagrams, each by its path under architecture/. */
+const filesOf = (d, rel = '') => { try { return readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesOf(join(d, e.name), `${rel}${e.name}/`) : e.name.endsWith('.md') ? [`${rel}${e.name}`] : [])).sort(); } catch { return []; } };
+const when = (f) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
+/** The diagram a project's map starts with: the one with the most diagrams inside it. A proposal when nothing is approved yet, null without either. */
+export function mapOf(folder) {
+  const dir = join(folder, 'architecture'), all = filesOf(dir), own = all.filter((f) => f !== 'platform.md' && !/\.(state|seq|activity)\.md$/i.test(f)), inside = (f) => all.filter((x) => x.startsWith(`${f.slice(0, -3)}/`)).length;
+  const main = [...own].sort((a, b) => a.split('/').length - b.split('/').length || inside(b) - inside(a))[0] ?? all[0]; if (main) return { text: read(join(dir, main)).slice(0, 2e5), count: all.length, at: Math.max(...all.map((f) => when(join(dir, f)))) };
+  for (const f of ['proposals.md', 'doppel/proposals.md']) { const l = read(join(folder, f)).split(/^(?=# )/m).filter((x) => x.includes('```mermaid')); if (l.length) return { text: l[0].slice(0, 2e5), count: l.length, at: when(join(folder, f)) }; } return null;
+}
 
 export const ASK_MAP = `Read ${GUIDE} in this project and follow it. Change no code. When proposals.md is written, tell me in short what you found and what I should look at.`;
 /** Puts the guide in the project; `kiro` adds the rules and hooks Kiro needs as well. */

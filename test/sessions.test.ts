@@ -44,6 +44,10 @@ describe('what a session does', () => {
     expect(readRows([says('One thing.'), q]).question).toEqual({ text: 'Red or blue?', options: ['Red', 'Blue'] });
     expect(readRows([q, result('q')]).question).toBeNull(); expect(readRows([q, asks('never mind')]).question).toBeNull();
   });
+  it('knows the model and effort of the last answer, not of a helper or a note of Claude Code itself', () => {
+    const by = (model: string, o: object = {}): object => ({ type: 'assistant', effort: 'medium', message: { model, content: [] }, ...o }); expect(readRows([])).toMatchObject({ model: '', effort: '' });
+    expect(readRows([by('claude-sonnet-5-6'), by('claude-opus-5-6', { effort: 'high' }), by('claude-haiku-5-5', { isSidechain: true }), by('<synthetic>')])).toMatchObject({ model: 'claude-opus-5-6', effort: 'high' });
+  });
   it('leaves out what helper agents do', () => expect(readRows([{ ...uses('1', 'Edit', { file_path: 'a.ts' }), isSidechain: true }]).steps).toEqual([]));
   it.each([
     [{ status: 'ended', question: { text: '?' } }, 'rest'], [{ status: 'busy', question: null }, 'test'], [{ status: 'busy', question: { text: '?' } }, 'needs'], [{ status: 'waiting' }, 'needs'],

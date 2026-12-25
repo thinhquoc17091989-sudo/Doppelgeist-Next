@@ -1,0 +1,34 @@
+#map { position: relative; }
+#map iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+#map .none { margin: auto; max-width: 460px; padding: 20px; text-align: center; }
+#map .none p { margin: 6px 0 0; }
+#map .none .does { justify-content: center; }
+#out { position: fixed; z-index: 6; right: 14px; top: 6px; box-shadow: 0 4px 18px #0004; }
+body.full { padding-left: 0; }
+body.full #rail, body:not(.mapped) #rail .fit { display: none; }
+
+.gallery { flex: 1; overflow: auto; padding: 26px 34px; }
+.gallery h2 { margin: 30px 0 0; font-size: 14px; color: var(--muted); }
+.gallery p { max-width: 62ch; }
+.maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(400px, 30%), 1fr)); gap: 14px; margin-top: 14px; }
+.map { display: flex; flex-direction: column; padding: 0; overflow: hidden; border-color: var(--line); border-radius: 14px; text-align: left; font-weight: 400; }
+.map:hover { background: var(--panel); border-color: var(--text); }
+.map.hot { border-color: #f7a566; }
+.shot { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-content: start; width: 100%; min-height: 204px; padding: 13px 14px 14px; background: #f7f4ec; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 1.25; }
+.shot.blank { place-items: center; place-content: center; grid-template-columns: auto; color: var(--muted); }
+.shot small { display: block; margin-bottom: 5px; font-size: 12px; color: var(--muted); }
+.shot .rest { margin: 7px 0 0 9px; }
+.shot .names { display: grid; gap: 6px 12px; }
+.shot .names span { display: flex; align-items: center; min-height: 34px; padding: 3px 9px; border: 1px solid #cfd8d0; border-radius: 7px; background: #fff; font-weight: 600; overflow-wrap: anywhere; }
+.shot .who .names span { border-radius: 17px; padding: 3px 12px; }
+.shot .out .names span { background: none; border-style: dashed; border-color: #aeaba0; }
+.cap, .bare { display: flex; align-items: center; gap: 11px; padding: 10px 14px; }
+.cap .portrait, .bare .portrait { flex: none; width: 49px; height: 42px; }
+.cap b, .cap small, .bare b, .bare small { display: block; }
+.cap b { font-size: 15px; }
+.cap > span, .bare > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cap small, .bare small { color: var(--muted); font-size: 12px; }
+.map.hot .cap small { color: var(--hot); font-weight: 600; }
+.bare { border: 1px dashed #d3d0c6; border-radius: 12px; }
+.bare.off .portrait { filter: grayscale(1); opacity: .5; }
+.bare .go { color: #125a3c; font-weight: 600; }

@@ -1,0 +1,204 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+// @ts-expect-error plain JavaScript without types
+import { commitsIn, countWork, LEASE, readHunt, saveGame, subjectOf, workIn } from '../dev/hunt.mjs';
+import { canTake, featSlots, fighting, stanceOf, toPick } from '../src/ghosts/hunt/feats';
+import { attack, canForge, perAttack, chance, foeAt, forgeCost, lands, levelOf, might, MONSTERS, moodsOf, quick, QUICK, strength, STRIKE_PART, strikeDamage, type Shift } from '../src/ghosts/hunt/rules';
+import { MORE } from '../src/ghosts/hunt/foes-more';
+
+let home = '', file = '';
+beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'hunt-')); file = join(home, 'hunt.json'); });
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+const call = (id: string, name: string, input: object = {}): object => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+const result = (id: string, failed = false): object => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, ...(failed ? { is_error: true } : {}) }] } });
+const asked = { type: 'user', message: { content: 'Please go on' } };
+const lines = (rows: object[]): string => rows.map((r) => `${JSON.stringify(r)}\n`).join('');
+
+describe('the work that makes a ghost grow', () => {
+  it('counts one change for each request, each passed check and each commit, and nothing for reading', () => {
+    const rows = [asked, call('1', 'Read'), result('1'), call('2', 'Edit'), result('2'), call('3', 'Write'), result('3'),
+      call('4', 'Bash', { command: 'npm test' }), result('4'), call('5', 'Bash', { command: 'npx vitest run' }), result('5', true),
+      call('6', 'Bash', { command: 'git -C x commit -m "fix"' }), result('6'), call('7', 'Bash', { command: 'git commit -m no' }), result('7', true),
+      asked, call('8', 'Edit'), result('8')];
+    expect(workIn(rows, {})).toEqual(['edit', 'test', 'commit', 'edit']);
+  });
+  it('waits for the result of a call, over two reads', () => {
+    const mark = {};
+    expect(workIn([call('1', 'Bash', { command: 'git commit -m x' })], mark)).toEqual([]);
+    expect(workIn([result('1')], mark)).toEqual(['commit']);
+  });
+  it('leaves out what a helper agent did', () => {
+    expect(workIn([{ ...call('1', 'Edit'), isSidechain: true }, result('1')], {})).toEqual([]);
+  });
+});
+
+describe('counting from the transcripts', () => {
+  const tools = [{ key: 'bikes', sessions: [{ id: 's1', title: 'Fix the lock' }] }];
+  const path = (): string => join(home, 'projects', 'work-bikes', 's1.jsonl');
+  const count = (now?: number): { xp: Record<string, number>; events: { what: string }[] } => countWork({ tools, home, file, now });
+  beforeEach(() => mkdirSync(join(home, 'projects', 'work-bikes'), { recursive: true }));
+
+  it('starts plain: what was done before the first look does not count', () => {
+    writeFileSync(path(), lines([call('1', 'Edit'), result('1')]));
+    expect(count(Date.now() + 60_000)).toMatchObject({ xp: {}, events: [] });
+    appendFileSync(path(), lines([asked, call('2', 'Bash', { command: 'git commit -m x' }), result('2')]));
+    expect(count()).toMatchObject({ xp: { bikes: 10 }, events: [{ tool: 'bikes', title: 'Fix the lock', what: 'commit', xp: 10 }] });
+    expect(count()).toMatchObject({ xp: { bikes: 10 }, events: [] });
+  });
+  it('reads a line only when it is whole', () => {
+    writeFileSync(path(), ''); count(Date.now() + 60_000);
+    const whole = lines([call('1', 'Edit'), result('1')]);
+    appendFileSync(path(), whole.slice(0, -10)); expect(count().events).toEqual([]);
+    appendFileSync(path(), whole.slice(-10)); expect(count().xp).toEqual({ bikes: 1 });
+  });
+  it('keeps the game beside the count', () => {
+    writeFileSync(path(), ''); count();
+    expect(saveGame({ money: 5 }, { file })).toBeNull();
+    expect(readHunt(file)).toMatchObject({ game: { money: 5 }, marks: { s1: { at: 0 } } });
+    expect(saveGame(null, { file })).toBeTruthy();
+  });
+});
+
+describe('commits', () => {
+  it('reads the first line of the message, however the command gives it', () => {
+    expect(['git commit -m "Fix \\"it\\" now"', "git add . && git commit -am 'a b'", "git commit -m \"$(cat <<'EOF'\nThe subject\n\nbody\nEOF\n)\"", "git commit -m @'\nFrom PowerShell\nmore\n'@", 'git commit -F x'].map(subjectOf)).toEqual(['Fix "it" now', 'a b', 'The subject', 'From PowerShell', '']);
+  });
+  it('finds commits in the list Git keeps, and leaves out what a pull, a rebase or an amend moved', () => {
+    const line = (what: string): string => `0 1 Ann B <a@b> 1798117732 +0700\t${what}\n`;
+    expect(commitsIn(line('commit: One') + line('pull: Fast-forward') + line('commit (amend): One') + line('commit (initial): Start') + line('rebase (pick): One'))).toEqual([{ at: 1798117732000, text: 'One' }, { at: 1798117732000, text: 'Start' }]);
+  });
+
+  let repo = '', path = '';
+  const git = (text: string, at = Date.now()): void => appendFileSync(join(repo, '.git', 'logs', 'HEAD'), `0 1 A <a@b> ${Math.floor(at / 1000)} +0000\tcommit: ${text}\n`);
+  const count = (more: object = {}): { xp: Record<string, number>; lead: boolean; events: { n: number; text?: string; title: string }[] } => countWork({ tools: [{ key: 'bikes', folder: repo, sessions: [{ id: 's1', title: 'Fix the lock' }] }], home, file, ...more });
+  beforeEach(() => {
+    repo = join(home, 'bikes'); mkdirSync(join(repo, '.git', 'logs'), { recursive: true }); git('Old'); mkdirSync(join(home, 'projects', 'b'), { recursive: true });
+    path = join(home, 'projects', 'b', 's1.jsonl'); writeFileSync(path, ''); count();
+  });
+  it('counts the person’s own commits, but none from before', () => {
+    expect(count().events).toEqual([]);
+    git('Mine'); expect(count()).toMatchObject({ xp: { bikes: 10 }, events: [{ text: 'Mine', title: '' }] });
+    expect(count().events).toEqual([]);
+  });
+  it('counts a session’s commit once, whichever of Git and the transcript shows it first', () => {
+    const say = (id: string, text: string): void => appendFileSync(path, lines([call(id, 'Bash', { command: `git commit -m "${text}"` }), result(id)]));
+    git('One'); count(); say('1', 'One'); expect(count().xp).toEqual({ bikes: 10 });
+    say('2', 'Two'); expect(count().events).toMatchObject([{ text: 'Two', title: 'Fix the lock' }]); git('Two'); expect(count().xp).toEqual({ bikes: 20 });
+    git('Two'); expect(count().xp).toEqual({ bikes: 30 }); // The same words again, but a new commit
+  });
+  it('keeps what happened for every page that asks', () => {
+    git('One'); git('Two'); const [a, b] = count({ after: 0 }).events;
+    expect([a!.text, b!.text, b!.n > a!.n]).toEqual(['One', 'Two', true]);
+    expect(count({ after: a!.n }).events).toEqual([b]);
+  });
+});
+
+describe('several pages at once', () => {
+  const ask = (me: string, rank: number, now: number): boolean => countWork({ tools: [], home, file, me, rank, now }).lead;
+  it('lets one lead: the easier to see takes over, and so does anyone when it is gone', () => {
+    const t = 1e12;
+    expect([ask('strip', 1, t), ask('other', 1, t + 1), ask('full', 2, t + 2), ask('strip', 1, t + 3), ask('full', 0, t + 4), ask('strip', 1, t + 5), ask('other', 1, t + 6 + LEASE)]).toEqual([true, false, true, false, true, true, true]);
+  });
+  it('keeps the game of the page that leads, and of one where the person just bought something', () => {
+    ask('a', 1, Date.now());
+    expect(saveGame({ money: 1 }, { file, me: 'a' })).toBeNull(); expect(saveGame({ money: 9 }, { file, me: 'b' })).toBeTruthy(); expect(readHunt(file).game).toEqual({ money: 1 });
+    expect(saveGame({ money: 2 }, { file, me: 'b', force: true })).toBeNull(); expect(saveGame({ money: 9 }, { file, me: 'a' })).toBeTruthy(); expect(readHunt(file).game).toEqual({ money: 2 });
+  });
+  it('counts nothing twice while another window writes, and goes on when that one crashed', () => {
+    ask('a', 1, Date.now()); writeFileSync(`${file}.lock`, '');
+    expect(saveGame({ money: 3 }, { file, me: 'a' })).toBeTruthy(); expect(ask('a', 1, Date.now())).toBe(true);
+    const old = new Date(Date.now() - 60_000); utimesSync(`${file}.lock`, old, old); expect(saveGame({ money: 3 }, { file, me: 'a' })).toBeNull();
+  });
+});
+
+describe('commit strike and rally', () => {
+  it('is felt at any level: ten turns, or a part of a big monster', () => {
+    const bare = { w: 0, h: 0, a: 0 };
+    expect([strikeDamage(bare, 0, 1, 25), strikeDamage(bare, 0, 1, 1e6)]).toEqual([25, 1e6 * STRIKE_PART]);
+  });
+  it('rallies only for a quick answer by the person', () => {
+    const was = { state: 'needs', question: null, since: 1000, last: 900, asked: 'a' }, now = 1000 + QUICK / 2;
+    expect([quick(was, { ...was, state: 'build', asked: 'b' }, now), quick(was, { ...was, state: 'build' }, now), quick({ ...was, question: {} }, { ...was, state: 'read' }, now), quick(was, { ...was, state: 'build', asked: 'b' }, now + QUICK), quick(was, { ...was, state: 'rest', asked: 'b' }, now)]).toEqual([true, false, true, false, false]);
+  });
+  it('gives every monster of a round its own picture', () => {
+    expect([MONSTERS, 6 + MORE.length, new Set(Array.from({ length: MONSTERS }, (_, m) => foeAt(m).art)).size]).toEqual([18, 18, 18]);
+    expect([foeAt(3).hue, foeAt(3 + MONSTERS).hue > 0]).toEqual([0, true]);
+  });
+});
+
+describe('feats', () => {
+  it('gives one at level 1 and then every third level, each only once and after the one it needs', () => {
+    expect([0, 1, 2, 3, 6, 9].map(featSlots)).toEqual([0, 1, 1, 2, 3, 4]);
+    expect([toPick({}, 6), toPick({ feats: ['power'], epic: 1 }, 6)]).toEqual([3, 1]);
+    expect([canTake({}, 'cleave'), canTake({ feats: ['power'] }, 'cleave'), canTake({ feats: ['power'] }, 'power')]).toEqual([false, true, false]);
+  });
+  it('changes how a ghost attacks only for what it learned', () => {
+    expect(stanceOf({ stance: 'power' })).toBeUndefined();
+    expect(fighting({ feats: ['flurry', 'focus'], stance: 'flurry' }, true)).toMatchObject({ strikes: 2, part: 0.75, mods: { aim: 0, critFrom: 20 } });
+  });
+  it('makes Improved Flurry better than Flurry against an armor class of 10 and of 14', () => {
+    const gear = { w: 3, h: 2, a: 2 };
+    const turn = (stance: 'flurry' | 'flurry2', ac: number): number => { const f = fighting({ feats: ['flurry', 'flurry2'], stance }, false); return f.strikes * perAttack(gear, 2, ac, f.part, f.mods); };
+    for (const ac of [10, 14]) expect(turn('flurry2', ac)).toBeGreaterThan(turn('flurry', ac));
+  });
+  it('averages what the attacks really do, and rolls a 1 or a 2 again for the lucky', () => {
+    const gear = { w: 0, h: 0, a: 0 };
+    expect(perAttack(gear, 0, 11, 1)).toBeCloseTo(0.5 * 2.5 + 0.05 * 2.5, 6);
+    expect(perAttack(gear, 0, 11, 1, { critFrom: 19, critTimes: 1.5 })).toBeGreaterThan(perAttack(gear, 0, 11, 1));
+    let n = 0; const rolls = [0, 0.999, 0.999, 0.999];
+    expect(attack(gear, 0, 10, 1, () => rolls[n++]!, { lucky: true })).toMatchObject({ again: true, roll: 20, ok: true });
+    n = 0; rolls[0] = 0.05;
+    expect(attack(gear, 0, 10, 1, () => rolls[n++]!, { lucky: true })).toMatchObject({ again: true, roll: 20 });
+    expect(perAttack(gear, 0, 11, 1, { lucky: true })).toBeCloseTo(1.1 * perAttack(gear, 0, 11, 1), 6);
+  });
+  it('lets Quick Study add to the XP the server counts', () => {
+    mkdirSync(join(home, 'projects', 'work-bikes'), { recursive: true });
+    const tools = [{ key: 'bikes', sessions: [{ id: 's1', title: 'Fix' }] }], path = join(home, 'projects', 'work-bikes', 's1.jsonl');
+    writeFileSync(path, ''); countWork({ tools, home, file, now: Date.now() + 60_000 });
+    saveGame({ gear: { bikes: { feats: ['study'] } } }, { file });
+    appendFileSync(path, lines([call('1', 'Bash', { command: 'git commit -m x' }), result('1')]));
+    expect(countWork({ tools, home, file }).xp).toEqual({ bikes: 12 });
+  });
+});
+
+describe('the rules', () => {
+  it('always misses on a 1, always hits on a 20, and otherwise needs die plus weapon to reach the armor class', () => {
+    expect([lands(1, 6, 5), lands(20, 0, 30), lands(9, 3, 12), lands(8, 3, 12)]).toEqual([false, true, true, false]);
+    expect(chance(0, 8)).toBe(0.65); expect(chance(6, 17)).toBe(0.5);
+  });
+  it('rolls the damage dice twice on a 20', () => {
+    const most = (): number => 0.999;
+    expect(attack({ w: 2, h: 1, a: 1 }, 0, 10, 1, most)).toMatchObject({ roll: 20, crit: true, dice: '2d8+4', damage: 20 });
+    expect(attack({ w: 0, h: 0, a: 0 }, 0, 10, 1, () => 0)).toMatchObject({ roll: 1, ok: false, damage: 0 });
+  });
+  it('makes each monster tougher and each level dearer', () => {
+    for (let m = 1; m < 40; m++) if (m % 6 !== 0) expect(foeAt(m).hp).toBeGreaterThan(foeAt(m - 1).hp);
+    expect(foeAt(17).ac).toBeGreaterThan(foeAt(0).ac);
+    expect([levelOf(9).level, levelOf(10).level, levelOf(24).level, levelOf(25).level]).toEqual([0, 1, 1, 2]);
+  });
+  it('goes on for good: the die keeps mattering, health climbs gently after the first round, forging has no last step', () => {
+    expect([foeAt(29).ac, foeAt(500).ac]).toEqual([16, 18]);
+    expect(foeAt(31).hp / foeAt(30).hp).toBeCloseTo(1.15, 3);
+    expect(Number.isFinite(foeAt(1000).hp)).toBe(true);
+    expect(forgeCost(50)).toBeGreaterThan(forgeCost(49));
+    expect(might(0, { w: 1, f: 40 })).toBeGreaterThan(might(0, { w: 1, f: 39 }));
+  });
+  it('lets a ghost forge when its level allows no better weapon', () => {
+    expect([canForge(0, 0), canForge(1, 0), canForge(1, 3), canForge(2, 3), canForge(6, 99)]).toEqual([false, true, false, true, true]);
+  });
+  it('multiplies damage by level and, with a weapon in hand, by forging', () => {
+    expect([might(0, { w: 0, f: 3 }), might(10, { w: 0 }), might(0, { w: 2, f: 1 })]).toEqual([1, 1.5, 1.3]);
+  });
+  it('hits hard while working, weakly while waiting, barely while hanging on, and not at all asleep', () => {
+    expect([strength('works', 1), strength('works', 2), strength('works', 5), strength('waits'), strength('hangs'), strength('sleeps')]).toEqual([1, 1.25, 1.5, 0.25, 0.1, 0]);
+  });
+  it('lets the last two active ghosts hang on only when nobody is awake', () => {
+    const t = (key: string, last: number, working = 0, waiting = 0, open = 1): Shift => ({ key, last, working, waiting, open }), moods = (...l: Shift[]): string => l.map((x) => moodsOf(l).get(x.key)).join(' ');
+    expect(moods(t('a', 1), t('b', 5), t('c', 3), t('d', 4), t('e', 2))).toBe('sleeps hangs sleeps hangs sleeps');
+    expect([moods(t('a', 9), t('b', 5, 1), t('c', 8)), moods(t('a', 9), t('b', 5, 0, 1), t('c', 8, 1, 1))]).toEqual(['sleeps works sleeps', 'sleeps waits works']);
+    expect([moods(t('a', 9, 0, 0, 0), t('b', 5), t('c', 8, 0, 0, 0)), moods(t('a', 1)), moods()]).toEqual(['hangs hangs sleeps', 'hangs', '']); // an open one first
+  });
+});

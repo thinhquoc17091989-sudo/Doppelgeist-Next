@@ -32,15 +32,4 @@ function writeGuide(root, text = guideText()) {
   return file;
 }
 
-/** Whether the project has an approved diagram yet (any .md under architecture/). */
-function hasArchitecture(root) {
-  const dir = path.join(root, 'architecture');
-  const walk = (d) => {
-    let entries = [];
-    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return false; }
-    return entries.some((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.md')));
-  };
-  return walk(dir);
-}
-
-module.exports = { GUIDE_REL, PROMPT, guideText, writeGuide, hasArchitecture };
+module.exports = { GUIDE_REL, PROMPT, guideText, writeGuide };

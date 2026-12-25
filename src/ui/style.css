@@ -48,6 +48,9 @@ button { appearance: none; border: 1px solid var(--line); background: var(--pane
 button:hover { background: #fafaf8; border-color: #d8d5cc; }
 button:disabled { opacity: .45; cursor: default; }
 #toGhosts { flex: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 500 12.5px var(--sans); height: 32px; padding: 0 12px; border-radius: 8px; display: inline-flex; align-items: center; white-space: nowrap; text-decoration: none; }
+#toMaps { flex: none; display: none; }
+.inside #toMaps { display: inline-flex; }
+.inside .brand, .inside #toGhosts, .bare body > header { display: none; }
 #toGhosts:hover { border-color: var(--accent); color: var(--accent); }
 button.icon { width: 32px; padding: 0; justify-content: center; font-size: 15px; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; box-shadow: 0 1px 2px #f26a1b55; }

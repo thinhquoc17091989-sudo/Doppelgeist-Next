@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain CommonJS module, loaded by the extension host, no types
-import { GUIDE_REL, PROMPT, guideText, writeGuide, hasArchitecture } from '../extension/any-ai.js';
+import { GUIDE_REL, PROMPT, guideText, writeGuide } from '../extension/any-ai.js';
 import { parse, parseRequirementStatements } from '../src/core/mermaid.ts';
 
 let root: string;
@@ -50,14 +50,6 @@ describe('map this project with your AI', () => {
     expect(byKey.Payments!.code ?? []).toEqual([]);
     expect(m.links).toHaveLength(5);
     expect(parseRequirementStatements(example).map((r) => r.id)).toEqual(['R1', 'R2']);
-  });
-
-  it('knows whether the project has a diagram yet', () => {
-    expect(hasArchitecture(root)).toBe(false);
-    mkdirSync(join(root, 'architecture', 'shop'), { recursive: true });
-    expect(hasArchitecture(root)).toBe(false);
-    writeFileSync(join(root, 'architecture', 'shop', 'orders.md'), '# shop/orders');
-    expect(hasArchitecture(root)).toBe(true);
   });
 
   it('is a command in the palette, registered by the extension', () => {
