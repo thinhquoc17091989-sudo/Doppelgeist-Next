@@ -143,14 +143,17 @@ button.link:hover { background: #fff3e8; }
 .review .file .a, .review .file .d { font: 12px Consolas, monospace; }
 .review .more { color: var(--muted); }
 .review .both { flex: none; padding: 0 7px; border-radius: 8px; background: #ffe7cf; font-size: 12px; }
-.review button.rest { padding: 4px 2px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
+.review button.rest { margin-left: auto; padding: 4px 2px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
 .review .code { max-height: 300px; overflow: auto; margin: 2px 0 6px; padding: 6px 0; border: 1px solid var(--line); border-radius: 8px; background: #fbfaf7; font: 12px/1.5 Consolas, monospace; white-space: pre; }
 .review .code div { width: fit-content; min-width: 100%; padding: 0 9px; }
 .review .code .a { color: inherit; background: #e3f4ea; }
 .review .code .d { color: inherit; background: #fae6e3; }
 .review .code hr { margin: 6px 0; border: 0; border-top: 1px dashed #c9c6ba; }
 .review .code hr.first { display: none; }
-.review .answer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.review .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .review .answer .main { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.review.done { display: flex; gap: 10px; border-color: var(--line); color: var(--muted); }
-.review.done b { color: #157a52; }
+.review.done { display: flex; flex-wrap: wrap; gap: 4px 10px; border-color: var(--line); color: var(--muted); }
+.review.done b.did { color: #157a52; }
+.review .hint { flex: 1 0 100%; min-width: 0; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); color: #1b1c20; }
+.review .quote { display: -webkit-box; margin: 6px 0 0; padding-left: 10px; overflow: hidden; border-left: 3px solid var(--line); color: var(--muted); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.review textarea.rule { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; resize: vertical; }

@@ -8,7 +8,13 @@ export const DICE: [number, number][] = [[1, 4], [1, 6], [1, 8], [1, 12], [2, 8]
 export const WEAR = [0, 1, 1, 2, 2, 3];
 /** The level a ghost needs before it can have a tier. The first is open to a new ghost: gold alone buys it. */
 export const NEED = [0, 0, 3, 6, 10, 15, 22];
-export const GOLD_PER_DAMAGE = 4, TRAIN_MOST = 5;
+export const TRAIN_MOST = 5;
+/**
+ * The gold a monster gives when it is beaten, and in all with what the hits on it bring. It grows slower than its health:
+ * otherwise damage buys gold, gold buys damage, and after a week the shop means nothing.
+ */
+export const bounty = (hp: number): number => Math.round(hp ** 0.62);
+export const HITS = 4, goldFor = (damage: number, hp: number): number => (HITS * bounty(hp) * damage) / hp;
 export type Slot = 'w' | 'h' | 'a';
 export const SLOTS: [Slot, string, string[], number[]][] = [
   ['w', 'Weapon', ['Splinterfang', 'Moonsteel Edge', 'Stackbreaker', 'Rimewhisper', 'Phoenix Brand', 'Soul Harvester'], [20, 120, 700, 4000, 25000, 160000]],
@@ -18,11 +24,13 @@ export const SLOTS: [Slot, string, string[], number[]][] = [
 export const trainCost = (level: number): number => 100 * 3 ** level;
 
 /**
- * What keeps the Hunt going without end: forging, which has no last step, and the level, which work in the
- * sessions raises without end. Both multiply damage.
+ * What keeps the Hunt going without end: the level, which work in the sessions raises, and forging, which goes
+ * as far as the level allows. Both multiply damage.
  */
 export const FORGE_GAIN = 1.3, LEVEL_GAIN = 0.05;
-export const forgeCost = (forge: number): number => Math.round(500 * 1.5 ** forge);
+export const forgeCost = (forge: number): number => Math.round(500 * 1.6 ** forge);
+/** How far a weapon can be forged: a step for every two levels, so that work sets the pace and not the gold. */
+export const forgeMost = (level: number): number => 1 + Math.floor(level / 2);
 /** A ghost may forge once it owns a weapon and its level allows no better one. `owned` is its best tier. */
 /** What the top tiers cost besides gold: Wisdom, which only the person's own decisions earn (dev/wisdom.mjs). By tier, 0 is nothing worn. */
 export const WISE: Record<Slot, number[]> = { w: [0, 0, 0, 0, 5, 15, 40], h: [0, 0, 0, 0, 3, 8], a: [0, 0, 0, 0, 3, 8] };
@@ -31,11 +39,13 @@ export const canForge = (owned: number, level: number, wisdom = Infinity): boole
 /** What level and forging multiply a ghost's damage by. The forging is in the hand: bare hands do without it. */
 export const might = (level: number, gear: { w: number; f?: number }): number => (1 + LEVEL_GAIN * level) * (gear.w ? FORGE_GAIN ** (gear.f ?? 0) : 1);
 
-/** The level a total of experience makes: level n to n+1 takes 10 + 5n. */
+/** The XP from level n to the next: the first levels come within an hour of work, and each later one takes clearly longer. */
+export const needs = (level: number): number => 5 + level + Math.round(0.6 * level * level);
+/** The level a total of experience makes. */
 export function levelOf(total: number): { level: number; xp: number; next: number } {
   let level = 0, xp = Math.max(0, Math.floor(total));
-  while (xp >= 10 + 5 * level) { xp -= 10 + 5 * level; level++; }
-  return { level, xp, next: 10 + 5 * level };
+  while (xp >= needs(level)) { xp -= needs(level); level++; }
+  return { level, xp, next: needs(level) };
 }
 
 // Name and armor class. Each has a picture of its own, in the same order (foes.ts, foes-more.ts)

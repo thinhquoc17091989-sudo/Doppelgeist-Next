@@ -4,6 +4,9 @@ import { defineConfig } from 'vite';
 import { doppelDevApi } from './dev/api-plugin.mjs';
 import { recordPackages } from './extension/notices.mjs';
 
+// Tests call servers on this computer. With NODE_USE_ENV_PROXY such a call goes to the proxy, unless it is named here: Node does not know 127.0.0.*
+if (process.env.VITEST) process.env.NO_PROXY = '127.0.0.1,localhost';
+
 export default defineConfig({
   base: './',
   // doppelDevApi only adds dev-server middleware (/api/state, /api/run) for the local dev

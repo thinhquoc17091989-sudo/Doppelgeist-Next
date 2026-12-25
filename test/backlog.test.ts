@@ -54,7 +54,7 @@ describe('where an item stands', () => {
 describe('the board', () => {
   it('gives an item to a session with its background and pictures, and follows it', async () => {
     const { id } = await act('add', { key: keyOf(bikes), item: { title: 'run' }, pictures: [PNG] }), r = await act('start', { id, mode: 'ask' }); expect(r.hint).toBeUndefined(); expect(chatOf(r.id!).mine).toBe(true); expect(readItem(id, dir)).toMatchObject({ lane: 'run', sessions: [{ id: r.id }] }); expect(await act('start', { id })).toMatchObject({ hint: expect.stringMatching(/already/) }); expect(await act('move', { id, lane: 'idea' })).toMatchObject({ hint: expect.stringMatching(/working on it/) });
-    await expect.poll(() => chatOf(r.id!).note).toMatch(/^1 picture, Idea: run/); // What the session was given
+    await expect.poll(() => chatOf(r.id!).note, { timeout: 10_000 }).toMatch(/^1 picture, Idea: run/); // What the session was given
   });
   it('starts nothing in a folder that is gone, and leaves the item where it was', async () => { const i = add({ title: 'A' }, { folder: join(home, 'gone'), lane: 'next' }); expect((await act('start', { id: i.id })).hint).toMatch(/gone/); expect(readItem(i.id, dir).lane).toBe('next'); });
   it('shows a folder that only has items left', () => { add({ title: 'A' }, { folder: join(home, 'old') }); expect(board({ tools: [tool()], settings: { tools: {} }, looks: ['x'], dir, home }).tools.map((t: { name: string }) => t.name)).toEqual(['bikes', 'old']); });

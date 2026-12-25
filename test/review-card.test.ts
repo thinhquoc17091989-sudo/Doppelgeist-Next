@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module
-import { answer, asksIn, fixSent, lastTurn, linesFor, resultOf, reviewOf, runTests } from '../dev/review.mjs';
-import { SAYS, sumOf, type Review } from '../src/ghosts/review';
+import { answer, asksIn, lastTurn, linesFor, resultOf, reviewOf, runTests } from '../dev/review.mjs';
+import { SAYS, toOpen, type Review } from '../src/ghosts/review';
 
 let home = '', folder = '', n = 0; const T0 = Date.parse('2026-12-20T10:00:00Z'), at = (s: number): string => new Date(T0 + s * 1000).toISOString();
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'review-')); folder = join(home, 'shop'); mkdirSync(folder); mkdirSync(join(home, 'projects', 'shop'), { recursive: true }); });
@@ -43,10 +43,6 @@ describe('the card', () => {
     const rows = [you(0, 'Go'), ...edit(1, 'a.ts', ['+x'])]; card('x', [you(0, 'Me too'), ...edit(1, 'A.ts'.toLowerCase(), ['+y'])]); const r = card('a', rows, { others: [{ id: 'x', title: 'Faster start' }] })!; expect(r).toMatchObject({ done: '', files: [{ f: 'a.ts', also: 'Faster start' }] });
     answer('a', r.end, 'ok', join(home, 'reviews.json')); expect(reviewOf({ id: 'a' }, folder, { home, file: join(home, 'reviews.json') }).done).toBe('ok'); expect(card('a', [...rows, you(9, 'More'), ...edit(10, 'a.ts', ['+z'])])!.done).toBe('');
   });
-  it('counts a fix once your message has reached the session, once', () => {
-    const file = join(home, 'reviews.json'), rows = [you(0, 'Go'), ...edit(1, 'a.ts', ['+x'])], r = card('a', rows)!, sent = (): boolean => fixSent('a', { home, file }); expect(sent()).toBe(false); answer('a', r.end, 'fix', file);
-    expect(sent()).toBe(false); expect(reviewOf({ id: 'a' }, folder, { home, file }).done).toBe(''); card('a', [...rows, you(9, 'Test the long break too')]); expect(sent()).toBe(true); expect(sent()).toBe(false);
-  });
   it('finds what the terminal changed while it worked', () => {
     const git = (...a: string[]): unknown => execFileSync('git', a, { cwd: folder, stdio: 'ignore' }); git('init'); writeFileSync(join(folder, 'made.ts'), 'one\ntwo\n'); const s = (Date.now() - T0) / 1000;
     const r = card('a', [you(s - 30, 'Go'), ...call(s - 20, 'Bash', { command: 'python gen.py > made.ts' }), { type: 'assistant', timestamp: at(s + 1), message: { content: [{ type: 'text', text: 'Done' }] } }])!; expect(r.files).toEqual([{ f: 'made.ts', a: 0, d: 0, shell: true }]); expect(r.tests).toBe('none'); expect(linesFor('a', folder, 'made.ts', { home })!.lines.slice(0, 3)).toEqual(['@', '+one', '+two']);
@@ -56,5 +52,7 @@ describe('the card', () => {
     const run = async (code: string): Promise<Review> => { writeFileSync(join(folder, 't.js'), code); expect(runTests(folder, { command: ['node', ['t.js']] })).toBeNull(); expect(now()).toMatchObject({ running: true, can: true }); while (now().running) await new Promise((r) => setTimeout(r, 30)); return now(); };
     expect(await run('console.log("7 passed")')).toMatchObject({ tests: 'ok', n: 7 }); expect(await run('process.exit(1)')).toMatchObject({ tests: 'failed' });
   });
-  it('is said in few words', () => { expect(sumOf({ files: [{ f: 'a', a: 1, d: 0 }] } as Review)).toBe('1 file changed'); for (const w of Object.values(SAYS)) expect(w.split(' ').length).toBeLessThan(6); });
+  it('is said in few words', () => { for (const w of Object.values(SAYS)) expect(w.split(' ').length).toBeLessThan(6); });
+  it('repeats what you wanted, not your last “yes”', () => { expect((card('a', [you(0, 'Make the late fee smaller'), ...edit(1, 'a.ts', ['+x']), you(5, 'yes'), ...edit(6, 'a.ts', ['+y'])]) as Review).asked).toBe('Make the late fee smaller'); });
+  it('opens the newest thing made in this turn, or nothing', () => { const r = { start: 100 } as Review; expect(toOpen(r, [{ at: 90 }, { at: 110 }, { at: 120 }])).toEqual({ at: 120 }); expect(toOpen(r, [{ at: 90 }])).toBeUndefined(); });
 });

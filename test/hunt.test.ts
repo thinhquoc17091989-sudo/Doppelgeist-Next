@@ -5,7 +5,7 @@ import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
 import { commitsIn, countWork, LEASE, LED, readHunt, saveGame, subjectOf, workIn } from '../dev/hunt.mjs';
 import { canTake, featSlots, fighting, stanceOf, toPick } from '../src/ghosts/hunt/feats';
-import { attack, canForge, perAttack, chance, foeAt, forgeCost, lands, levelOf, might, MONSTERS, moodsOf, quick, QUICK, strength, STRIKE_PART, strikeDamage, type Shift } from '../src/ghosts/hunt/rules';
+import { attack, bounty, canForge, perAttack, chance, foeAt, forgeCost, forgeMost, goldFor, HITS, needs, lands, levelOf, might, MONSTERS, moodsOf, quick, QUICK, strength, STRIKE_PART, strikeDamage, type Shift } from '../src/ghosts/hunt/rules';
 import { MORE } from '../src/ghosts/hunt/foes-more';
 
 let home = '', file = '';
@@ -24,6 +24,13 @@ describe('the work that makes a ghost grow', () => {
       call('6', 'Bash', { command: 'git -C x commit -m "fix"' }), result('6'), call('7', 'Bash', { command: 'git commit -m no' }), result('7', true),
       asked, call('8', 'Edit'), result('8')];
     expect(workIn(rows, {})).toEqual(['edit', 'test', 'commit', 'edit']);
+  });
+  it('counts a check only after a change, and only when it really passed', () => {
+    const test = (id: string, output = '5 passed', command = 'npx vitest run | tail -3'): object[] => [call(id, 'Bash', { command }), { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } }], edit = (id: string): object[] => [call(id, 'Edit'), result(id)], count = (...rows: object[][]): number => workIn(rows.flat(), {}).filter((x: string) => x === 'test').length;
+    expect(count(edit('1'), test('2'), test('3'), test('4'))).toBe(1); expect(count(edit('1'), test('2'), edit('3'), test('4'))).toBe(2);
+    expect(count(edit('1'), test('2', '1 failed | 4 passed'), test('3', '1 failed | 4 passed'))).toBe(0); expect(count(edit('1'), test('2', '1 failed | 4 passed'), edit('3'), test('4'))).toBe(1);
+    expect(count(test('1'), test('2', '5 passed', "python - <<'E'\nx\nE\nnpx vitest run"))).toBe(2); // It changes and checks in one command
+    const mark = {}; expect(workIn([...edit('1'), ...test('2')], mark)).toEqual(['edit', 'test']); expect(workIn(test('3'), mark)).toEqual([]);
   });
   it('waits for the result of a call, over two reads', () => {
     const mark = {};
@@ -164,13 +171,13 @@ describe('feats', () => {
     expect(attack(gear, 0, 10, 1, () => rolls[n++]!, { lucky: true })).toMatchObject({ again: true, roll: 20 });
     expect(perAttack(gear, 0, 11, 1, { lucky: true })).toBeCloseTo(1.1 * perAttack(gear, 0, 11, 1), 6);
   });
-  it('lets the Clear Crystal add to the XP of a passed check only', () => {
+  it('lets the Clear Crystal add to the XP of all work', () => {
     mkdirSync(join(home, 'projects', 'work-bikes'), { recursive: true });
     const tools = [{ key: 'bikes', sessions: [{ id: 's1', title: 'Fix' }] }], path = join(home, 'projects', 'work-bikes', 's1.jsonl');
     writeFileSync(path, ''); countWork({ tools, home, file, now: Date.now() + 60_000 });
     saveGame({ gear: { bikes: { charm: 'crystal' } }, charms: { crystal: 1 } }, { file });
     appendFileSync(path, lines([call('1', 'Bash', { command: 'npm test' }), result('1'), call('2', 'Bash', { command: 'git commit -m x' }), result('2')]));
-    expect(countWork({ tools, home, file }).xp).toEqual({ bikes: 13.3 });
+    expect(countWork({ tools, home, file }).xp).toEqual({ bikes: 12.1 });
   });
   it('lets Quick Study add to the XP the server counts', () => {
     mkdirSync(join(home, 'projects', 'work-bikes'), { recursive: true });
@@ -195,13 +202,15 @@ describe('the rules', () => {
   it('makes each monster tougher and each level dearer', () => {
     for (let m = 1; m < 40; m++) if (m % 6 !== 0) expect(foeAt(m).hp).toBeGreaterThan(foeAt(m - 1).hp);
     expect(foeAt(17).ac).toBeGreaterThan(foeAt(0).ac);
-    expect([levelOf(9).level, levelOf(10).level, levelOf(24).level, levelOf(25).level]).toEqual([0, 1, 1, 2]);
+    expect([levelOf(4).level, levelOf(5).level, levelOf(11).level, levelOf(12).level]).toEqual([0, 1, 1, 2]); expect(levelOf(7)).toEqual({ level: 1, xp: 2, next: 7 });
+    for (let n = 1; n < 60; n++) expect(needs(n) - needs(n - 1)).toBeGreaterThanOrEqual(Math.max(1, needs(n - 1) - (n > 1 ? needs(n - 2) : 5) - 1)); expect(needs(20)).toBeGreaterThan(10 * needs(3)); // Always slower
   });
   it('goes on for good: the die keeps mattering, health climbs gently after the first round, forging has no last step', () => {
     expect([foeAt(29).ac, foeAt(500).ac]).toEqual([16, 18]);
     expect(foeAt(31).hp / foeAt(30).hp).toBeCloseTo(1.15, 3);
     expect(Number.isFinite(foeAt(1000).hp)).toBe(true);
-    expect(forgeCost(50)).toBeGreaterThan(forgeCost(49));
+    expect(forgeCost(50)).toBeGreaterThan(forgeCost(49)); expect([0, 1, 2, 12].map(forgeMost)).toEqual([1, 1, 2, 7]);
+    for (const m of [0, 7, 39]) { const { hp } = foeAt(m), next = foeAt(m + 1).hp; expect(goldFor(hp, hp)).toBeCloseTo(HITS * bounty(hp)); expect(goldFor(1, next)).toBeLessThan(goldFor(1, hp)); expect(bounty(next)).toBeGreaterThan(bounty(hp)); }
     expect(might(0, { w: 1, f: 40 })).toBeGreaterThan(might(0, { w: 1, f: 39 }));
   });
   it('lets a ghost forge when its level allows no better weapon', () => {

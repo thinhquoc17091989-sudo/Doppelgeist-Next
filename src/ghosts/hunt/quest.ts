@@ -21,7 +21,7 @@ export const CHARMS: { key: CharmKey; name: string; by: number[]; text: (n: numb
   { key: 'coin', name: 'Lucky Coin', by: [10, 20, 35, 60], text: (n) => `+${n}% gold from its hits` },
   { key: 'anvil', name: 'Smith’s Anvil', by: [3, 6, 10, 15], text: (n) => `Forging its weapon costs ${n}% less` },
   { key: 'key', name: 'Skeleton Key', by: [10, 20, 30, 50], text: (n) => `${n}% of its chests hold a better charm` },
-  { key: 'crystal', name: 'Clear Crystal', by: [5, 10, 15, 25], text: (n) => `+${n}% XP from passed checks` }];
+  { key: 'crystal', name: 'Clear Crystal', by: [5, 10, 15, 25], text: (n) => `+${n}% XP from its work` }];
 export const charm = (key: string): (typeof CHARMS)[number] | undefined => CHARMS.find((c) => c.key === key);
 /** The best rank found of each charm. A ghost carries one, and a charm is carried by one ghost. */
 export type Found = Partial<Record<CharmKey, number>>;

@@ -11,16 +11,23 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { resultOf } from './review.mjs';
 import { kindOf } from './sessions.mjs';
 import { DAY_MOST, dayOf, give, proven, readWise } from './wisdom.mjs';
 
-export const XP = { edit: 1, test: 3, commit: 10 };
-/** What the Clear Crystal adds to a passed check, in percent, by its rank (src/ghosts/hunt/quest.ts, the same). */
+/**
+ * `works` is a result the person tried and found right: worth as much as a commit. A check is worth little, for a session
+ * runs dozens a day by itself. A day has no limit: who works a lot grows a lot, and each level takes longer anyway.
+ */
+export const XP = { edit: 1, test: 1, commit: 10, works: 10 };
+/** What the Clear Crystal adds to the XP of its ghost, in percent, by its rank (src/ghosts/hunt/quest.ts, the same). */
 export const CRYSTAL = [5, 10, 15, 25];
 /** A page that was not heard of for this long does not lead any more. */
 export const LEASE = 12_000;
 export const FILE = () => process.env.DOPPELGEIST_HUNT || join(homedir(), '.doppelgeist', 'hunt.json');
 const plain = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+/** A command that writes files before it checks them. */
+const ALSO = /<<-?\s*['"]?\w+|\bsed -i\b/, saidIn = (c) => (typeof c === 'string' ? c : some(c).map((x) => x.text ?? '').join('\n'));
 const COMMIT = /\bgit\b[^\n;&|]*?\scommit\b/;
 
 const some = (l) => (Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []);
@@ -59,8 +66,9 @@ export function subjectOf(command) {
 
 /**
  * The work in some new lines of a transcript, oldest first. `mark` carries what is still open between two reads:
- * the calls that have no result yet, and whether this request has already counted a change. The time and message
- * of each commit are added to `commits`.
+ * the calls that have no result yet, whether this request has already counted a change, and whether something changed
+ * since the last check that counted: the same check again proves nothing new. The time and message of each commit are
+ * added to `commits`.
  */
 export function workIn(rows, mark, commits = []) {
   const out = [], open = (mark.open = plain(mark.open));
@@ -72,11 +80,13 @@ export function workIn(rows, mark, commits = []) {
     for (const x of c) {
       if (r.type === 'assistant' && x.type === 'tool_use') {
         const shell = x.name === 'Bash' || x.name === 'PowerShell', what = shell && COMMIT.test(String(x.input?.command ?? '')) ? 'commit' : { build: 'edit', test: 'test' }[kindOf(x.name, x.input)];
-        if (what) open[x.id] = what === 'commit' ? `commit ${subjectOf(x.input?.command)}` : what;
+        if (what) open[x.id] = what === 'commit' ? `commit ${subjectOf(x.input?.command)}` : what === 'test' && ALSO.test(String(x.input?.command ?? '')) ? 'test new' : what;
       }
       if (r.type === 'user' && x.type === 'tool_result') {
         const call = open[x.tool_use_id]; if (!call) continue; delete open[x.tool_use_id]; const what = String(call).split(' ')[0];
+        if (what === 'edit' || call === 'test new') { if (what === 'test' || x.is_error !== true) mark.stale = false; }
         if (x.is_error === true || (what === 'edit' && mark.edited)) continue;
+        if (what === 'test') { if (mark.stale || resultOf(saidIn(x.content), false)?.ok === false) continue; mark.stale = true; } // Many failures look like a success, because the command ended in a pipe
         if (what === 'edit') mark.edited = true;
         if (what === 'commit') commits.push({ at: Date.parse(r.timestamp) || 0, text: String(call).slice(7) });
         out.push(what);
@@ -140,15 +150,17 @@ export function countWork({ tools, home = join(homedir(), '.claude'), file = FIL
   const busy = () => { const s = readHunt(file); return answer(s, !!me && s.owner?.id === me, []); };
   try { return alone(file, 0, () => count({ tools, home, file, now, me, rank, answer, reqs })) ?? busy(); } catch { return busy(); } // Another window counts right now
 }
+/** Adds the XP of one piece of work to a ghost, and tells the log. */
+function gain(s, key, what, about, now) {
+  const { feats, charm } = plain(plain(s.game.gear)[key]), quick = (Array.isArray(feats) && feats.includes('study') ? 1.2 : 1) * (charm === 'crystal' ? 1 + (CRYSTAL[plain(s.game.charms).crystal] ?? 0) / 100 : 1); // The Quick Study feat, and the Clear Crystal
+  const xp = Math.round(XP[what] * quick * 10) / 10; s.xp[key] = Math.round(((Number(s.xp[key]) || 0) + xp) * 10) / 10;
+  const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp }; s.log.push(e); return e; // The number is a time, so it grows even when the file was started anew
+}
 function count({ tools, home, file, now, me, rank, answer, reqs }) {
   const s = readHunt(file), tool = new Map(tools.flatMap((t) => t.sessions.map((x) => [x.id, { key: t.key, title: x.title }]))), events = [];
   let changed = !s.since; s.since ||= now;
   const [lead, asked] = leads(s, me, rank, now); changed ||= asked;
-  const earn = (key, what, about) => {
-    const { feats, charm } = plain(plain(s.game.gear)[key]), quick = (Array.isArray(feats) && feats.includes('study') ? 1.2 : 1) * (what === 'test' && charm === 'crystal' ? 1 + (CRYSTAL[plain(s.game.charms).crystal] ?? 0) / 100 : 1); // The Quick Study feat, and the Clear Crystal
-    const gain = Math.round(XP[what] * quick * 10) / 10; s.xp[key] = Math.round(((Number(s.xp[key]) || 0) + gain) * 10) / 10;
-    const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp: gain }; events.push(e); s.log.push(e); // The number is a time, so it grows even when the file was started anew
-  };
+  const earn = (key, what, about) => { events.push(gain(s, key, what, about, now)); };
   let folders = []; try { folders = readdirSync(join(home, 'projects'), { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { /* no transcripts yet */ }
   for (const d of folders) {
     let names = []; try { names = readdirSync(join(home, 'projects', d.name)); } catch { continue; }
@@ -190,9 +202,9 @@ function count({ tools, home, file, now, me, rank, answer, reqs }) {
   return answer(s, lead, events);
 }
 
-/** Counts something the person decided. Never stands in the way of the decision itself: when the file stays busy it is lost. */
+/** Counts something the person decided, and with `work` the XP for a result that works. Never stands in the way of the decision itself: when the file stays busy it is lost. */
 export function earnWisdom(o, { file = FILE(), now = Date.now() } = {}) {
-  try { return alone(file, 1000, () => { const s = readHunt(file), e = give(s, o, now); if (e) { s.log = s.log.slice(-200); save(s, file); } return e; }); } catch { return null; }
+  try { return alone(file, 1000, () => { const s = readHunt(file), e = give(s, o, now), did = o.work ? gain(s, o.key, 'works', o.work, now) : null; if (e || did) { s.log = s.log.slice(-200); save(s, file); } return e; }); } catch { return null; }
 }
 
 /** Why a page may not save: any other reason passes by itself. */

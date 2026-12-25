@@ -13,7 +13,8 @@ import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
 import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, yieldTo } from './chat.mjs';
 import { countWork, earnWisdom, LED, saveGame } from './hunt.mjs';
-import { answer, fixSent, linesFor, reviewOf, runTests } from './review.mjs';
+import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
+import { keepRule } from './rules.mjs';
 import { renameSession, withNames } from './names.mjs';
 import { inside, outputsOf, viewFile } from './outputs.mjs';
 import { mapOf, projectUrl } from './projects.mjs';
@@ -139,21 +140,26 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   if (path === '/api/ghosts/watch' && req.method === 'GET') { // At most three, and only sessions the page knows
     const known = new Map(tools.flatMap((t) => t.sessions.map((s) => [s.id, [t, s]]))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
     // A card only for one that has finished its turn; one you answered keeps its line
-    const review = (id) => { const [t, s] = known.get(id); if (fixSent(id, { home: options.home, file: REVIEWS(options) })) earnWisdom({ key: t.key, what: 'review', text: s.title }, options.hunt); const r = s.question || !['needs', 'rest'].includes(s.state) ? null : reviewOf(s, t.folder, { home: options.home, file: REVIEWS(options), others: t.sessions.filter((x) => x.id !== id && Date.now() - (x.last || x.since) < 864e5) }); return r && (s.state === 'needs' || r.done) ? r : null; };
+    const review = (id) => { const [t, s] = known.get(id); const r = s.question || !['needs', 'rest'].includes(s.state) ? null : reviewOf(s, t.folder, { home: options.home, file: REVIEWS(options), others: t.sessions.filter((x) => x.id !== id && Date.now() - (x.last || x.since) < 864e5) }); return r && (s.state === 'needs' || r.done) ? r : null; };
     send(200, { ok: true, tools, reviews: Object.fromEntries(ids.map((id) => [id, review(id)])), feeds: Object.fromEntries(ids.map((id) => [id, readFeed(id, options)])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
   }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
   let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
   if (path === '/api/ghosts/hunt') { let hint; try { hint = saveGame(body.game, { me: String(body.me ?? '').slice(0, 40), force: body.force === true, ...options.hunt }); } catch (e) { hint = `The game could not be saved: ${e.message}`; } send(200, hint ? { ok: false, led: hint === LED, hint } : { ok: true }); return true; }
   if (path === '/api/ghosts/pictures') { let r; try { r = savePictures(body.pictures, options.pictures); } catch (e) { r = { hint: `The picture could not be saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
-  if (path === '/api/ghosts/review') { // Your answer to what a session changed, its lines, or a test of them
+  if (path === '/api/ghosts/review') { // Whether the result of a session works for you, the lines it changed, or a test of them
     const id = String(body.id ?? ''), t = tools.find((x) => x.sessions.some((y) => y.id === id)); if (!t) { send(200, { ok: false, hint: 'That session is gone.' }); return true; }
     if (body.what === 'lines') { let l = null; try { l = linesFor(id, t.folder, String(body.file ?? ''), options); } catch { /* not readable */ } send(200, { ok: !!l, ...l }); return true; }
     if (body.what === 'test') { const hint = runTests(t.folder, options.tests); send(200, hint ? { ok: false, hint } : { ok: true }); return true; }
-    if (!['ok', 'fix'].includes(body.what)) { send(404, { ok: false }); return true; } const s = t.sessions.find((y) => y.id === id); let hint = null;
-    if (reviewOf(s, t.folder, { home: options.home })?.end !== body.end) hint = 'It has changed more since then. Look once more.';
-    else try { answer(id, body.end, body.what, REVIEWS(options)); if (body.what === 'ok') hint = restSession(id, { ...options, tools }); } catch (e) { hint = `That could not be saved: ${e.message}`; }
-    if (!hint && body.what === 'ok') earnWisdom({ key: t.key, what: 'review', text: s.title }, options.hunt); send(200, hint ? { ok: false, hint } : { ok: true }); return true; // A fix counts when your message has arrived
+    if (!['ok', 'wrong', 'keep', 'skip'].includes(body.what)) { send(404, { ok: false }); return true; }
+    const s = t.sessions.find((y) => y.id === id), file = REVIEWS(options), r = reviewOf(s, t.folder, { home: options.home, file }), was = answerOf(id, file), earn = (what, work) => earnWisdom({ key: t.key, what, text: s.title, work }, options.hunt); let hint = null;
+    try {
+      if (r?.end !== body.end) hint = 'It has gone on since then. Look once more.';
+      else if (body.what === 'keep' || body.what === 'skip') { if (r.rule?.is !== 'ask') hint = 'That was answered already.'; else if (body.what === 'keep') hint = keepRule(t.folder, body.text); if (!hint) { answer(id, r.end, 'ok', file, { words: r.rule.text, rule: body.what === 'keep' ? 'kept' : 'done' }); if (body.what === 'keep') earn('rule'); } }
+      else if (body.what === 'wrong') answer(id, r.end, 'wrong', file); // What is wrong comes with your next message
+      else if (r.done !== 'ok') { const words = r.again ? saidAfter(id, was.end, { home: options.home }) : ''; answer(id, r.end, 'ok', file, words ? { words, rule: 'ask' } : {}); earn(words ? 'fixed' : 'works', { id, title: s.title }); hint = restSession(id, { ...options, tools }); }
+    } catch (e) { hint = `That could not be saved: ${e.message}`; }
+    send(200, hint ? { ok: false, hint } : { ok: true }); return true;
   }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);

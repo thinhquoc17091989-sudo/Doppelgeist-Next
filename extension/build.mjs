@@ -55,7 +55,7 @@ const INCLUDE = [
   'dev/projects.mjs',           // architecture for any tool, from the ghosts page
   'extension/map-architecture.md', // the guide a session follows to draw the first map
   'dev/requirements.mjs',       // what a project must do: its requirements.md
-  'dev/review.mjs',             // the review card: what a session changed since your last message, and whether it was tested
+  'dev/review.mjs', 'dev/rules.mjs',             // the review card: what a session changed since your last message, and whether it was tested
   'dev/wisdom.mjs',             // Wisdom in the Hunt: what the person's own good decisions earn
   'dev/req-page.mjs',           // the requirements page, and giving one to a session
   'dev/names.mjs',              // the names people give their sessions

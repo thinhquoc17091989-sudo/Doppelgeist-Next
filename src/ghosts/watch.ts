@@ -6,7 +6,7 @@ import { outputAt, withCards, type Output, type Told } from './made';
 import { wordAt, type Doing } from './mood';
 import { rail } from './rail';
 import { pen } from './rename';
-import { reviews, type Lines, type Review } from './review';
+import { reviews, toOpen, type Lines, type Review } from './review';
 import { portrait } from './sprite';
 import { words } from './words';
 
@@ -44,8 +44,7 @@ async function ask(path: string, body: object, doing = ''): Promise<Answer> {
 let told = '';
 const review = reviews({
   lines: async (id, file) => { try { const a = await (await fetch('api/ghosts/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, file, what: 'lines' }) })).json() as Answer & Lines; return a.ok ? a : null; } catch { return null; } },
-  test: (id) => void ask('review', { id, what: 'test' }), ok: (id, end) => void ask('review', { id, end, what: 'ok' }), redraw: () => draw(),
-  fix: (id, end) => { void ask('review', { id, end, what: 'fix' }); box.write(id, ''); } });
+  test: (id) => void ask('review', { id, what: 'test' }), say: (id, end, what, text) => void ask('review', { id, end, what, ...(what === 'keep' ? { text } : {}) }), write: (id, text) => box.write(id, text), redraw: () => draw() });
 /** A new session has no id until its first message: its place in the window then becomes the session's. */
 const box = chatBox(ask, (was, id) => change(watched().map((x) => (x === was ? id : x))));
 
@@ -97,7 +96,7 @@ function column(id: string): HTMLElement {
   }
   const list = el('div', 'feed', ...folded(id, withCards(feed.filter((x) => x !== now), outputs[id] ?? []))); list.dataset.scroll = id; list.tabIndex = 0; if (!feed.length) list.append(el('p', 'step', feeds[id] ? 'Nothing said yet.' : 'Loading…'));
   if (works) list.append(mood(id, t.look, s.thinks ? 'think' : s.state as Doing));
-  const r = reviewed[id]; if (r && !works && !s.question) list.append(review.card(id, r));
+  const r = reviewed[id]; if (r && !works && !s.question) { const o = toOpen(r, outputs[id] ?? []); list.append(review.card(id, r, o && (() => show(id, o)))); }
   if (s.question && !s.chat) list.append(el('div', 'ask', el('b', '', 'It asks you'), el('p', '', s.question.text), el('ul', '', ...s.question.options.map((o) => el('li', '', o)))));
 out.append(list); return out;
 }

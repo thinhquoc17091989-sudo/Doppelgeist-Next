@@ -7,14 +7,16 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { ruleFile, wordsIn } from './rules.mjs';
 import { kindOf } from './sessions.mjs';
 
 const EDITS = /^(Edit|Write|NotebookEdit|MultiEdit)$/, TEXT = /\.(md|mdx|txt|rst|adoc)$/i, TEST = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i, DULL = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|[^/]+\.(lock|snap|min\.js|map))$|(^|\/)(dist|build|out)\//i;
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => x.text).join('\n') : '');
+const saidIn = (c) => textOf(c).replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim();
 /** Whether a row is a request of the person: the work after it is what gets reviewed. */
 export function asksIn(r) {
   if (r?.type !== 'user' || r.isMeta || r.isSidechain || r.isCompactSummary) return false; const c = r.message?.content; if (Array.isArray(c) && c.some((x) => x?.type === 'tool_result')) return false;
-  if (Array.isArray(c) && c.some((x) => x?.type === 'image')) return true; const t = textOf(c).replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim(); return !!t && !t.startsWith('[Request interrupted');
+  if (Array.isArray(c) && c.some((x) => x?.type === 'image')) return true; const t = saidIn(c); return !!t && !t.startsWith('[Request interrupted');
 }
 /** What the output of a test run says. Many failures come back as a success, because the command ended in a pipe. Null when it says nothing. */
 export function resultOf(output, error) {
@@ -30,7 +32,8 @@ function linesOf(name, input, result) {
 }
 /** The last turn of some transcript rows: every file with its lines, the last test, and whether the terminal changed files. */
 export function lastTurn(rows) {
-  const from = rows.findLastIndex(asksIn), out = { start: Date.parse(rows[from]?.timestamp) || 0, end: 0, whole: from >= 0, files: new Map(), test: null, changed: 0, shell: false }, open = new Map();
+  const from = rows.findLastIndex(asksIn), out = { start: Date.parse(rows[from]?.timestamp) || 0, end: 0, whole: from >= 0, asked: '', files: new Map(), test: null, changed: 0, shell: false }, open = new Map();
+  for (let i = from; i >= 0 && !out.asked; i--) if (asksIn(rows[i])) out.asked = wordsIn(saidIn(rows[i].message.content)); // Not “yes” or “go on”, but what that was about
   for (const r of rows.slice(Math.max(0, from))) {
     if (r.isSidechain) continue; const at = Date.parse(r.timestamp) || 0, c = r.message?.content; if (r.type === 'user' || r.type === 'assistant') out.end = Math.max(out.end, at); if (!Array.isArray(c)) continue;
     for (const x of c) {
@@ -59,13 +62,15 @@ function fromShell(folder, turn, known) {
 }
 const weight = (f) => (DULL.test(f) ? 0 : TEXT.test(f) ? 1 : TEST.test(f) ? 2 : 3), count = (l, c) => l.filter((x) => x[0] === c).length;
 
-/* What you answered, in your home folder: { session: { end, what } } */
+/* What you answered, in your home folder: { session: { end, what: 'ok' | 'wrong', words, rule } } */
 const answers = (file) => { try { const o = JSON.parse(readFileSync(file, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
-export function answer(id, end, what, file) { const o = answers(file); delete o[id]; o[id] = { end, what }; mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(Object.fromEntries(Object.entries(o).slice(-300)))); renameSync(`${file}.new`, file); }
+export const answerOf = (id, file) => answers(file)[id] ?? null;
+export function answer(id, end, what, file, more) { const o = answers(file); delete o[id]; o[id] = { end, what, ...more }; mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(Object.fromEntries(Object.entries(o).slice(-300)))); renameSync(`${file}.new`, file); }
 
-/** Whether a fix was asked for on a card and your message has reached the session since, wherever you wrote it. True once. */
-export function fixSent(id, { home = join(homedir(), '.claude'), file } = {}) {
-  try { const o = answers(file), a = o[id]; if (a?.what !== 'fix' || !(turnOf(id, home)?.start > a.end)) return false; answer(id, a.end, 'sent', file); return true; } catch { return false; }
+/** What you wrote to a session after some moment, first of all: what was wrong with its result, in your words. */
+export function saidAfter(id, end, { home = join(homedir(), '.claude') } = {}) {
+  const path = pathOf(id, home); if (!path) return ''; const { size } = statSync(path), b = Buffer.alloc(Math.min(size, 16 << 20)), fd = openSync(path, 'r'); let got = 0; try { got = readSync(fd, b, 0, b.length, size - b.length); } finally { closeSync(fd); }
+  for (const l of b.toString('utf8', 0, got).split('\n')) { if (!/"type":\s*"user"/.test(l)) continue; let r; try { r = JSON.parse(l); } catch { continue; } if (Date.parse(r.timestamp) > end && asksIn(r)) { const t = wordsIn(saidIn(r.message.content)); if (t) return t; } } return '';
 }
 
 /* The project's own tests, run because you clicked: one run in a folder at a time */
@@ -89,10 +94,11 @@ export function reviewOf(s, folder, { home = join(homedir(), '.claude'), file, o
       if (turn.shell) files.push(...fromShell(folder, turn, known).map((f) => ({ f, a: 0, d: 0, shell: true }))); const code = turn.changed || files.some((x) => x.shell && !TEXT.test(x.f));
       for (const o of others.slice(0, 8)) { const t = turnOf(o.id, home); if (!t || t.end < turn.start || t.start > turn.end) continue; for (const f of t.files.keys()) { const x = files.find((y) => y.f.toLowerCase() === inFolder(folder, f).toLowerCase()); if (x) x.also ??= o.title; } }
       files.sort((x, y) => weight(y.f) - weight(x.f) || y.a + y.d - x.a - x.d || x.f.localeCompare(y.f));
-      card = turn.card = { start: turn.start, end: turn.end, files, tests: !code ? 'text' : !turn.test ? 'none' : !turn.test.ok ? 'failed' : turn.changed > turn.test.at ? 'stale' : 'ok', n: turn.test?.n ?? 0 };
+      card = turn.card = { start: turn.start, end: turn.end, asked: turn.asked || s.title || '', files, tests: !code ? 'text' : !turn.test ? 'none' : !turn.test.ok ? 'failed' : turn.changed > turn.test.at ? 'stale' : 'ok', n: turn.test?.n ?? 0 };
     }
     if (!card.files.length) return null; const run = runs.get(resolve(folder).toLowerCase()), a = file ? answers(file)[s.id] : null, mine = run && run.at >= card.end ? run : null;
-    return { ...card, ...(mine && !mine.busy ? { tests: mine.ok ? 'ok' : 'failed', n: mine.n } : {}), running: !!mine?.busy, can: canTest(folder), done: a?.end === card.end && a.what === 'ok' ? 'ok' : '' };
+    const r = { ...card, ...(mine && !mine.busy ? { tests: mine.ok ? 'ok' : 'failed', n: mine.n } : {}), running: !!mine?.busy, can: canTest(folder), done: a?.end === card.end && (a.what === 'ok' || a.what === 'wrong') ? a.what : '', again: a?.what === 'wrong' && card.start > a.end };
+    if (r.done === 'ok' && a.rule) r.rule = { text: a.words, is: a.rule, file: ruleFile(folder) }; return r;
   } catch { return null; }
 }
 /** The changed lines of one file on the card. */

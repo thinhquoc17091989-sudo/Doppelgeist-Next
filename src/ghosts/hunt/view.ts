@@ -19,7 +19,7 @@ import { ARMS, armOf, CLASSES, classOf, namesOf, type ArmKey, type Class } from 
 import { classHero, classPiece, FEET, MID } from './outfits';
 import { adds, begin, belongs, carry, charm, CHARMS, daysOf, NAME_MOST, open as openChest, RANKS, SIZES, TROPHIES_MOST, weak, wear, WEAR as WORN_BY, type CharmKey, type Found, type Quest, type Trophy } from './quest';
 import { sign, wiseSign } from './icons';
-import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, forgeCost, into, LEVEL_GAIN, might, GOLD_PER_DAMAGE, levelOf, MONSTERS, NEED, perAttack, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WEAR, WISE, type Hit, type Mood, type Slot } from './rules';
+import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, forgeCost, forgeMost, bounty, goldFor, HITS, into, LEVEL_GAIN, might, levelOf, MONSTERS, NEED, perAttack, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WEAR, WISE, type Hit, type Mood, type Slot } from './rules';
 import { DARK, dim, dimmed, drawStrike, GONE, jump, LAND, OVER, squash, type Look } from './strike';
 import { drawWave, light, reaches, SLAM, slam, SLAMMED, stone, thrown } from './slam';
 import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, DOWN, healthAt, mend, REST, wound, type Blow, type Life } from './wounds';
@@ -27,7 +27,7 @@ import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, DOWN, healthAt, mend, 
 type Gear = Worn & { own: Worn; f?: number; feats?: string[]; stance?: string; epic?: number; charm?: string; /** Its class, and the weapon of that class it chose. */ cls?: string; arm?: string };
 /** `rally` says until when a ghost hits harder; `struck` is the last commit that was dealt with. */
 type Game = { money: number; m: number; hp: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number };
-type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'commit' | 'wise'; xp: number; way?: string; wise?: number };
+type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'commit' | 'works' | 'wise'; xp: number; way?: string; wise?: number };
 type Wise = { all: number; today: number; most: number; last: { at: number; tool: string; way: string; text: string; wise: number }[] };
 type Answer = { ok: boolean; lead?: boolean; led?: boolean; xp?: Record<string, number>; game?: Partial<Game>; events?: Event[]; wise?: Wise };
 /** `small` is the strip in VS Code: the field alone, as wide and high as its place. */
@@ -49,9 +49,9 @@ const times = (n: number): string => `×${n < 10 ? Math.round(n * 100) / 100 : f
 const wait = (s: number): string => (s < 90 ? `${Math.ceil(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 360) / 10} h` : 'days');
 const signed = (n: number): string => (n < 0 ? `− ${-n}` : `+ ${n}`);
 /** What gives Wisdom, as the person reads it (dev/wisdom.mjs gives it). */
-const WAYS: [string, string, number][] = [['proven', 'A requirement you agreed to passes all its checks', 2], ['approve', 'Approve a changed design, once a week in a project', 2], ['confirm', 'Look at a design again: still right, once a week', 1], ['review', 'Review what a session changed, once a day in a project', 1], ['agree', 'Decide about requirements, once a day in a project', 1]];
-const DID: Record<string, string> = { agree: 'you agreed to', decide: 'you decided about', confirm: 'still right:', proven: 'now proven:', approve: 'you approved', review: 'you reviewed' };
-const WORK = { edit: 'changed files', test: 'passed a check', commit: 'made a commit' };
+const WAYS: [string, string, number][] = [['proven', 'A requirement you agreed to passes all its checks', 2], ['approve', 'Approve a changed design, once a week in a project', 2], ['confirm', 'Look at a design again: still right, once a week', 1], ['fixed', 'Say what is wrong with a result, until it works, once a day in a project', 2], ['works', 'Try a result and say that it works, once a day in a project', 1], ['rule', 'Keep what you said as a rule, once a day in a project', 1], ['agree', 'Decide about requirements, once a day in a project', 1]];
+const DID: Record<string, string> = { agree: 'you agreed to', decide: 'you decided about', confirm: 'still right:', proven: 'now proven:', approve: 'you approved', review: 'you reviewed', fixed: 'works now, thanks to you:', works: 'you tried', rule: 'a rule from' };
+const WORK = { edit: 'changed files', test: 'passed a check', commit: 'made a commit', works: 'works, you tried it' };
 
 export function createHunt(stage: HTMLElement, o: Options) {
   const canvas = el('canvas') as HTMLCanvasElement, g = canvas.getContext('2d')!; canvas.width = W; canvas.height = H; canvas.setAttribute('role', 'img');
@@ -147,10 +147,10 @@ export function createHunt(stage: HTMLElement, o: Options) {
     const w = worn(key); dirty = true;
     for (let left = damage, n = 0; left > 0 && n < 50; n++) {
       const foe = foeAt(game.m), dealt = Math.min(left, game.hp);
-      game.money += dealt * GOLD_PER_DAMAGE * (has(w, 'treasure') ? 1 + TREASURE_GAIN : 1) * (1 + helps(key, 'coin') / 100); game.hp -= dealt; left -= dealt;
+      game.money += goldFor(dealt, foe.hp) * (has(w, 'treasure') ? 1 + TREASURE_GAIN : 1) * (1 + helps(key, 'coin') / 100); game.hp -= dealt; left -= dealt;
       if (game.hp <= 0) {
-        game.money += foe.hp; game.m++; game.hp = foeAt(game.m).hp; for (const l of Object.values(game.life ?? {})) if (!l.down) l.h = Math.min(1, l.h + REST); float(`+${fmt(foe.hp)} gold`, FX - 20, small ? FY - 80 : 140);
-        note('Party', `${foe.name} is beaten`, `bounty ${fmt(foe.hp)} gold`, 'crit'); o.say(`${foe.name} is beaten! Next: ${foeAt(game.m).name}`);
+        game.money += bounty(foe.hp); game.m++; game.hp = foeAt(game.m).hp; for (const l of Object.values(game.life ?? {})) if (!l.down) l.h = Math.min(1, l.h + REST); float(`+${fmt(bounty(foe.hp))} gold`, FX - 20, small ? FY - 80 : 140);
+        note('Party', `${foe.name} is beaten`, `bounty ${fmt(bounty(foe.hp))} gold`, 'crit'); o.say(`${foe.name} is beaten! Next: ${foeAt(game.m).name}`);
       }
       if (!on) break;
     }
@@ -422,7 +422,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     try { const a = await (await fetch('api/ghosts/backlog/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: q.item, lane: 'done' }) })).json() as { ok: boolean; hint?: string }; asked = 0; if (!a.ok) o.say(`Its backlog item stays open. ${a.hint ?? ''}`); } catch { o.say('Its backlog item could not be marked as done.'); }
   }
   function lift(t: Tool): void {
-    const q = quest(t.key); if (!q?.chest) return; const got = openChest(q.size, game.charms ?? {}, helps(t.key, 'key')), gold = got.fresh ? 0 : foeAt(game.m).hp * (got.rank + 1);
+    const q = quest(t.key); if (!q?.chest) return; const got = openChest(q.size, game.charms ?? {}, helps(t.key, 'key')), gold = got.fresh ? 0 : bounty(foeAt(game.m).hp) * (1 + HITS) * (got.rank + 1);
     if (got.fresh) (game.charms ??= {})[got.charm] = got.rank; game.money += gold; loot = { key: t.key, charm: got.charm, rank: got.rank, gold };
     game.trophies = [...(game.trophies ?? []), { name: q.name, tool: t.name, art: q.art, hue: q.hue, at: q.chest, days: daysOf(q.since, q.chest), commits: q.commits, checks: q.checks, size: q.size, charm: got.charm, rank: got.rank }].slice(-TROPHIES_MOST);
     delete game.quests![t.key]; keepQuest();
@@ -485,7 +485,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   function character(t: Tool): HTMLElement {
     const key = t.key, { level: n, xp: have, next: need } = levelOf(xp[key] ?? 0), w = worn(key), c = cls(key), arm = armIn(key), picking = !c || changing, forged = w.f ?? 0; shelf = [];
     const spend = (cost: number, get: () => void, wit = 0): void => { if (game.money < cost || wisdom() < wit) return; game.money -= cost; if (wit) game.spent = (game.spent ?? 0) + wit; get(); dirty = true; void persist(true); o.changed(); };
-    const soon = (cost: number): string => { const a = rate(); return game.money < cost && a > 0 ? ` · in about ${wait((cost - game.money) / (a * GOLD_PER_DAMAGE))}` : ''; };
+    const soon = (cost: number): string => { const a = rate(); return game.money < cost && a > 0 ? ` · in about ${wait((cost - game.money) / goldFor(a, foeAt(game.m).hp))}` : ''; };
     /** A line that sells something: what it is, and its price. `no` says why it cannot be had yet. */
     const offer = (k: string, title: string, about: string, cost: number, no: string, get: () => void, wit = 0): HTMLElement => {
       const a = el('small'), b = button(`${fmt(cost)} gold`, () => { if (!no) spend(cost, get, wit); }); if (wit) b.append(el('span', 'wise', star(), String(wit))); b.dataset.k = `buy ${k}`; b.ariaLabel = `${title}, ${fmt(cost)} gold${wit ? ` and ${wit} Wisdom` : ''}`;
@@ -502,13 +502,13 @@ export function createHunt(stage: HTMLElement, o: Options) {
       const name = names[at - 1], none = { w: 'Bare hands', h: 'No hat', a: 'No armor' }[slot];
       return el('section', '', el('h3', '', title), el('b', '', on ? names[on - 1]! + (slot === 'w' && forged ? ` +${forged}` : '') : none), el('small', '', on || slot === 'w' ? what(slot, on) : 'Nothing worn yet'), ...(slot === 'w' ? [kinds(t, c!, arm)] : []), el('div', 'tiles', ...tiles),
         ...(name ? [offer(slot, name, what(slot, at), costs[at - 1]!, n < NEED[at]! ? `needs level\u00a0${NEED[at]}` : '', () => { w.own[slot] = w[slot] = at; delete seen[slot]; o.say(`${t.name} got ${name}`); }, WISE[slot][at])] : []),
-        ...(slot === 'w' && own ? [offer('forge', 'Forge the weapon', `every step ${times(FORGE_GAIN)} damage, without end`, Math.round(forgeCost(forged) * (1 - helps(key, 'anvil') / 100)), !on ? 'hold a weapon first' : canForge(own, n, wisdom()) ? '' : `first buy ${names[own]}`, () => { w.f = forged + 1; o.say(`${t.name}: ${names[on - 1]} is now +${w.f}`); })] : []));
+        ...(slot === 'w' && own ? [offer('forge', 'Forge the weapon', `every step ${times(FORGE_GAIN)} damage, one step for every two levels`, Math.round(forgeCost(forged) * (1 - helps(key, 'anvil') / 100)), !on ? 'hold a weapon first' : !canForge(own, n, wisdom()) ? `first buy ${names[own]}` : forged >= forgeMost(n) ? `level ${2 * forged} needed` : '', () => { w.f = forged + 1; o.say(`${t.name}: ${names[on - 1]} is now +${w.f}`); })] : []));
     });
     const wears = SLOTS.map(([slot, , names]) => (c ? namesOf(c, arm, slot) : names)[w[slot] - 1]).filter(Boolean).join(', ') || 'nothing yet', doll = c ? alive(t.look, c, () => arm, w) : new Image(), bar = el('i'); if (doll instanceof HTMLImageElement) { doll.src = hero(t.look, w).toDataURL(); doll.alt = `${t.name}, wearing ${wears}`; } else { doll.setAttribute('role', 'img'); doll.ariaLabel = `${t.name}, wearing ${wears}`; } bar.style.width = `${(100 * have) / need}%`; bar.style.background = colourOf(t.look).a;
     const vital = el('small'); shelf.push(() => { const l = life(key), b = blowOf(game.m, foeAt(game.m).boss), full = most(key), ac = guard(key); vital.textContent = l.down ? `Down · back in ${wait(until(key))}${mood(key) === 'works' ? '' : ', sooner with a working session'}` : `Health ${Math.ceil(l.h * full)} of ${full} · armor class ${ac} · ${foeAt(game.m).name} hits it ${Math.round(100 * Math.max(0.05, Math.min(0.95, (21 + b.aim - ac) / 20)))}% of the time`; });
     const change = button('Change class', () => { changing = true; o.changed(); }); change.dataset.k = 'change class';
     const gold = el('span', 'purse'); shelf.push(() => { gold.replaceChildren(el('b', 'gold', `${fmt(game.money)} gold`), el('b', 'wise', star(), String(wisdom()))); gold.title = `${wisdom()} Wisdom`; });
-    root = el('div', 'character', el('div', 'doll', doll), el('div', 'level', el('b', '', `Level ${n}${c ? ` ${c.name}` : ''}`), gold), ...(c && !changing ? [el('div', 'of-class', el('small', '', c.gain), change)] : []), vital, el('span', 'xp', bar), el('small', '', `${have} of ${need} XP to level ${n + 1} · ${n ? `damage ${times(1 + LEVEL_GAIN * n)} from its level` : `each level adds ${LEVEL_GAIN * 100}% damage`}`), el('small', '', 'XP: changed files 1, passed check 3, commit 10'), ...(picking ? [choose(t)] : []), tree(t, n), ...rows, charmsOf(t), wisdomOf(),
+    root = el('div', 'character', el('div', 'doll', doll), el('div', 'level', el('b', '', `Level ${n}${c ? ` ${c.name}` : ''}`), gold), ...(c && !changing ? [el('div', 'of-class', el('small', '', c.gain), change)] : []), vital, el('span', 'xp', bar), el('small', '', `${have} of ${need} XP to level ${n + 1} · ${n ? `damage ${times(1 + LEVEL_GAIN * n)} from its level` : `each level adds ${LEVEL_GAIN * 100}% damage`}`), el('small', '', 'XP: a result you say works 10, commit 10, passed check after a change 1, changed files 1'), ...(picking ? [choose(t)] : []), tree(t, n), ...rows, charmsOf(t), wisdomOf(),
       el('section', '', el('h3', '', 'All ghosts together'), game.train >= TRAIN_MOST ? el('small', '', `Party training is complete: every hit +${TRAIN_MOST} damage`) : offer('train', 'Party training', `level ${game.train} of ${TRAIN_MOST}, each gives every hit +1 damage`, trainCost(game.train), '', () => { game.train++; })));
     for (const f of shelf) f(); return root;
   }
