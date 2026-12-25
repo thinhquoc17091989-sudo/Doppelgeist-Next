@@ -1,5 +1,6 @@
 /** The watch window: three sessions side by side, more on further pages, from one tool or several: what each is doing now, and a chat with it. */
 import { $, ago, button, el, line, mini, MOST, OWN, OWNED, ownWindow, pageOf, runs, SHOW, SIDE, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
+import { emptyStart } from './start';
 import { chatBox, NEW, type Chat } from './chat';
 import { fold, type Item } from './fold';
 import { outputAt, withCards, type Output, type Told } from './made';
@@ -145,7 +146,7 @@ function drawChoice(ids: string[], minute: number): void {
 document.addEventListener('click', (e) => { const t = e.target as HTMLElement; if (menu && t.isConnected && !t.closest('#menu, #tools, [data-k^="change "]')) { menu = null; draw(); } });
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !menu) return; const k = menu.key ? `tool ${menu.key}` : `change ${menu.swap}`; menu = null; draw(); [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus(); });
 window.addEventListener('resize', () => { if (menu) { menu = null; draw(); } });
-const free = (): HTMLElement => el('section', 'col add', el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'No Claude Code sessions in the last seven days.'));
+const free = (): HTMLElement => el('section', 'col add', loaded && !tools.length ? emptyStart('Your chats with Claude appear here.') : el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'All your ghosts are hidden. Show one again under All ghosts.'));
 
 const shown = new Map<string, string>(), ends = new Map<string, number>();
 function draw(): void {

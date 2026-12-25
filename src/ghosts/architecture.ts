@@ -2,6 +2,7 @@
 import { $, active, ago, architectureOf, button, el, openWatch, runs, type Answer, type Tool } from './common';
 import { card, type MapOf } from './map';
 import { rail } from './rail';
+import { emptyStart } from './start';
 import { setUp } from './setup';
 import { portrait } from './sprite';
 
@@ -40,7 +41,7 @@ function gallery(): HTMLElement {
   const cards = [...has.map((t) => { const m = maps?.find((x) => x.key === t.key), hot = t.project!.arch === 'check'; return named(card(m, t.name, hot ? 'New: look at it and approve it' : says(m), hot, [portrait(t.look, hot ? 'needs' : 'read')], () => go(t.key)), `map ${t.key}`); }), ...extra.map((m) => named(card(m, m.name, says(m), false, [], () => go('', true)), 'map own'))];
   const bare = (t: Tool): HTMLElement => { const draws = !!t.project?.drawing, run = (): Tool['sessions'][number] | undefined => active(t.sessions).find((x) => runs(x.state)); return el('div', draws ? 'bare' : 'bare off', portrait(t.look, draws ? 'build' : 'rest'), el('span', '', el('b', '', t.name), el('small', draws ? 'go' : '', draws ? 'Its map is being drawn' : 'No map')),
     named(draws ? button('Watch it', () => openWatch(run()?.id ?? '', toast)) : button('Set up…', () => setUp({ key: t.key, name: t.name, look: t.look, busy: run()?.title }, act, () => void load())), `set ${t.key}`)); };
-  return el('div', 'gallery', el('h1', '', 'Architecture'), ...(cards.length ? [el('div', 'maps', ...cards)] : [el('p', '', 'No project has a map yet. A map shows the parts of a project and how they work together. You approve it, and later you see when the code moves away from it.')]),
+  return el('div', 'gallery', el('h1', '', 'Architecture'), ...(cards.length ? [el('div', 'maps', ...cards)] : [loaded && !tools.length ? emptyStart('A map of each project appears here.') : el('p', '', 'No project has a map yet. A map shows the parts of a project and how they work together. You approve it, and later you see when the code moves away from it.')]),
     ...(none.length ? [el('h2', '', cards.length ? 'Without a map. They work just as well.' : 'Your projects'), el('div', 'maps', ...none.map(bare))] : []));
 }
 async function load(): Promise<void> { const a = await call(); offline = !a.ok; if (a.ok && a.tools) { tools = a.tools; loaded = true; bar.take(tools); } draw(); if (a.ok && !own && !key) await pictures(); }

@@ -33,7 +33,7 @@ const COMMIT = /\bgit\b[^\n;&|]*?\scommit\b/;
 const some = (l) => (Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []);
 export function readHunt(file = FILE()) {
   let s = {}; try { s = plain(JSON.parse(readFileSync(file, 'utf8'))); } catch { /* not there yet */ }
-  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), game: plain(s.game), log: some(s.log), made: some(s.made), wise: readWise(s.wise), owner: s.owner ? plain(s.owner) : null };
+  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), worked: Number(s.worked) || 0, game: plain(s.game), log: some(s.log), made: some(s.made), wise: readWise(s.wise), owner: s.owner ? plain(s.owner) : null };
 }
 const rest = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /** Runs `work` while no other window's server writes the file; null when it stays busy. */
@@ -146,7 +146,7 @@ function leads(s, me, rank, now) {
  * `after` every one in the log that is newer than that.
  */
 export function countWork({ tools, home = join(homedir(), '.claude'), file = FILE(), now = Date.now(), me = '', rank = 0, after, reqs }) {
-  const answer = (s, lead, events) => ({ xp: s.xp, game: s.game, lead, wise: { all: s.wise.all, today: s.wise.day === dayOf(now) ? s.wise.today : 0, most: DAY_MOST, last: s.wise.last }, events: (after === undefined ? events : s.log.filter((e) => e.n > after)) });
+  const answer = (s, lead, events) => ({ xp: s.xp, worked: s.worked, game: s.game, lead, wise: { all: s.wise.all, today: s.wise.day === dayOf(now) ? s.wise.today : 0, most: DAY_MOST, last: s.wise.last }, events: (after === undefined ? events : s.log.filter((e) => e.n > after)) });
   const busy = () => { const s = readHunt(file); return answer(s, !!me && s.owner?.id === me, []); };
   try { return alone(file, 0, () => count({ tools, home, file, now, me, rank, answer, reqs })) ?? busy(); } catch { return busy(); } // Another window counts right now
 }
@@ -154,6 +154,7 @@ export function countWork({ tools, home = join(homedir(), '.claude'), file = FIL
 function gain(s, key, what, about, now) {
   const { feats, charm } = plain(plain(s.game.gear)[key]), quick = (Array.isArray(feats) && feats.includes('study') ? 1.2 : 1) * (charm === 'crystal' ? 1 + (CRYSTAL[plain(s.game.charms).crystal] ?? 0) / 100 : 1); // The Quick Study feat, and the Clear Crystal
   const xp = Math.round(XP[what] * quick * 10) / 10; s.xp[key] = Math.round(((Number(s.xp[key]) || 0) + xp) * 10) / 10;
+  if (what === 'works') s.worked++; // Each one builds a house of the village again (src/ghosts/hunt/village.ts)
   const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp }; s.log.push(e); return e; // The number is a time, so it grows even when the file was started anew
 }
 function count({ tools, home, file, now, me, rank, answer, reqs }) {

@@ -12,20 +12,27 @@ export const ARMOR = [0, 1, 2, 4, 5, 7];
 export const armorClass = (armor: number): number => 10 + (ARMOR[armor] ?? 0);
 export const healthAt = (level: number): number => 20 + 5 * level;
 
-/** How hard monster `m` hits: what it adds to the roll, and its d6. The dice follow the level a ghost usually has by then. */
+/** The level a ghost usually has when it meets monster `m` (test/wounds.test.ts holds it against the pace of the game). */
+export const usual = (m: number): number => 0.4 * m;
+/** How hard monster `m` hits: what it adds to the roll, and its d6. The dice follow the usual level. */
 export function blowOf(m: number, boss: boolean): { aim: number; dice: number } {
-  const level = 0.08 * m * 1.006 ** m;
-  return { aim: 3 + Math.min(4, Math.floor(m / 25)), dice: Math.max(1, Math.round((0.16 * healthAt(level)) / 3.5)) + (boss ? 1 : 0) };
+  return { aim: 3 + Math.min(4, Math.floor(m / 12)), dice: Math.max(1, Math.round((0.14 * healthAt(usual(m))) / 3.5)) + (boss ? 1 : 0) };
 }
 /** No blow takes more than this part of a ghost's health, so a new tool among old ones is not beaten at once. */
-export const BLOW_MOST = 0.35;
+export const BLOW_MOST = 0.15;
+/**
+ * From the first boss on a monster has a dangerous attack as well (danger.ts): it comes now and then, more often with
+ * higher monsters and most with bosses, is harder to block, and may take up to 40% of a ghost's health.
+ */
+export const DANGER_FROM = 5, DANGER_MOST = 0.4, DANGER_AIM = 2;
+export const dangerOdds = (m: number, boss: boolean): number => (m < DANGER_FROM ? 0 : Math.min(0.18, 0.08 + 0.002 * m) + (boss ? 0.08 : 0));
 /** `h` is the part of its health a ghost has left. While it is down, `down` is how far it is from coming back, in seconds without any session awake. */
 export type Life = { h: number; down?: number };
 export type Blow = { roll: number; aim: number; ac: number; ok: boolean; crit: boolean; damage: number };
-export function blow(m: number, boss: boolean, ac: number, most: number, random: () => number = Math.random): Blow {
-  const { aim, dice } = blowOf(m, boss), roll = 1 + Math.floor(random() * 20), ok = roll === 20 || (roll > 1 && roll + aim >= ac), crit = roll === 20;
+export function blow(m: number, boss: boolean, ac: number, most: number, random: () => number = Math.random, danger = false): Blow {
+  const { aim: usually, dice: few } = blowOf(m, boss), aim = usually + (danger ? DANGER_AIM : 0), dice = few * (danger ? 2 : 1), roll = 1 + Math.floor(random() * 20), ok = roll === 20 || (roll > 1 && roll + aim >= ac), crit = roll === 20;
   let sum = 0; if (ok) for (let k = 0; k < dice * (crit ? 2 : 1); k++) sum += 1 + Math.floor(random() * 6);
-  return { roll, aim, ac, ok, crit, damage: Math.min(sum, Math.ceil(most * BLOW_MOST)) };
+  return { roll, aim, ac, ok, crit, damage: Math.min(sum, Math.ceil(most * (danger ? DANGER_MOST : BLOW_MOST))) };
 }
 
 /** How long a ghost is down when no session is awake. */

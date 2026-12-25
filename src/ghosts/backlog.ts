@@ -3,6 +3,7 @@ import { $, again, ago, backlogOf, button, drawn, el, mini, openWatch, typing, t
 import { pictureRow } from './pictures';
 import { openProject, setUp } from './setup';
 import { rail } from './rail';
+import { emptyStart } from './start';
 import { portrait, type State } from './sprite';
 import { words } from './words';
 
@@ -37,14 +38,14 @@ function draw(force = false): void {
   const minute = Math.floor(Date.now() / 60000), l = tools.filter((t) => !t.hidden); if (picked && !item()) picked = ''; if (only && !toolOf(only)) only = loaded ? '' : only; bar.draw();
   again($('tools'), [l, only, items.map((i) => [i.key, i.lane])], () => [tab('', 'All tools', null, 0), ...l.map((t) => tab(t.key, t.name, t, of(t.key, 'check').length + items.filter((i) => i.key === t.key && i.asks).length))]);
   const s = $<HTMLSelectElement>('for'), now = JSON.stringify([l.map((t) => [t.key, t.name]), only]); if (s.dataset.is !== now) { const was = only || s.value; s.dataset.is = now; s.replaceChildren(...l.map((t) => { const o = el('option', '', t.name) as HTMLOptionElement; o.value = t.key; return o; })); if (was) s.value = was; if (s.selectedIndex < 0) s.selectedIndex = 0; }
-  const offer = $('offer'); offer.hidden = !loaded || canSave || quiet || offline; if (!offer.hidden && !offer.childElementCount) offer.replaceChildren(el('span', '', el('b', '', 'Let your sessions save here. '), 'Then you brainstorm as usual, say “put these in the backlog”, and each item arrives with its background. This adds one tool to your Claude Code settings, for all projects.'), el('span', 'does', button('Turn on', () => void on('tool', {}, 'Adding it to Claude Code…').then((a) => { if (a.ok) toast('Done. Sessions you start from now on can save here; open ones after you start them again.'); }), 'main'), button('Not now', () => { quiet = true; draw(); })));
+  $('tools').parentElement!.hidden = loaded && !tools.length; const offer = $('offer'); offer.hidden = !loaded || !tools.length || canSave || quiet || offline; if (!offer.hidden && !offer.childElementCount) offer.replaceChildren(el('span', '', el('b', '', 'Let your sessions save here. '), 'Then you brainstorm as usual, say “put these in the backlog”, and each item arrives with its background. This adds one tool to your Claude Code settings, for all projects.'), el('span', 'does', button('Turn on', () => void on('tool', {}, 'Adding it to Claude Code…').then((a) => { if (a.ok) toast('Done. Sessions you start from now on can save here; open ones after you start them again.'); }), 'main'), button('Not now', () => { quiet = true; draw(); })));
   again($('board'), [shown(), items, picked, only, [...wide], offline, loaded, minute], grid, force);
   const box = $('item'), i = item(); box.hidden = !i; if (!i) { drawn.delete(box); box.replaceChildren(); return; } if (force || !typing(box)) again(box, [i, toolOf(i.key), items.filter((x) => x.chat && x.chat === i.chat).map((x) => [x.id, x.title, x.lane]), brief, editing, sure, where, minute], () => panel(i), force);
 }
 function tab(key: string, name: string, t: Tool | null, n: number): HTMLElement { const b = button('', () => show(key), 'tab'); b.dataset.k = `tab ${key}`; b.setAttribute('aria-pressed', String(only === key)); if (t) { b.title = t.folder; b.append(portrait(t.look, t.state)); } b.append(name); if (n) { const e = el('i', 'hot', String(n)); e.title = `${n} to look at`; b.append(e); } return b; }
 
 function grid(): HTMLElement[] {
-  if (offline || !loaded) return [el('p', 'empty', offline ? GONE : 'Loading…')]; const l = shown(); if (!l.length) return [el('p', 'empty', 'Your tools appear here: every folder you use with Claude Code. Start a session in one first.')];
+  if (offline || !loaded) return [el('p', 'empty', offline ? GONE : 'Loading…')]; const l = shown(); if (!l.length) return [tools.length ? el('p', 'empty', 'All your ghosts are hidden. Show one again under All ghosts.') : emptyStart('Keep ideas and bugs for later here.')];
   const has = (t: Tool): boolean => !!only || items.some((i) => i.key === t.key), rows = l.filter(has).sort((a, b) => Number(of(b.key, 'check').length > 0) - Number(of(a.key, 'check').length > 0)), rest = l.filter((t) => !has(t));
   const out: HTMLElement[] = [];
   if (rows.length) out.push(el('div', 'rows', el('div', 'hd', el('span', ''), ...LANES.map(([k, n]) => el('h2', '', `${n} `, el('span', '', String(rows.reduce((s, t) => s + of(t.key, k).length, 0)))))), ...rows.map(row)));

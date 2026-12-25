@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the first time, four scenes</title>
+<style>
+  :root { --panel: #fff; --line: #e3e1d8; --text: #1b1c20; --muted: #5d5f67; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #f7f6f2; color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  button, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 13px; } button { cursor: pointer; }
+  button:hover { border-color: #b9b6aa; } :focus-visible { outline: 2px solid #2f6fc4; outline-offset: 2px; }
+  button.main { background: var(--text); color: #fff; border-color: var(--text); font-weight: 600; }
+  [aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+  h1 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; } p { margin: 0 0 14px; color: var(--muted); }
+  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); } .top b { margin-right: 10px; } .gap { flex: 1; }
+  .does { display: flex; flex-wrap: wrap; gap: 8px; }
+  main { flex: 1; min-height: 0; position: relative; background: #1a1428; } canvas { image-rendering: pixelated; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+  .card { position: absolute; left: 24px; top: 24px; width: 350px; background: var(--panel); border-radius: 14px; padding: 18px 20px 20px; box-shadow: 0 10px 34px rgba(0, 0, 0, .35); }
+  textarea { width: 100%; height: 62px; resize: none; margin-bottom: 10px; display: block; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: 340px; } dialog::backdrop { background: rgba(20, 20, 30, .4); } dialog button { display: block; width: 100%; text-align: left; margin-top: 8px; }
+  @media (max-width: 760px) { body { height: auto; } main { background: none; } canvas { height: 300px; } .card { position: static; width: auto; margin: 12px; box-shadow: none; border: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="top"><b>Mockup: the first time</b><span id="tabs" class="does"></span><span class="gap"></span><button id="again">Start over</button></div>
+<main><canvas id="field" width="640" height="400" role="img"></canvas><section class="card" id="card" aria-live="polite"></section></main>
+<dialog id="pick" aria-label="Choose a folder"><h1>Choose a folder</h1><p>The real one opens your computer’s own folder window.</p><div id="folders"></div></dialog>
+<script src="idle-class-art.js"></script>
+<script>
+const { hero, sign, WEAPONS, FOOT, MID, monster, ell, INKLINE, tick } = Hunt;
+const $ = (id) => document.getElementById(id), el = (tag, cls = '', ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+const button = (text, f, cls = '') => { const b = el('button', cls, text); b.onclick = f; return b; }, clamp = (n) => Math.max(0, Math.min(1, n)), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SCENES = [
+  { name: '1 · Village on fire', title: 'Nobody is here to stop it', text: 'Start your first session and your ghost comes.', here: 'Your ghost is here', sky: ['#35152a', '#5a2233', '#3a2230', '#4a3230'], alt: 'A red dragon burns an empty village' },
+  { name: '2 · Free the ghost', title: 'Your ghost is locked up', text: 'Your first session breaks the cage.', here: 'Your ghost is free', sky: ['#182036', '#26304a', '#1f2a3c', '#3a3a44'], alt: 'A hooded guard beside a ghost in a hanging cage' },
+  { name: '3 · Take a weapon', title: 'Somebody has to take one', text: 'The slime is coming. Which one is yours?', here: 'Your ghost took it', sky: ['#1f2b4a', '#2f5a52', '#3f7a52', '#6a4f38'], alt: 'Three weapons stand in stones, a slime comes closer' },
+  { name: '4 · Call the ghost', title: 'Call your first ghost', text: 'Your first message lights the candles.', here: 'Your ghost heard you', sky: ['#141026', '#241c40', '#1c1734', '#2e2838'], alt: 'A dark circle of candles, eyes watch from the forest' }];
+const KIND = { fighter: ['Sword', 'sword'], ranger: ['Bow', 'short'], mage: ['Wand', 'wand'] }, PIC = Object.fromEntries(Object.entries(KIND).map(([k, [, key]]) => { const i = new Image(); i.src = sign(WEAPONS.find((w) => w.key === key), 'draw'); return [k, i]; }));
+let tab = 0, step = 0, folder = '', wish = '', cls = null, clock = 0, since = 0, typed = 0, lit = 0; // step: 0 nothing yet, 1 a folder is chosen, 2 the session works
+
+// ---- what the person does ----
+const reset = () => { step = 0; folder = wish = ''; cls = null; since = typed = lit = 0; draw(); };
+const choose = (name) => { $('pick').close(); folder = name; step = 1; draw(); $('card').querySelector('textarea').focus(); };
+const ways = () => el('div', 'does', button('Start in my-app', () => choose('my-app'), 'main'), button('Another folder…', () => $('pick').showModal()));
+const classes = (names) => el('div', 'does', ...Object.keys(KIND).map((k) => button(names ? KIND[k][0] : k[0].toUpperCase() + k.slice(1), () => { cls = k; draw(); })));
+function ask() { const t = el('textarea'); t.placeholder = 'Add a dark mode'; t.ariaLabel = `What should Claude do in ${folder}?`; t.oninput = () => { typed = t.value.length; }; return el('div', '', t, el('div', 'does', button('Start', () => { wish = t.value.trim() || t.placeholder; step = 2; since = 0; draw(); }, 'main'), button('Back', reset))); }
+function card() {
+  const s = SCENES[tab];
+  if (step === 1) return [el('h1', '', `What should Claude do in ${folder}?`), el('p', '', tab === 3 ? s.text : 'Your ghost fights while Claude works.'), ask()];
+  if (step === 2) return [el('h1', '', s.here), el('p', '', `${folder}: “${wish.slice(0, 60)}”`), ...(cls ? [] : [classes(false)])];
+  if (tab === 2 && cls) return [el('h1', '', `The ${KIND[cls][0].toLowerCase()} is yours`), el('p', '', 'Your ghost carries it into your project.'), ways()];
+  return [el('h1', '', s.title), el('p', '', s.text), tab === 2 ? classes(true) : ways()];
+}
+
+// ---- drawing ----
+const g = $('field').getContext('2d'), W = 640, H = 400, F = 288, FX = 480, FY = 356, HX = 215, HY = 350;
+const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+const write = (t, x, y, c, size = 11) => { g.font = `bold ${size}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = INKLINE; g.fillText(t, x + 1, y + 1); g.fillStyle = c; g.fillText(t, x, y); };
+const put = (img, x, y, w = 1, h = 1) => g.drawImage(img, Math.round(x - img.width * w / 2), Math.round(y - img.height * h), Math.round(img.width * w), Math.round(img.height * h));
+const noise = (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+function fire(x, y, wide, tall, strong = 1) {
+  if (strong <= 0) return; const T = tall * strong;
+  for (let k = 0; k < 9; k++) { const a = (clock * .22 + k / 9) % 1; g.globalAlpha = (1 - a) * .35 * strong; const s = 8 + a * 20; rect(x - s / 2 + Math.sin(k * 3 + a * 4) * 9 + a * 24, y - T * .8 - a * 105, s, s, '#1b1220'); } g.globalAlpha = 1;
+  for (const [part, c] of [[1, '#c2331f'], [.74, '#f0702a'], [.45, '#ffc24a'], [.2, '#fff0b0']]) for (let i = -wide / 2; i < wide / 2; i += 4) { const side = 1 - Math.abs(i / (wide / 2)) ** 2, h = T * part * side * (.62 + .38 * Math.sin(clock * 9 + i * .55 + Math.sin(clock * 5 + i))); if (h > 2) rect(x + i, y - h, 4, h, c); }
+}
+/** A house. `whole` 0 is a black ruin, 1 is as good as new. */
+function house(x, y, w, h, whole, roof, seed) {
+  const wall = whole > .5 ? '#d9c3a0' : '#54434a', beam = whole > .5 ? '#7a5236' : '#2c2028', top = whole > .5 ? roof : '#30222c', pitch = Math.round(w * .5);
+  for (let i = 0; i < w; i += 4) { const cut = whole >= 1 ? 0 : Math.round((1 - whole) * noise(seed + i) * h * .55 / 4) * 4; rect(x + i, y - h + cut, 4, h - cut, wall); if (cut < 8) rect(x + i, y - h + cut, 4, 4, beam); }
+  for (const i of [0, w / 2 - 2, w - 4]) rect(x + i, y - h * (whole > .5 ? 1 : .55), 4, h * (whole > .5 ? 1 : .55), beam); rect(x + w * .62, y - 24, 14, 24, beam); rect(x + 12, y - h * .7, 12, 12, whole > .5 ? '#ffd98a' : '#ff8a3a');
+  for (let r = 0; r < pitch; r += 4) { const half = (r / pitch) * (w / 2 + 8); for (let i = -half; i < half; i += 4) if (whole >= 1 || noise(seed * 3 + Math.round(i / 12) + r) < whole + .3 && i < half * (whole + .25)) rect(x + w / 2 + i, y - h - pitch + r, 4, 4, (r / 4) % 3 === 2 ? beam : top); }
+}
+const eyes = (x, y, c, k) => { if ((clock * .5 + k * .37) % 1 > .93) return; rect(x, y, 5, 4, c); rect(x + 11, y, 5, 4, c); rect(x + 2, y + 1, 2, 2, INKLINE); rect(x + 13, y + 1, 2, 2, INKLINE); };
+const glow = (x, y, wide, strong, c = '255,240,190') => { for (let k = 0; k < 4; k++) { g.fillStyle = `rgba(${c},${.1 * strong})`; const w = wide * (1 - k * .2); g.fillRect(Math.round(x - w / 2), 0, Math.round(w), Math.round(y)); } };
+
+const mix = (a, b, q) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - q) + parseInt(b.slice(i, i + 2), 16) * q).toString(16).padStart(2, '0')).join('');
+function land(s, trees) {
+  const calmed = tab === 0 && step === 2 ? clamp((since - 2) / 6) : 0, [sky, far, near, ground] = s.sky.map((c, i) => mix(c, ['#1f2b4a', '#2f5a52', '#6cc256', '#6a4f38'][i], calmed)); rect(0, 0, W, H, sky); for (let i = 0; i < 60; i++) rect((i * i * 41 + i * 97) % W, (i * 53) % 187, 1, 1, '#8a84b8');
+  ell(g, 566, 96, 22, 22, tab === 0 ? mix('#ff9a6a', '#f6ecc4', calmed) : '#f6ecc4'); for (let i = 0; i < 8; i++) ell(g, i * 100, F, 80, 60 + ((i * 37) % 40), far);
+  if (trees) for (let i = 0; i < 9; i++) { const x = (i * 86 + 20) % W, h = 60 + ((i * 29) % 50); for (let j = 0; j < 4; j++) for (let k = 0; k < 14; k++) rect(x - k * (1 + j * .4), F - h + j * 16 + k, k * (2 + j * .8) + 2, 1, near); rect(x - 2, F - 18, 6, 24, '#2a2024'); }
+  rect(0, F, W, H - F, ground); rect(0, F, W, 5, tab === 2 ? '#6cc256' : near); for (let i = 0; i < 139; i++) rect((i * i * 31 + i * 83) % W, F + 8 + ((i * 47) % (H - F - 8)), 3, 2, 'rgba(0,0,0,.18)');
+}
+const HOMES = [[18, 312, 84, 54, '#b5483a', 3], [126, 304, 68, 46, '#4a78a8', 11], [262, 306, 78, 50, '#b5483a', 23]], homeAt = (i) => (step < 2 ? 0 : clamp((since - 4 - i * 2.5) / 1.2));
+function village(s) {
+  land(s, false); const cycle = clock % 3.4, blows = step < 2 && cycle < 1.7, gone = step < 2 ? 0 : clamp((since - .8) / 1.6);
+  HOMES.forEach(([x, y, w, h, roof, seed], i) => { const up = homeAt(i); house(x, y, w, h, up, roof, seed); fire(x + w * .45, y - h * .35, w * .85, 62 + i * 7, step < 2 ? 1 : 1 - clamp((since - 1.5 - i * 2.2) / 1.5)); });
+  for (let k = 0; k < 26; k++) { const a = (clock * .16 + k / 26) % 1; g.globalAlpha = (1 - a) * (step < 2 ? 1 : 1 - clamp(since / 6)); rect((k * 61) % W + Math.sin(a * 9 + k) * 14, F + 30 - a * 270, 2, 2, k % 2 ? '#ffb04a' : '#ff6a3a'); } g.globalAlpha = 1;
+  if (step < 2) for (const [x, y, w] of [[70, 366, 26], [330, 372, 34], [196, 340, 18]]) { rect(x, y, w, 5, '#2c2028'); rect(x + 6, y - 5, w * .5, 5, '#54434a'); }
+  if (gone < 1) { const img = monster(5, Math.floor(clock * (gone ? 9 : 2.5)) % 2, 5), stomp = step < 2 && !blows ? Math.abs(Math.sin(cycle * 5)) * 9 : 0, x = FX + 30 + gone * gone * 260, y = FY + 14 - stomp - gone * 330;
+    if (!gone) ell(g, FX + 30, FY + 6, 100, 15, 'rgba(0,0,0,.35)'); put(img, x, y);
+    if (blows) { const mx = x - 96, my = y - 98, q = clamp(cycle / .35) * clamp((1.7 - cycle) / .3); for (let k = 0; k < 60; k++) { const a = (k / 60 + clock * 1.6) % 1; if (a > q) continue; const spread = 5 + a * 34, yy = my + a * 34 + (noise(k) - .5) * spread * 1.6, z = 6 + a * 17; rect(mx - a * 235 - z / 2, yy - z / 2, z, z, a < .3 ? '#fff0b0' : a < .55 ? '#ffc24a' : a < .8 ? '#f0702a' : '#c2331f'); } } }
+}
+function cage(s) {
+  land(s, true); const swing = Math.sin(clock * 1.6) * 4, open = step < 2 ? 0 : clamp(since / .9), x = HX + swing, y = 322, gone = step < 2 ? 0 : clamp((since - 1) / 1.5);
+  for (let k = 0; k < 170; k++) rect(112 + Math.sin(k / 24) * 5 - k * .02, 348 - k, 20 - k * .06, 1, '#33262c'); for (let k = 0; k < 112; k++) rect(118 + k, 186 - Math.sin(k / 36) * 15, 2, 9 - k * .04, '#33262c'); for (let k = 0; k < 44; k++) rect(118 - k, 214 - k * .8, 2, 6 - k * .08, '#33262c');
+  for (let k = 178; k < 234; k += 6) rect(HX + swing * (k - 178) / 56, k, 3, 4, '#8a90a4');
+  if (step < 2) { g.save(); g.filter = 'saturate(.55) brightness(.85)'; g.drawImage(hero('lantern', null, null, -1, 'tired'), Math.round(x - MID), Math.round(y - 6 - FOOT)); g.restore(); }
+  const bar = '#9aa2b8', dark = '#4a5068'; if (open < 1) { g.globalAlpha = 1 - open; for (let i = 0; i < 5; i++) { const far = open * (i - 2) * 40; rect(x - 40 + i * 19 + far, 246 + open * open * 60, 3, 74, bar); rect(x - 38 + i * 19 + far, 246 + open * open * 60, 1, 74, dark); } g.globalAlpha = 1; }
+  const fall = open * 28, roof = open < 1 ? 1 : 0; if (roof) { rect(x - 44, 318 + fall, 86, 7, dark); rect(x - 44, 242 - fall, 86, 6, dark); for (let k = 0; k < 12; k++) rect(x - 40 + k * 3.2, 241 - k - fall, 80 - k * 6.4, 1, bar); if (!open) { rect(x + 30, 278, 14, 13, '#d9a93a'); rect(x + 36, 283, 3, 5, INKLINE); } }
+  if (gone < 1) { const w = monster(9, Math.floor(clock * 2) % 2, 4), wx = FX - (step < 2 ? Math.sin(clock * .6) * 22 : 0) + gone * 230; ell(g, wx, FY - 2, 60, 11, 'rgba(0,0,0,.35)'); put(w, wx, FY); }
+}
+const STONES = [['fighter', 120], ['ranger', 215], ['mage', 310]];
+function weapons(s) {
+  land(s, true); for (const [k, x] of STONES) { const mine = cls === k, y = 338, taken = step === 2 && mine; if (!taken) glow(x, y, mine ? 54 : 34, mine ? 1.5 : cls ? .3 : .8);
+    if (!taken) { const p = PIC[k], big = k === 'fighter' ? 1.25 : 1.5, hop = mine ? 8 + Math.sin(clock * 4) * 3 : 0; if (p.width) { const from = k === 'fighter' ? Math.round(p.width * .6) : 0, pw = p.width - from; g.save(); g.translate(x, Math.round(y - 18 - hop)); if (k === 'fighter') g.scale(1, -1); g.globalAlpha = cls && !mine ? .5 : 1; g.drawImage(p, from, 0, pw, p.height, Math.round(-pw * big / 2), k === 'fighter' ? -22 : Math.round(-p.height * big), pw * big, p.height * big); g.restore(); } }
+    ell(g, x, y + 6, 34, 9, 'rgba(0,0,0,.3)'); ell(g, x, y - 5, 28, 14, '#5c6070'); ell(g, x - 3, y - 8, 22, 10, '#808799'); rect(x - 5, y - 18, 11, 3, '#33364a'); rect(x - 26, y - 1, 9, 4, '#4f8a48'); rect(x + 12, y + 1, 12, 4, '#4f8a48'); }
+  if (step < 2) { const hop = Math.abs(Math.sin(clock * 2.2)), x = 640 - ((clock * 9) % 60) - 60; ell(g, x, FY - 6, 60, 12, 'rgba(0,0,0,.3)'); put(monster(0, Math.floor(clock * 2.5) % 2, 3), x, FY - hop * 14, 1.06 - hop * .08, .94 + hop * .1); }
+}
+function circle(s) {
+  land(s, true); const want = step === 2 ? 8 : step === 1 ? 1 + typed / 3 : 0; lit += (Math.min(8, want) - lit) * .12; const X = 260, Y = 348, hot = clamp(lit / 8);
+  for (const [i, x] of [30, 118, 402, 500].entries()) { const h = 74 + (i % 2) * 22; rect(x, 312 - h, 30, h, '#3d3a52'); rect(x + 4, 308 - h, 22, 4, '#3d3a52'); rect(x + 4, 312 - h, 5, h, '#56526e'); rect(x + 13, 336 - h, 7, 3, hot > .5 ? '#b98bff' : '#2a2740'); rect(x + 15, 336 - h, 3, 16, hot > .5 ? '#b98bff' : '#2a2740'); }
+  ell(g, X, Y, 124, 34, '#3f3950'); ell(g, X, Y, 116, 30, '#2e2838'); for (let k = 0; k < 60; k++) { const a = k * Math.PI / 30; rect(X + Math.cos(a) * 88 - 2, Y + Math.sin(a) * 22 - 1, 4, 2, hot > k / 60 ? '#b98bff' : '#463f5c'); }
+  for (let k = 0; k < 5; k++) for (let q = 0; q < 1; q += .05) { const a = -Math.PI / 2 + k * 4 * Math.PI / 5, b = a + 4 * Math.PI / 5; rect(X + (Math.cos(a) * (1 - q) + Math.cos(b) * q) * 86, Y + (Math.sin(a) * (1 - q) + Math.sin(b) * q) * 21, 3, 2, hot > .95 ? '#d9b8ff' : hot > k / 5 ? '#8a63c8' : '#463f5c'); }
+  if (hot > .1 && (step < 2 || since < 2.4)) glow(X, Y, 150, hot * (step === 2 ? 2.4 - since : .5), '185,139,255');
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + .4, x = X + Math.cos(a) * 112, y = Y + Math.sin(a) * 31; rect(x - 3, y - 15, 7, 16, '#e8dcc4'); rect(x + 2, y - 15, 2, 16, '#b8a888'); if (lit > k + .4) { const f = Math.sin(clock * 11 + k * 2) * 2; ell(g, x, y - 21, 11, 11, 'rgba(255,180,80,.18)'); rect(x - 2, y - 24 - f, 5, 9 + f, '#ff9a3c'); rect(x - 1, y - 20, 3, 5, '#fff0b0'); } }
+  const flee = step < 2 ? 0 : clamp((since - .8) / .8); if (flee < 1) { g.globalAlpha = 1 - flee; [[64, 262, '#ff6a5a'], [186, 250, '#ffd36b'], [330, 256, '#ff6a5a'], [455, 246, '#9ae86a'], [560, 262, '#ffd36b'], [604, 236, '#ff6a5a']].forEach(([x, y, c], k) => eyes(x + flee * 60, y, c, k)); g.globalAlpha = 1; }
+}
+/** The ghost comes, then it fights the first real monster of the Hunt. */
+function battle() {
+  const X = tab === 3 ? 260 : HX, come = clamp((since - .5) / .9), START = 3, t0 = since - START, fights = t0 >= 0, round = 2.6, t = fights ? t0 % round : -1, arm = cls ? WEAPONS.find((w) => w.key === KIND[cls][1]) : null, time = arm ? arm.time : .7, on = t >= 0 && t < time, hit = arm ? arm.hits[0] : .35, struck = fights && t > hit && t < hit + .25;
+  const near = cls === 'fighter' || !cls, pose = on && arm ? arm.pose(t) : { far: 0, up: 0 }, jab = on && !arm ? Math.sin(t / time * Math.PI) : 0, foeIn = clamp((since - 1.8) / .8), n = fights ? Math.floor(t0 / round) + (t > hit ? 1 : 0) : 0, left = 25 - (n * 3) % 24, fx = FX + (1 - foeIn) * 230;
+  if (foeIn > 0) { const hop = foeIn < 1 ? Math.abs(Math.sin(foeIn * 9)) * 18 : 0; ell(g, fx, FY - 6, 60, 12, 'rgba(0,0,0,.3)'); put(monster(0, Math.floor(clock * 2.5) % 2, 3), fx, FY - hop, struck ? 1.12 : 1, struck ? .88 : 1); }
+  if (fights) { rect(FX - 100, 206, 200, 10, INKLINE); rect(FX - 98, 208, 196 * left / 25, 6, '#4fd79a'); write(`Dust Slime  ${left} HP`, FX, 201, '#fff'); }
+  if (since < 2) glow(X, HY, 84 * clamp((2 - since) / .5), 2.2 * clamp(since / .4)); const drop = tab === 1 ? (1 - come) * 30 : tab === 3 ? -(1 - come) * 26 : (1 - come) * (1 - come) * 330;
+  const gx = X + jab * 195 + pose.far * (near && arm ? FX - X - 96 : 0), gy = HY - drop - (pose.up || 0) - jab * 14 - (come < 1 ? 0 : 2 - Math.sin(clock * 3) * 3); ell(g, gx, HY, 20, 5, 'rgba(0,0,0,.3)');
+  g.globalAlpha = tab === 1 ? 1 : come; tick(clock); g.drawImage(hero('lantern', cls, arm, arm && on ? t : -1, 'plain'), Math.round(gx - MID), Math.round(gy - FOOT)); g.globalAlpha = 1;
+  if (come >= 1 && since < 1.9) for (let k = 0; k < 14; k++) { const a = k * Math.PI / 7, r = (since - 1.4) * 120; rect(X + Math.cos(a) * r, HY + Math.sin(a) * r * .3, 5, 4, '#ffe9a8'); }
+  if (arm && on) { arm.fx(g, t, [gx + 38, HY - 22], [FX - 4, FY - 62]); g.globalAlpha = 1; } if (struck) write('-3', FX, 246, '#ffd36b', 22);
+  if (come >= 1) { g.font = 'bold 10px Consolas, monospace'; const w = g.measureText(folder).width + 8; rect(gx - w / 2, HY + 5, w, 13, INKLINE); write(folder, gx, HY + 15, '#fff', 10); }
+}
+function paint() {
+  g.save(); if (!calm && tab === 0 && step < 2 && clock % 3.4 > 1.8) g.translate(0, Math.round(Math.max(0, Math.cos((clock % 3.4) * 10)) * 2)); [village, cage, weapons, circle][tab](SCENES[tab]); if (step === 2) battle(); g.restore();
+}
+function draw() { $('tabs').replaceChildren(...SCENES.map((s, i) => { const b = button(s.name, () => { tab = i; reset(); }); b.setAttribute('aria-pressed', tab === i); return b; })); $('field').setAttribute('aria-label', SCENES[tab].alt); $('card').replaceChildren(...card()); }
+$('folders').append(...['my-app', 'website', 'sensor-tools'].map((n) => button(n, () => choose(n))), button('Cancel', () => $('pick').close())); $('again').onclick = reset;
+tab = Math.min(3, Math.max(0, Number(location.hash.slice(1)) - 1 || 0)); draw(); let was = 0; if (calm) clock = 1;
+requestAnimationFrame(function run(now) { const dt = Math.min(.05, (now - was) / 1000); was = now; clock += calm ? 0 : dt; since += dt; paint(); requestAnimationFrame(run); });
+</script>
+</body>
+</html>

@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { ARMS, armOf, CLASSES, classOf, namesOf, type Class } from '../src/ghosts/hunt/classes';
 import { ARM } from '../src/ghosts/hunt/arms';
 import { foeAt, into, perAttack, SLOTS, type Mood } from '../src/ghosts/hunt/rules';
-import { armorClass, blow, BLOW_EVERY, healthAt, mend, wound, type Life } from '../src/ghosts/hunt/wounds';
+import { armorClass, blow, BLOW_EVERY, dangerOdds, healthAt, mend, wound, type Life } from '../src/ghosts/hunt/wounds';
 
-/** The monster, and the level, armor and weapon a ghost usually has there. */
-const STAGES: [number, number, number, number][] = [[4, 0, 0, 1], [30, 2, 1, 1], [50, 5, 2, 2], [70, 8, 3, 3], [100, 12, 4, 4], [150, 25, 5, 6], [200, 52, 5, 6]];
+/** The monster, and the level, armor and weapon a ghost has there at the pace of the game, on calm days and on busy ones. */
+const STAGES: [number, number, number, number][] = [[4, 0, 1, 1], [11, 4, 2, 2], [12, 8, 2, 3], [17, 7, 2, 3], [24, 11, 3, 4], [26, 17, 3, 4], [35, 22, 4, 5], [48, 18, 5, 5], [50, 29, 5, 5], [65, 24, 5, 6], [69, 37, 5, 6]];
 const MOODS: [Mood, number][] = [['works', 0.6], ['waits', 0.3], ['hangs', 0.1]];
 /** The damage a ghost of a class does over a long fight, with the time it is down counted in. */
 function worth(c: Class, [m, level, armor, weapon]: [number, number, number, number]): number {
   const foe = foeAt(m), most = Math.round(healthAt(level) * c.health), hit = perAttack({ w: weapon, h: armor, a: armor }, 1, foe.ac, c.damage, { aim: c.aim }); let all = 0;
   for (const [mood, part] of MOODS) {
     let seed = 11, up = 0, since = 0; const random = (): number => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646, l: Life = { h: 1 }, secs = 60 * 3600;
-    for (let s = 0; s < secs; s++) { mend(l, 1, mood, 1); if (!l.down) up++; if (++since >= BLOW_EVERY + 2) { since = 0; if (!l.down) wound(l, blow(m, foe.boss, armorClass(armor) + c.ac, most, random).damage / most, false); } }
+    for (let s = 0; s < secs; s++) { mend(l, 1, mood, 1); if (!l.down) up++; if (++since >= BLOW_EVERY + 2) { const bad = random() < dangerOdds(m, foe.boss); since = bad ? -1 : 0; if (!l.down) wound(l, blow(m, foe.boss, armorClass(armor) + c.ac, most, random, bad).damage / most, false); } }
     all += part * (up / secs) * hit;
   }
   return all;
