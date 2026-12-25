@@ -78,7 +78,7 @@ export function markerWarnings(root, row) {
   // sitting at src/<id>.ts without a region is the most common thing to warn about.
   const files = [...new Set([...(row.files ?? []), row.codePath, row.testPath])];
   if (!row.files?.length) {
-    out.push(`no file has a @doppel:begin block=${row.id} region. Wrap the block's code and its test in one (see .kiro/steering/architecture.md); until then the trace assumes ${row.codePath}.`);
+    out.push(`no file has a @doppel:begin block=${row.id} region. Wrap the block's code and its test in one (see ${existsSync(join(root, '.kiro/steering/architecture.md')) ? '.kiro/steering' : '.claude/doppel'}/architecture.md); until then the trace assumes ${row.codePath}.`);
   } else if (!row.files.some((f) => isTestFile(f))) {
     out.push(`no test file is marked for ${row.id}. Mark its test with @doppel:begin block=${row.id}.`);
   }

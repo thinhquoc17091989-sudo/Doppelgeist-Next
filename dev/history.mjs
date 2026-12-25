@@ -113,9 +113,10 @@ export const WHY_REL = '.doppel/change-note.json';
 const writeNote = (root, rel, data) => {
   try { mkdirSync(join(root, '.doppel'), { recursive: true }); writeFileSync(join(root, rel), `${JSON.stringify({ at: new Date().toISOString(), ...data })}\n`); } catch { /* a convenience */ }
 };
-export const noteRequest = (root, text) => { if (String(text ?? '').trim()) writeNote(root, REQUEST_REL, { text: String(text).trim().slice(0, 2000) }); };
+/** `by`: the AI it went to, when that is not Kiro. */
+export const noteRequest = (root, text, by) => { if (String(text ?? '').trim()) writeNote(root, REQUEST_REL, { text: String(text).trim().slice(0, 2000), ...(by ? { by } : {}) }); };
 // A reason can be a line per changed block, each naming the commits it rests on: room for a few.
-export const noteWhy = (root, why) => { if (String(why ?? '').trim()) writeNote(root, WHY_REL, { why: String(why).trim().slice(0, 1500) }); };
+export const noteWhy = (root, why, by = process.env.DOPPEL_AI) => { if (String(why ?? '').trim()) writeNote(root, WHY_REL, { why: String(why).trim().slice(0, 1500), ...(by === 'Claude' ? { by } : {}) }); };
 const readNote = (root, rel) => { try { return JSON.parse(readFileSync(join(root, rel), 'utf8')); } catch { return null; } };
 
 /**
@@ -127,7 +128,7 @@ function reasonsSince(root, previousAt, title) {
   const out = {};
   const r = readNote(root, REQUEST_REL), w = readNote(root, WHY_REL), c = commitsNoteFor(root, title);
   if (r?.text && (!previousAt || r.at > previousAt)) out.request = r.text;
-  if (w?.why && (!previousAt || w.at > previousAt)) out.why = w.why;
+  if (w?.why && (!previousAt || w.at > previousAt)) { out.why = w.why; if (w.by) out.by = w.by; }
   if (c?.blocks && (!previousAt || c.at > previousAt) && (c.blocks.length || c.uncommitted?.length)) {
     out.commits = { blocks: c.blocks, ...(c.uncommitted?.length ? { uncommitted: c.uncommitted } : {}) };
   }

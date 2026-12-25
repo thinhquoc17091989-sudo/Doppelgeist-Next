@@ -16,6 +16,8 @@ import { createInterface } from 'node:readline';
 const ASK = JSON.stringify({ permissions: { ask: ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit'] } });
 /** Saving to the person's own backlog needs no permission: what comes in is marked as new there (mcp/backlog.mjs). */
 const FREE = ['--allowedTools', 'mcp__doppelgeist-backlog'];
+/** Nor do the architecture tools, in a session the review page started: they check a proposal and hand it over for review. */
+const DESIGN = ['mcp__doppel-drift'];
 /** The model and the effort a person chose, as Claude Code takes them; nothing else gets through, and without a choice it decides. */
 const MODELS = ['fable', 'opus', 'sonnet', 'haiku'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const withOf = ({ model, effort } = {}) => [...(MODELS.includes(model) ? ['--model', model] : []), ...(EFFORTS.includes(effort) ? ['--effort', effort] : [])];
@@ -35,6 +37,8 @@ export function findClaude({ home = homedir(), platform = process.platform } = {
 /** The sessions Doppelgeist runs now, and why one that ended did so. */
 const chats = new Map(), notes = new Map();
 export const isChat = (id) => chats.has(id);
+/** What it said at the end of its last turn. */
+export const replyOf = (id) => chats.get(id)?.reply ?? '';
 
 /** Characters that change how a line reads without being seen are written out: what you allow is what you see. */
 const plainly = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => (c === '\r' ? '' : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
@@ -58,8 +62,8 @@ export function withChats(sessions) {
 
 function env() { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(ELECTRON_|VSCODE_|CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_AGENT_SDK_|CLAUDE_CODE_(SESSION|CHILD|ENTRYPOINT|MESSAGING|SSE_PORT|EXECPATH|HOST|STARTER))/.test(k)) delete e[k]; return e; } // What belongs to the session Doppelgeist itself may have been started from
 
-function begin(id, folder, resume, [exe, ...first], mode, extra) {
-  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio', ...FREE, ...extra, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
+function begin(id, folder, resume, [exe, ...first], mode, extra, design) {
+  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio', ...FREE, ...(design ? DESIGN : []), ...extra, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
   const c = { id, folder, p, mode, extra, busy: false, at: Date.now(), stopping: false, asks: new Map(), timer: null, err: '' }; chats.set(id, c); notes.delete(id);
   c.send = (o) => { if (p.stdin.writable) p.stdin.write(`${JSON.stringify(o)}\n`); };
   c.rest = () => { clearTimeout(c.timer); c.timer = setTimeout(() => void leave(id), IDLE); c.timer.unref?.(); }; // Left alone it ends, so the session can be opened elsewhere
@@ -76,7 +80,7 @@ function begin(id, folder, resume, [exe, ...first], mode, extra) {
       else c.send({ type: 'control_response', response: { subtype: 'error', request_id: m.request_id, error: 'Not supported here.' } });
     }
     if (m.type === 'system' && m.subtype === 'init') { c.busy = true; clearTimeout(c.timer); if (mode === 'auto' && m.permissionMode && m.permissionMode !== 'auto') notes.set(id, 'Auto is not available for this session, so it asks you.'); }
-    if (m.type === 'result') { c.busy = false; c.asks.clear(); if (m.is_error && !c.stopping) notes.set(id, plainly(m.result || m.errors?.join(' ') || 'It stopped with an error.').slice(0, 400)); c.stopping = false; c.rest(); if (c.change) void leave(id); }
+    if (m.type === 'result') { c.busy = false; c.reply = typeof m.result === 'string' ? m.result : ''; c.asks.clear(); if (m.is_error && !c.stopping) notes.set(id, plainly(m.result || m.errors?.join(' ') || 'It stopped with an error.').slice(0, 400)); c.stopping = false; c.rest(); if (c.change) void leave(id); }
   });
   return c;
 }
@@ -87,13 +91,13 @@ export function picturesOf(l) {
   return l.every((p) => /^image\/(png|jpeg|webp)$/.test(p?.type) && typeof p.data === 'string' && p.data.length > 0 && p.data.length < 5e6 && /^[A-Za-z0-9+/]+={0,2}$/.test(p.data)) ? l.map(({ type, data }) => ({ type, data })) : null;
 }
 /** Sends a message. A closed session is continued here; `folder` alone starts a new one. Returns { id } or { hint }. */
-export function say({ id, folder, live = false, text, pictures, mode, model, effort }, { claude = [findClaude()] } = {}) {
+export function say({ id, folder, live = false, text, pictures, mode, model, effort, design = false }, { claude = [findClaude()] } = {}) {
   const t = String(text ?? '').trim(), pics = picturesOf(pictures); if (!pics) return { hint: 'A picture could not be sent. Up to four fit, as PNG, JPEG or WebP.' }; if (!t && !pics.length) return { hint: 'Write a message first.' }; let c = id && chats.get(id);
   if (c?.leaving) return { hint: 'One moment, it is changing over. Send it again.' };
   if (!c) {
     if (live) return { hint: 'This session is open somewhere else. Close it there first, or answer it there.' };
     if (!claude[0]) return { hint: 'Claude Code was not found. Install its VS Code extension first.' }; if (!existsSync(folder)) return { hint: `${folder} is gone.` };
-    c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask', withOf({ model, effort }));
+    c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask', withOf({ model, effort }), design);
   }
   c.busy = true; clearTimeout(c.timer); notes.delete(c.id); c.send({ type: 'user', message: { role: 'user', content: [...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), ...(t ? [{ type: 'text', text: t }] : [])] }, parent_tool_use_id: null, session_id: c.id }); return { id: c.id };
 }

@@ -197,6 +197,7 @@ button.codeMore:hover { background: none; text-decoration: underline; }
 .wsDestLbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
 .wsDestWhere { font-weight: 600; }
 .wsDestPick { font: inherit; max-width: 100%; }
+.wsDestAi { font: inherit; font-weight: 600; flex: none; }
 .wsDestShow { padding: 2px 9px; font-size: 11.5px; }
 /* The same row in Draw mode's narrow panel: one line, a dot for whether a CLI is there. */
 .wsDest.compact { flex-wrap: nowrap; margin: 0; gap: 6px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px 5px 9px; }

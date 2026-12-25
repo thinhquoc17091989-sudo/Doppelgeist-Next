@@ -42,6 +42,8 @@ const ROOT = process.env.DOPPEL_ROOT || process.cwd();
  * telling an agent to run a path that does not resolve is worse than saying nothing.
  */
 const UPDATE_TRACE_CMD = (() => {
+  // Claude may run it by this name without asking (bin/init-claude.mjs)
+  if (process.env.DOPPEL_AI === 'Claude' && existsSync(join(ROOT, '.claude/doppel/run.mjs'))) return 'node .claude/doppel/run.mjs mcp/update-trace.mjs';
   const abs = join(dirname(fileURLToPath(import.meta.url)), 'update-trace.mjs');
   const rel = relative(ROOT, abs).split('\\').join('/');
   return `node ${rel.startsWith('..') ? abs.split('\\').join('/') : rel}`;

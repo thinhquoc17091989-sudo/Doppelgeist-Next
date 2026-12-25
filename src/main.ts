@@ -28,6 +28,7 @@ import { drawnOn, render, setBlockStyle, setKindWords, withTextByCount, type Con
 import { exportSvg } from './core/export-svg.ts';
 import { hexColor, readDrawing } from './ui/export-dom.ts';
 import { createGhostMode } from './ui/ghost.ts';
+import { ai, aiName, kt, setAi, type Ai } from './ui/ai-name.ts';
 import { endEntry, endKey } from './core/connect-points.ts';
 import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanceVars, mix, normaliseAppearance, type Appearance } from './core/appearance.ts';
 import { renderDynamic } from './ui/render-dynamic.ts';
@@ -438,7 +439,7 @@ function showGhostNote(): void {
   if (!note) { note = elt('div', 'ghostNote'); note.id = 'ghostNote'; note.setAttribute('role', 'status'); document.body.append(note); }
   note.replaceChildren(elt('b', '', ghostOn ? 'Draw mode on' : 'Draw mode off'),
     document.createTextNode(ghostOn
-      ? ' · Draw on this diagram: drag a kind from Draw, link from a block’s dots, right-click a block for Kiro. Changes are kept as a draft until you Approve.'
+      ? kt(' · Draw on this diagram: drag a kind from Draw, link from a block’s dots, right-click a block for Kiro. Changes are kept as a draft until you Approve.')
       : ' · Back to reviewing. Your draft is kept; turn Ghost on again to go on drawing.'));
   const r = $('#btnGhost').getBoundingClientRect();
   note.style.top = `${Math.round(r.bottom + 8)}px`;
@@ -1617,7 +1618,7 @@ function treeRow(f: OpenFile, depth = 0, kids = 0): HTMLButtonElement {
   // Code changed since this diagram was approved, as its tab says it (drawTabs); a view, since it was drawn.
   if (codeChangedSince(f) || viewStale(f)) {
     const warn = elt('span', 'tabDrift', '⚠');
-    warn.title = viewStale(f) ? STALE_VIEW_TIP : 'Code changed since approved: open it to see the drift card';
+    warn.title = viewStale(f) ? kt(STALE_VIEW_TIP) : 'Code changed since approved: open it to see the drift card';
     b.append(warn);
   }
 
@@ -1898,7 +1899,7 @@ function drawTabs() {
     const tab = document.createElement('button');
     const at = arrivedTabs.get(name);
     tab.className = `tab${name === state.activeName ? ' on' : ''}${at === undefined ? '' : Date.now() - at < PULSE_MS ? ' arrived pulse' : ' arrived'}`;
-    if (at !== undefined) tab.title = 'Kiro just proposed this: open it to review';
+    if (at !== undefined) tab.title = kt('Kiro just proposed this: open it to review');
     tab.innerHTML = `<i class="ic ${pendingCount(f.model) ? 'editing' : 'approved'}"></i><span></span><span class="x">×</span>`;
     // Two views of one block both read "temp-scan": the kind of view tells them apart.
     const twin = VIEW_DIALECTS.has(f.dialect) && state.openTabs.some((n) => n !== name && state.files.find((x) => x.name === n)?.label === f.label);
@@ -1921,7 +1922,7 @@ function drawTabs() {
     // Code changed since this diagram was approved: said on its tab, so it is seen from any other.
     if (codeChangedSince(f) || viewStale(f)) {
       const warn = elt('span', 'tabDrift', '⚠');
-      warn.title = viewStale(f) ? STALE_VIEW_TIP : 'Code changed since approved: open it to see the drift card';
+      warn.title = viewStale(f) ? kt(STALE_VIEW_TIP) : 'Code changed since approved: open it to see the drift card';
       tab.insertBefore(warn, tab.querySelector('.x'));
       if (at === undefined && f !== g) tab.title = warn.title;
     }
@@ -2798,7 +2799,7 @@ function markDrift(f: OpenFile): void {
   else if (lone.parentElement !== $('#paneProposal')) $('#paneProposal').append(lone);
   const n = driftNew.files.length;
   lone.title = [`New code no block covers, since approved ${driftNew.when}:`, ...driftNew.files.slice(0, 6).map((x) => `+ ${x}`),
-    ...(n > 6 ? [`… and ${n - 6} more`] : []), 'Click for the drift card: Ask Kiro to update the diagram gives it a block.'].join('\n');
+    ...(n > 6 ? [`… and ${n - 6} more`] : []), kt('Click for the drift card: Ask Kiro to update the diagram gives it a block.')].join('\n');
 }
 /** What Draw mode last drew, and for which links: the next frame keeps it (paint). */
 let ghostDrawn: { file: OpenFile; links: string; g: Geometry; from?: Geometry | null } | null = null;
@@ -2947,7 +2948,7 @@ function draw() {
   gc.textContent = String(gen.length);
   generate.title = platformWaiting() ? 'Generate waits for the platform: approve it first, so the code is built on what you agreed.'
     : gen.length
-    ? `${gen.length} approved block(s) have no code yet or have changed since it was written. Opens a preview of the request sent to the Kiro CLI.`
+    ? kt`${gen.length} approved block(s) have no code yet or have changed since it was written. Opens a preview of the request sent to the Kiro CLI.`
     : 'Every approved block already has code that matches it.';
 
   // Layout is still per-browser, so say so rather than implying the team shares it.
@@ -3023,20 +3024,20 @@ function showSpecOffer(offer: SpecOffer | null): void {
   if (!offer) return;
   const bar = elt('div', 'updatedBar specOfferBar');
   bar.id = 'specOfferBar';
-  const ask = elt('button', 'primary small', 'Ask Kiro for it') as HTMLButtonElement;
+  const ask = elt('button', 'primary small', kt('Ask Kiro for it')) as HTMLButtonElement;
   ask.type = 'button';
   ask.addEventListener('click', async () => {
     ask.disabled = true;
     try {
       const r = await (await fetch('/api/spec-offer/ask', { method: 'POST' })).json() as { where?: string; hint?: string };
-      toast(r.where ? `asked ${r.where} for the architecture` : r.hint ?? 'asked Kiro for the architecture');
+      toast(r.where ? `asked ${r.where} for the architecture` : r.hint ?? kt('asked Kiro for the architecture'));
     } catch { toast('could not reach the project server'); }
     bar.remove();
   });
   const no = elt('button', 'small', 'Dismiss') as HTMLButtonElement;
   no.type = 'button';
   no.addEventListener('click', () => { void fetch('/api/spec-offer/dismiss', { method: 'POST' }).catch(() => undefined); bar.remove(); });
-  bar.append(elt('span', '', `Kiro wrote the spec design for ${offer.feature} but did not send its architecture for review.`), ask, no);
+  bar.append(elt('span', '', kt`Kiro wrote the spec design for ${offer.feature} but did not send its architecture for review.`), ask, no);
   document.body.append(bar);
 }
 
@@ -3962,9 +3963,9 @@ async function reloadProject(announce = true, showChanged = false) {
   const tabbed = arrived.filter((n) => n !== show && n !== state.activeName);
   // Opened just now, because nothing was open before it (an empty project mapped).
   const landed = show ?? (!wasOn && state.activeName && arrived.includes(state.activeName) ? state.activeName : undefined);
-  if (landed) toast(`Kiro proposed ${named([landed])}: showing it${tabbed.length ? `; ${named(tabbed)} in new tabs` : ''}`);
-  else if (tabbed.length) toast(`Kiro proposed ${named(tabbed)}: in ${tabbed.length > 1 ? 'new tabs' : 'a new tab'}`);
-  if (relaidOut.length) toast(`Kiro reworked ${relaidOut.join(', ')}: laid out again (◀ in the header shows earlier versions)`);
+  if (landed) toast(kt`Kiro proposed ${named([landed])}: showing it${tabbed.length ? `; ${named(tabbed)} in new tabs` : ''}`);
+  else if (tabbed.length) toast(kt`Kiro proposed ${named(tabbed)}: in ${tabbed.length > 1 ? 'new tabs' : 'a new tab'}`);
+  if (relaidOut.length) toast(kt`Kiro reworked ${relaidOut.join(', ')}: laid out again (◀ in the header shows earlier versions)`);
   else if (announce) toast(`loaded from ${source}`);
   // The project may have just become empty (its last diagram deleted, or its files removed): a project
   // with code but no architecture is offered Kiro's map again, not only when the page first opens.
@@ -3993,8 +3994,8 @@ function listenForProposals() {
     if (data.type === 'asked') {
       // Kiro's turn ended with a spec design changed, and Doppelgeist asked Kiro for its proposal.
       const a = data as { where?: string | null; hint?: string | null; request?: string };
-      if (a.where) awaitReceipt(String(a.request ?? ''), a.where, 'Asked for the architecture of Kiro’s spec design; it comes back here as a proposal to review.', false);
-      else showRun(`Kiro’s spec design changed, but Doppelgeist could not ask Kiro for its proposal: ${a.hint ?? 'no Kiro to send to'}.`, false);
+      if (a.where) awaitReceipt(String(a.request ?? ''), a.where, kt('Asked for the architecture of Kiro’s spec design; it comes back here as a proposal to review.'), false);
+      else showRun(kt`Kiro’s spec design changed, but Doppelgeist could not ask Kiro for its proposal: ${a.hint ?? kt('no Kiro to send to')}.`, false);
       return;
     }
     if (data.type === 'cli-received') {
@@ -4003,6 +4004,7 @@ function listenForProposals() {
       gotReceipt(String((data as { prompt?: string }).prompt ?? ''), at);
       return;
     }
+    if (data.type === 'claude') { claudeSays(data as unknown as ClaudeNow); return; }
     if (data.type === 'cleaned') { void startOver(); return; }
     if (data.type === 'publish') { onPublishEvent(data as unknown as PublishEvent); return; }
     if (data.type === 'publish-status') { void refreshPublishStatus(); return; }
@@ -4013,7 +4015,7 @@ function listenForProposals() {
     // Nothing changed in the page: show the new proposal straight away, on its own diagram.
     // Reloading is only held back when it would throw away the reviewer's unapproved edits.
     const edited = state.files.filter((f) => f.edited);
-    if (!edited.length) { void reloadProject(false, true); if (theme === 'kiroween' && !plainWords) toast(SPOOKY.proposalArrives); return; }
+    if (!edited.length) { void reloadProject(false, true); if (theme === 'kiroween' && !plainWords) toast(kt(SPOOKY.proposalArrives)); return; }
     // Edits to a diagram go to its draft first, then the project reloads and reads them back: nothing is
     // lost, so there is nothing to ask. Only what cannot be a draft (the platform) is held and asked about.
     if (edited.every((f) => f.editable && !f.platform && f.dialect === 'static')) {
@@ -4030,7 +4032,7 @@ function listenForProposals() {
   const askToReload = (file: string | undefined, edited: OpenFile[]) => {
     // Built from text nodes: a file name or label is not markup.
     const bold = (text: string) => { const b = document.createElement('b'); b.textContent = text; return b; };
-    const parts: Array<string | Node> = ['Kiro proposed a change in ', bold(file ?? 'the proposals file'),
+    const parts: Array<string | Node> = [kt('Kiro proposed a change in '), bold(file ?? 'the proposals file'),
       '. Showing it reloads the project, and your unapproved edits in '];
     edited.forEach((f, i) => { if (i) parts.push(', '); parts.push(bold(f.label)); });
     parts.push(' would be lost.');
@@ -4057,7 +4059,7 @@ function showDraft(d: DraftStatus | undefined): void {
   const wasHidden = banner.hidden;
   banner.hidden = !d?.exists || !d.waiting;
   if (banner.hidden || !wasHidden) return;
-  $('#draftText').textContent = 'Kiro stopped with a draft proposal it did not publish.';
+  $('#draftText').textContent = kt('Kiro stopped with a draft proposal it did not publish.');
   $('#btnDraftForce').hidden = true;
   $('#btnShowDraft').hidden = false;
 }
@@ -4068,7 +4070,7 @@ async function publishDraftFromPage(force: boolean): Promise<void> {
     if (r.ok) { $('#draftBanner').hidden = true; toast('showing the draft'); return; } // the proposal watcher reloads
     const split = (r.report ?? []).filter((l) => l.startsWith('SPLIT')).length;
     $('#draftText').textContent = split
-      ? `Kiro's draft has ${split} diagram(s) too big to review. Ask Kiro to split them, or show it as it is.`
+      ? kt`Kiro's draft has ${split} diagram(s) too big to review. Ask Kiro to split them, or show it as it is.`
       : (r.error ?? 'The draft could not be shown.');
     $('#btnDraftForce').hidden = !split;
     $('#btnShowDraft').hidden = !!split; // it would only be refused again
@@ -4979,7 +4981,7 @@ function sharedZone(e: ArchElement, m: Model): HTMLElement {
   const users = codeMap && e.code?.length ? usersOf(e, m.elements, Object.keys(codeMap.files), codeMap.refs) : null;
   zone.append(sectionHead('Shared', users ? `used by ${users.length} block${users.length === 1 ? '' : 's'} in the code` : 'links not drawn'));
   zone.append(elt('label', 'fieldLabel', 'How it is used'));
-  zone.append(elt('div', `sharedHow${e.shared ? '' : ' none'}`, e.shared ?? 'Not said. Ask Kiro to say who reads it, who writes it, and what for.'));
+  zone.append(elt('div', `sharedHow${e.shared ? '' : ' none'}`, e.shared ?? kt('Not said. Ask Kiro to say who reads it, who writes it, and what for.')));
   if (users) {
     zone.append(elt('label', 'fieldLabel', 'Used in the code by'));
     if (!users.length) zone.append(elt('div', 'sharedHow none', 'No other block’s code refers to it.'));
@@ -5353,23 +5355,23 @@ function outsideCard(files: readonly string[]): HTMLElement {
   const asked = codeMap?.asked?.['(coverage)'];
   const back = asked ? updatedSinceAsked('(coverage)') : null;
   const n = files.length;
-  const ask = elt('button', 'small codeAsk', back ? `Retry for ${n} file${n === 1 ? '' : 's'}` : asked ? 'Ask Kiro again' : `Ask Kiro to place ${n === 1 ? 'it' : 'them'}`);
+  const ask = elt('button', 'small codeAsk', back ? `Retry for ${n} file${n === 1 ? '' : 's'}` : asked ? kt('Ask Kiro again') : kt`Ask Kiro to place ${n === 1 ? 'it' : 'them'}`);
   ask.type = 'button';
-  ask.title = 'Kiro reads each file and adds it to the Code of the block it belongs to, as a proposal to review, or leaves it out when it belongs to none';
+  ask.title = kt('Kiro reads each file and adds it to the Code of the block it belongs to, as a proposal to review, or leaves it out when it belongs to none');
   ask.addEventListener('click', async () => {
     try {
       const res = await fetch('/api/ask-place', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ files, retry: !!back, cli: chosenCli ?? undefined }) });
       const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
-      if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); return; }
-      awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its answer comes back here as a proposal to review.');
+      if (!data.ok) { toast(data.hint ?? kt('could not ask Kiro')); return; }
+      awaitReceipt(data.request ?? '', data.where ?? kt('Kiro'), 'Its answer comes back here as a proposal to review.');
     } catch { toast('could not reach the project server'); }
   });
   if (asked) {
     card.classList.add(back ? 'retry' : 'asked');
     card.append(elt('div', 'codeOutsideSaid', back
-      ? `Kiro was asked ${askedWhen(asked)}; its update left ${n === 1 ? 'this file' : `these ${n} files`} in no block.`
-      : `Kiro was asked ${askedWhen(asked)}; its answer comes back as a proposal to review.`));
+      ? kt`Kiro was asked ${askedWhen(asked)}; its update left ${n === 1 ? 'this file' : `these ${n} files`} in no block.`
+      : kt`Kiro was asked ${askedWhen(asked)}; its answer comes back as a proposal to review.`));
   }
   const acts = elt('div', 'codeActs');
   const all = elt('button', 'small ghost', n === 1 ? 'Leave it out' : `Leave all ${n} out`);
@@ -5419,7 +5421,7 @@ async function acceptKiroAnswers(turnFrom: number | null = null): Promise<void> 
     if (!answer.said && (turnFrom === null || !(asked >= turnFrom - 120_000))) continue;
     autoAccepting.add(f.name);
     try {
-      if (await acceptStillMatches(f, { reason: answer.reason })) toast(`${f.label}: Kiro found no update needed, accepted`);
+      if (await acceptStillMatches(f, { reason: answer.reason })) toast(kt`${f.label}: Kiro found no update needed, accepted`);
     } finally { autoAccepting.delete(f.name); }
   }
 }
@@ -5563,7 +5565,7 @@ function kiroWorkStarted(): void {
  */
 window.setInterval(async () => {
   const work = kiroWork;
-  if (!work) return;
+  if (!work || ai() === 'claude') return; // The server says when Claude has finished
   clisSeen = null;
   try {
     const { list, bridge } = await projectClis();
@@ -5571,7 +5573,7 @@ window.setInterval(async () => {
     const gone = !list.length || (work.pid !== null && !list.some((c) => c.pid === work.pid));
     if (!gone) return;
     kiroWorkEnded();
-    showRun('The Kiro CLI that took the request is no longer running: start one and ask again, or look at what it wrote before it closed.', false);
+    showRun(kt('The Kiro CLI that took the request is no longer running: start one and ask again, or look at what it wrote before it closed.'), false);
   } catch { /* looked for again in 10 seconds */ }
 }, 10_000);
 function kiroWorkEnded(): void {
@@ -5597,8 +5599,8 @@ async function askKiroUpdate(body: { diagram: string; blocks: DriftBlock[]; outs
     const res = await fetch('/api/ask-update', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, cli: chosenCli ?? undefined }) });
     const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
-    if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); return; }
-    awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its update comes back here as a proposal to review.');
+    if (!data.ok) { toast(data.hint ?? kt('could not ask Kiro')); return; }
+    awaitReceipt(data.request ?? '', data.where ?? kt('Kiro'), 'Its update comes back here as a proposal to review.');
   } catch { toast('could not reach the project server'); } finally { setBusy(pressed, false); }
 }
 
@@ -5614,7 +5616,7 @@ function compareButton(target: string): HTMLButtonElement {
 /** The button that asks Kiro again for only the blocks its last update left differing from their code. */
 function retryButton(count: number, send: () => Promise<void>): HTMLButtonElement {
   const b = elt('button', 'small codeAsk codeRetry', count ? `Retry for ${count} block${count === 1 ? '' : 's'}` : 'Retry for the new code');
-  b.title = 'Kiro’s update left these blocks differing from their code: send the request again, for them only';
+  b.title = kt('Kiro’s update left these blocks differing from their code: send the request again, for them only');
   b.addEventListener('click', async () => { b.disabled = true; await send(); b.disabled = false; });
   return b;
 }
@@ -5818,17 +5820,17 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     more.append(sum);
     // Kiro asked about them from the line itself, without opening it first.
     if (cov.outsideFiles.length) {
-      const quick = elt('button', 'small codeAsk codeCovAsk', 'Ask Kiro to place them');
+      const quick = elt('button', 'small codeAsk codeCovAsk', kt('Ask Kiro to place them'));
       quick.type = 'button';
-      quick.title = `Kiro adds each to the Code of the block it belongs to, or to .doppelignore: ${cov.outsideFiles.slice(0, 8).join(', ')}${cov.outsideFiles.length > 8 ? ' …' : ''}`;
+      quick.title = kt`Kiro adds each to the Code of the block it belongs to, or to .doppelignore: ${cov.outsideFiles.slice(0, 8).join(', ')}${cov.outsideFiles.length > 8 ? ' …' : ''}`;
       quick.addEventListener('click', async (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
         try {
           const res = await fetch('/api/ask-place', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: cov.outsideFiles, cli: chosenCli ?? undefined }) });
           const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
-          if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); return; }
-          awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its answer comes back here as a proposal to review.');
+          if (!data.ok) { toast(data.hint ?? kt('could not ask Kiro')); return; }
+          awaitReceipt(data.request ?? '', data.where ?? kt('Kiro'), 'Its answer comes back here as a proposal to review.');
         } catch { toast('could not reach the project server'); }
       });
       sum.append(quick);
@@ -5932,8 +5934,8 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
         // Something to do again, so it reads as a change to act on: amber, as any drift card.
         card.className = 'codeSince changed retry';
         head.prepend(elt('i', 'codeSinceDot'));
-        head.querySelector('b')!.textContent = 'Still changed inside its parts after Kiro’s update';
-        card.querySelector('.codeSinceWhen')!.textContent = `Kiro was asked ${askedWhen(asked!)}; its update left code inside these parts differing from their diagrams.`;
+        head.querySelector('b')!.textContent = kt('Still changed inside its parts after Kiro’s update');
+        card.querySelector('.codeSinceWhen')!.textContent = kt`Kiro was asked ${askedWhen(asked!)}; its update left code inside these parts differing from their diagrams.`;
         const acts = elt('div', 'codeActs');
         acts.append(retryButton(inside.size, () => askKiroUpdate({ diagram: target, blocks: [], parts, retry: true })));
         const dest = destinationRow({ compact: true });
@@ -5947,9 +5949,9 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
           card.className = 'codeSince changed';
           head.prepend(elt('i', 'codeSinceDot'));
           const n = inside.size;
-          const ask = elt('button', 'small codeAsk', n === 1 ? `Ask Kiro to update ${[...inside.values()][0]!.name}` : `Ask Kiro to update all ${n}`);
+          const ask = elt('button', 'small codeAsk', n === 1 ? kt`Ask Kiro to update ${[...inside.values()][0]!.name}` : kt`Ask Kiro to update all ${n}`);
           ask.type = 'button';
-          ask.title = `One request for ${[...inside.values()].map((x) => x.name).join(', ')}: Kiro brings each diagram up to date with its code, or says it still matches`;
+          ask.title = kt`One request for ${[...inside.values()].map((x) => x.name).join(', ')}: Kiro brings each diagram up to date with its code, or says it still matches`;
           ask.addEventListener('click', () => void askKiroUpdate({ diagram: target, blocks: [], parts: all }));
           const acts = elt('div', 'codeActs');
           acts.append(ask);
@@ -5992,7 +5994,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   const filesOfChange = (id: string) => { const c = ch.get(id); return c ? [...c.changed, ...c.added, ...c.removed] : []; };
   const answered = new Set(own.filter((e) => !!kiro || ((kiroUpdate || e.status === 'modified' || e.status === 'proposed') && beforeProposal(f, filesOfChange(e.id)))).map((e) => e.id));
   driftIds = new Map([...ch].filter(([id]) => !answered.has(id)).map(([id, c]) => [id, [`Code changed since approved, ${when}:`, ...filesSaid(c.changed, '~'), ...filesSaid(c.added, '+'), ...filesSaid(c.removed, '−'),
-    'Ask Kiro to update the diagram, or Looks the same, in the drift card.'].join('\n')] as const));
+    kt('Ask Kiro to update the diagram, or Looks the same, in the drift card.')].join('\n')] as const));
   driftNew = fresh.length ? { files: fresh, when, target } : null;
   for (const [id, x] of inside) driftIds.set(id, insideTip(x));
   markDrift(f);
@@ -6031,7 +6033,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     if (!vs.length) continue;
     const row = elt('div', 'codeBlock codeNote');
     row.append(elt('span', 'rel', `${own.find((e) => e.id === id)?.name ?? id}: its views may no longer match, ${vs.map((x) => x.label).join(', ')}`));
-    row.title = 'Drawn from code that changed since approved; Ask Kiro to update the diagram asks for them to be redrawn too';
+    row.title = kt('Drawn from code that changed since approved; Ask Kiro to update the diagram asks for them to be redrawn too');
     list.append(row);
   }
   for (const x of inside.values()) list.append(insideRow(x));
@@ -6078,8 +6080,8 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   const same = elt('button', 'small ghost', 'Looks the same');
   same.title = 'The diagram still says what this code does: remember the code as it is now';
   same.addEventListener('click', async () => { if (await snapshotDiagram(f, false, true)) toast('the design still matches: recorded in this version'); });
-  const ask = elt('button', 'small codeAsk', 'Ask Kiro to update the diagram');
-  ask.title = 'Kiro reads what changed and proposes the diagram as the code is now, for you to review';
+  const ask = elt('button', 'small codeAsk', kt('Ask Kiro to update the diagram'));
+  ask.title = kt('Kiro reads what changed and proposes the diagram as the code is now, for you to review');
   // Each block with its files, and new code as a block of its own, so the commits behind every row go to Kiro.
   const newBlock = fresh.length ? [{ id: NEW_CODE, name: 'New code no block covers', summary: `${fresh.length} new`, files: fresh }] : [];
   // The parts whose own diagrams differ from their code go in the same request, so one request
@@ -6099,8 +6101,8 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     staleViews ? `${staleViews} view${staleViews === 1 ? '' : 's'} to redraw` : '',
   ].filter(Boolean);
   if (findings.length > 1) {
-    ask.textContent = 'Ask Kiro to resolve all';
-    ask.title = `One request for everything found here: ${findings.join(', ')}. Kiro proposes each diagram as the code is now, for you to review.`;
+    ask.textContent = kt('Ask Kiro to resolve all');
+    ask.title = kt`One request for everything found here: ${findings.join(', ')}. Kiro proposes each diagram as the code is now, for you to review.`;
   }
   ask.addEventListener('click', () => void askKiroUpdate({ diagram: target, blocks: [...summaries, ...newBlock], outside: fresh, uses: useLines, parts: partsAsk, ...(place.length ? { place } : {}) }));
   acts.append(ask, same);
@@ -6110,17 +6112,17 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   const left = summaries.filter((x) => driftIds.has(x.id));
   if (asked && (left.length || fresh.length || inside.size)) {
     since.classList.add('retry');
-    head.querySelector('b')!.textContent = 'Still changed after Kiro’s update';
+    head.querySelector('b')!.textContent = kt('Still changed after Kiro’s update');
     // Counted as the blocks marked ⚠, so the button says what the diagram shows.
     const n = new Set([...left.map((x) => x.id), ...inside.keys()]).size;
     const what = [n ? `${n} block${n === 1 ? '' : 's'} marked ⚠` : '', fresh.length ? 'new code no block covers' : ''].filter(Boolean).join(' and ');
-    since.append(elt('div', 'codeSinceWhen', `Kiro was asked ${askedWhen(asked)}; its update left ${what} differing from the code.`));
+    since.append(elt('div', 'codeSinceWhen', kt`Kiro was asked ${askedWhen(asked)}; its update left ${what} differing from the code.`));
     const parts = [...inside.values()].flatMap((x) => partsDrift(x.detail));
     acts.replaceChildren(retryButton(n, () => askKiroUpdate({ diagram: target, blocks: [...left, ...newBlock], outside: fresh, uses: useLines, parts, retry: true })), same);
   }
   if (kiro) {
     since.classList.add('answered');
-    head.querySelector('b')!.textContent = kiro.said ? 'Kiro checked: still matches' : 'Kiro’s update did not change this diagram';
+    head.querySelector('b')!.textContent = kiro.said ? kt('Kiro checked: still matches') : kt('Kiro’s update did not change this diagram');
     since.append(elt('div', 'codeSinceWhen', kiro.said
       ? `“${kiro.reason}”`
       : 'Its update changed other diagrams and left this one as it is: accept that this one still matches, or ask again.'));
@@ -6128,7 +6130,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     accept.title = 'This diagram still says what the code does: remember the code as it is now';
     accept.addEventListener('click', async () => { if (await acceptStillMatches(f)) toast(`${f.label}: still matches, recorded`); });
     const again = elt('button', 'small ghost', 'Ask again');
-    again.title = 'Send the request for this diagram to Kiro again';
+    again.title = kt('Send the request for this diagram to Kiro again');
     again.addEventListener('click', async () => { await clearKiroAnswer(target); ask.click(); });
     acts.replaceChildren(accept, again);
   }
@@ -6136,20 +6138,20 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // request. The card says so and leads to the update; approving it makes this card go quiet.
   if (kiroUpdate && !kiro) {
     since.classList.add('answered');
-    const review = elt('button', 'small codeAsk', 'Review Kiro’s update');
+    const review = elt('button', 'small codeAsk', kt('Review Kiro’s update'));
     review.title = 'What the proposal changes and why, beside the approved version; then Approve';
     review.addEventListener('click', () => { if (!changesOpen) $('#btnVerChanges').click(); });
     acts.replaceChildren(review);
-    since.append(elt('div', 'codeSinceWhen', 'Kiro’s update for this code is waiting below: review it, then Approve. A block it left as it is counts as still matching.'));
+    since.append(elt('div', 'codeSinceWhen', kt('Kiro’s update for this code is waiting below: review it, then Approve. A block it left as it is counts as still matching.')));
     // Code written after Kiro's update: it cannot answer that. Said, so the ⚠ on those blocks reads right.
     const later = [...ch.keys()].filter((id) => !answered.has(id)).map((id) => own.find((e) => e.id === id)?.name ?? id);
     if (later.length) {
-      since.append(elt('div', 'codeSinceWhen codeSinceLater', `Changed after Kiro wrote its update: ${later.join(', ')}. Kiro can add ${later.length === 1 ? 'it' : 'them'} to the update that is waiting.`));
+      since.append(elt('div', 'codeSinceWhen codeSinceLater', kt`Changed after Kiro wrote its update: ${later.join(', ')}. Kiro can add ${later.length === 1 ? 'it' : 'them'} to the update that is waiting.`));
       // Asked now, not after approving: the request has Kiro start from its own proposal that waits.
       const laterIds = new Set([...ch.keys()].filter((id) => !answered.has(id)));
-      const add = elt('button', 'small codeAsk', `Ask Kiro to add ${later.length === 1 ? 'it' : `these ${later.length}`} to its update`);
+      const add = elt('button', 'small codeAsk', kt`Ask Kiro to add ${later.length === 1 ? 'it' : `these ${later.length}`} to its update`);
       add.type = 'button';
-      add.title = 'Kiro reads the code changed since its update and brings its waiting proposal up to date with it';
+      add.title = kt('Kiro reads the code changed since its update and brings its waiting proposal up to date with it');
       add.addEventListener('click', () => void askKiroUpdate({ diagram: target, blocks: summaries.filter((x) => laterIds.has(x.id)) }));
       const acts = elt('div', 'codeActs');
       acts.append(add);
@@ -6163,9 +6165,9 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
       const before = [...inside.values()].some((x) => updatedSinceAsked(x.detail));
       const partsBtn = before
         ? retryButton(n, () => askKiroUpdate({ diagram: target, blocks: [], parts: partsAsk, retry: true }))
-        : elt('button', 'small codeAsk', `Ask Kiro about the ${n} part${n === 1 ? '' : 's'}`);
+        : elt('button', 'small codeAsk', kt`Ask Kiro about the ${n} part${n === 1 ? '' : 's'}`);
       if (!before) {
-        partsBtn.title = 'Kiro brings the diagrams inside these blocks up to date with their code, as proposals to review';
+        partsBtn.title = kt('Kiro brings the diagrams inside these blocks up to date with their code, as proposals to review');
         partsBtn.addEventListener('click', () => void askKiroUpdate({ diagram: target, blocks: [], parts: partsAsk }));
       }
       acts.append(partsBtn);
@@ -6525,7 +6527,7 @@ function linesText(fs: readonly CodeFile[]): HTMLElement {
 function kiroLineFor(name: string): string | undefined {
   const want = name.trim().toLowerCase();
   for (const r of cmpReasons()) {
-    if (r.who !== 'Kiro') continue;
+    if (!fromAi(r.who)) continue;
     for (const line of r.text.split(/\r?\n/)) {
       const m = /^\s*([^:]{2,80}?):\s*(.+)$/.exec(line);
       if (m && m[1]!.replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase() === want) return m[2]!;
@@ -6834,20 +6836,20 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     else if (builtForTo(b) && !movedInDesign(moves, b.id) && !firstBuild) rows.push({ b, look: null, why: `built for ${cmpLabel(moments(cmpHistory()), cmp.to)}, after it was approved` });
     else if (seenByGhost(b)) rows.push({ b, look: null, why: 'its edits were already there when this Ghost draft was drawn' });
     else if (movedInDesign(moves, b.id) || firstBuild) rows.push({ b, look: null, ...(parts.length ? { why: `its parts changed too: ${parts.map((p) => p.name).join(', ')}` } : {}) });
-    else if (drawnHere(b.diagram) && !writtenAfterTo(b)) rows.push({ b, look: null, why: 'Kiro read its code and kept its design' });
+    else if (drawnHere(b.diagram) && !writtenAfterTo(b)) rows.push({ b, look: null, why: kt('Kiro read its code and kept its design') });
     // Looked at since the older moment and kept as it is (Looks the same, in the diagram's drift card), with
     // no code of it changed after: the review said nothing was out of date, Compare said Drift and trace was.
     // Its diagram drawn again by Kiro for a request in this range, the block left as it was, and none
     // of its code written after: Kiro read it and kept it. A run published twice, and only the
     // diagrams of the last publish counted (drawnHere); the rest read "Design out of date".
-    else if (keptByKiro(b)) rows.push({ b, look: null, byKiro: true, why: 'its code changed, then Kiro read it and kept its design as it is' });
+    else if (keptByKiro(b)) rows.push({ b, look: null, byKiro: true, why: kt('its code changed, then Kiro read it and kept its design as it is') });
     // Taken from Kiro without the reviewer (acceptKiroAnswers): said as such, with Kiro's reason.
     else if (confirmedAfter(b)) {
       const c = confirmedAfter(b)!;
-      if (c.kiro) rows.push({ b, look: null, byKiro: true, why: 'drift found, then Kiro read its code and found no update needed: accepted', ...(c.reason ? { note: `Kiro: “${c.reason}”` } : {}) });
+      if (c.kiro) rows.push({ b, look: null, byKiro: true, why: kt('drift found, then Kiro read its code and found no update needed: accepted'), ...(c.reason ? { note: kt`Kiro: “${c.reason}”` } : {}) });
       else rows.push({ b, look: null, why: `confirmed${c.by ? ` by ${c.by}` : ''}: its design still says what this code does` });
     }
-    else { const k = kiroLineFor(b.name); rows.push({ b, look: OUT_OF_DATE, why: 'its code changed, its design did not', ...(k ? { note: `Kiro: “${k}”` } : {}) }); }
+    else { const k = kiroLineFor(b.name); rows.push({ b, look: OUT_OF_DATE, why: 'its code changed, its design did not', ...(k ? { note: kt`Kiro: “${k}”` } : {}) }); }
   }
   // A block that opens into its own diagram has its code in the blocks there: it was left out, and so
   // drawn faded as if nothing changed though most of the change was inside it (Sensors and estimation:
@@ -6906,7 +6908,7 @@ function codeBlockRow(b: CodeBlockView, r: CodeRange, designWhat: string[] | und
     nameEl.addEventListener('click', () => { hideCmpPeek(); closeCompare(); openFile(home.name); selectElement(b.id); });
   }
   who.append(nameEl);
-  const state = elt('span', `codeState ${kind}`, inside ? '↘ Changed inside' : `${look === NOT_BUILT ? '✎' : look ? '⚠' : '✓'} ${look ?? (byKiro ? 'Matches · Kiro checked' : 'Matches')}`);
+  const state = elt('span', `codeState ${kind}`, inside ? '↘ Changed inside' : `${look === NOT_BUILT ? '✎' : look ? '⚠' : '✓'} ${look ?? (byKiro ? kt('Matches · Kiro checked') : 'Matches')}`);
   who.append(state);
   // A match Kiro settled (drift found, no update needed) says so; other matches need no words.
   if ((look || inside || byKiro) && why) who.append(elt('span', 'codeWhy', why));
@@ -7163,7 +7165,7 @@ function codeBlockCard(x: CodeRowItem, v: CodeView, moves: DesignMoves, ms: Mome
   if (k) {
     const why = elt('div', 'codeCardReason');
     why.title = 'Click to read all of it';
-    why.append(elt('b', '', 'Kiro '), `“${k}”`);
+    why.append(elt('b', '', kt('Kiro ')), `“${k}”`);
     why.addEventListener('click', () => why.classList.toggle('open'));
     card.append(why);
   }
@@ -7303,7 +7305,7 @@ function cmpCommits(): VersionCommits {
  * version is shown read-only, laid over the same approved diagram the current one is, and laid
  * out by the same engines.
  */
-interface Version { at: string; text: string; request?: string; why?: string; commits?: VersionCommits; head?: string; approved?: { by?: string; at: string; head?: string }; built?: { head: string; at: string }; confirmed?: { head: string; at: string; by?: string; kiro?: boolean; reason?: string }; outside?: boolean }
+interface Version { at: string; text: string; request?: string; why?: string; by?: string; commits?: VersionCommits; head?: string; approved?: { by?: string; at: string; head?: string }; built?: { head: string; at: string }; confirmed?: { head: string; at: string; by?: string; kiro?: boolean; reason?: string }; outside?: boolean }
 let projectHistory: Record<string, Version[]> = {};
 /** The version in effect per diagram when Restore went back to an earlier one (dev/history.mjs). */
 let historyCurrent: Record<string, string> = {};
@@ -8177,7 +8179,7 @@ function drawChangeCard(f: OpenFile | undefined): void {
 
   if (version.why) {
     const why = mk('div', 'chgWhy');
-    why.append(mk('span', 'chgWho', version.outside ? 'Doppelgeist' : 'Kiro'), version.why);
+    why.append(mk('span', 'chgWho', version.outside ? 'Doppelgeist' : version.by ?? 'Kiro'), version.why);
     box.append(why);
   }
   if (version.request) {
@@ -8638,7 +8640,7 @@ function showViewPeek(v: Drawn, at: { x: number; y: number }): void {
   box.append(elt('div', 'cmpPeekHead', `${v.label} · ${cmpLabel(moments(cmpHistory()), cmp.to)}`));
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'cmpSvg cmpPeekSvg');
-  box.append(svg, elt('div', 'cmpPeekFoot', v.state === 'checked' ? `checked by Kiro, kept as drawn: “${v.reason ?? ''}” · click to open it` : `${v.state === 'new' ? 'drawn' : 'drawn again'} between these two moments · click to open it`));
+  box.append(svg, elt('div', 'cmpPeekFoot', v.state === 'checked' ? kt`checked by Kiro, kept as drawn: “${v.reason ?? ''}” · click to open it` : `${v.state === 'new' ? 'drawn' : 'drawn again'} between these two moments · click to open it`));
   document.body.append(box);
   const w = 560, h = 360;
   box.style.left = `${Math.max(8, Math.min(at.x + 16, window.innerWidth - w - 8))}px`;
@@ -8806,6 +8808,8 @@ function stripWhy(): HTMLElement {
   return k;
 }
 
+/** A reason the AI gave, whichever it was when that version was made. */
+const fromAi = (who: string): boolean => who === 'Kiro' || who === 'Claude';
 function cmpReasons(): Array<{ who: string; text: string }> {
   const out: Array<{ who: string; text: string }> = [];
   const seen = new Set<string>();
@@ -8813,7 +8817,7 @@ function cmpReasons(): Array<{ who: string; text: string }> {
     if (v.at <= cmp.from || v.at > cmp.to) continue;
     const asked = v.request && !isUpdateRequest(v.request) && !isMapRequest(v.request) ? v.request : undefined;
     // A version changed outside Doppelgeist carries Doppelgeist's note of it, not a reason Kiro gave.
-    for (const [who, text] of [['Asked', asked], [v.outside ? 'Doppelgeist' : 'Kiro', v.why]] as const) {
+    for (const [who, text] of [['Asked', asked], [v.outside ? 'Doppelgeist' : v.by ?? 'Kiro', v.why]] as const) {
       if (text && !seen.has(text)) { seen.add(text); out.push({ who, text }); }
     }
   }
@@ -8893,7 +8897,7 @@ function drawCompareReport(ms: Moment[]): void {
     const words = [nDrawn ? `${nDrawn} drawn inside` : '', nChecked ? `${nChecked} view${nChecked === 1 ? '' : 's'} checked` : ''].filter(Boolean);
     const tag = elt('button', 'cmpDrawnTag', `${words.join(' · ')} ▸`);
     tag.type = 'button';
-    tag.title = drawn.map((x) => `${x.label} · ${x.state === 'checked' ? 'checked by Kiro, still matches' : x.state}`).join('\n');
+    tag.title = drawn.map((x) => `${x.label} · ${x.state === 'checked' ? kt('checked by Kiro, still matches') : x.state}`).join('\n');
     tag.addEventListener('click', () => {
       cmp.reportTab = 'design';
       cmp.pulse = 'design';
@@ -9148,7 +9152,7 @@ function cmpLead(ms: Moment[], scope: HTMLElement): HTMLElement {
     line.append(originIcon(origin), elt('b', '', origin === 'approved' ? `${cmpLabel(ms, m.at)}:` : `${cmpLabel(ms, m.at)}: ${words[0]!.toUpperCase()}${words.slice(1)}.`));
     const req = vs.map((x) => x.request).find(Boolean);
     if (origin === 'code') line.append(elt('span', 'cmpMuted', req && isUpdateRequest(req)
-      ? `Doppelgeist found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
+      ? kt`Doppelgeist found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
       : `The code changed first; these ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} were then drawn from it.`));
     const by = approverOf(vs);
     if (by) line.append(elt('span', 'cmpMuted', `Approved by ${by}.`));
@@ -9157,19 +9161,19 @@ function cmpLead(ms: Moment[], scope: HTMLElement): HTMLElement {
   if (isNow(cmp.to) && cmpNow) {
     const line = elt('div', 'cmpOrigin code');
     line.append(originIcon('code'), elt('b', '', `Now: the code ahead of ${cmpLabel(ms, cmpNow.of)}.`),
-      elt('span', 'cmpMuted', `${cmpNow.commits} commit${cmpNow.commits === 1 ? '' : 's'} and ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'} since it${cmpNow.edits ? ', some not committed yet' : ''}; the design is still ${cmpLabel(ms, cmpNow.of)}'s. Ask Kiro to update the diagram, or Looks the same, in the drift card.`));
+      elt('span', 'cmpMuted', kt`${cmpNow.commits} commit${cmpNow.commits === 1 ? '' : 's'} and ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'} since it${cmpNow.edits ? ', some not committed yet' : ''}; the design is still ${cmpLabel(ms, cmpNow.of)}'s. Ask Kiro to update the diagram, or Looks the same, in the drift card.`));
     head.append(line);
   }
   // Kiro's reason in its first line; its line per block folded under it.
   const known = cmpCommits().blocks.flatMap((b) => b.commits.map((x) => x.hash));
   for (const r of cmpReasons()) {
-    const p = elt('div', `cmpReason ${r.who === 'Kiro' ? 'kiro' : 'asked'}`);
+    const p = elt('div', `cmpReason ${fromAi(r.who) ? 'kiro' : 'asked'}`);
     const lines = r.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    p.append(elt('span', 'cmpWho', r.who), ...(r.who === 'Kiro' || r.who === 'Doppelgeist' ? withCommitLinks(lines[0] ?? '', scope, known) : [lines[0] ?? '']));
+    p.append(elt('span', 'cmpWho', r.who), ...(fromAi(r.who) || r.who === 'Doppelgeist' ? withCommitLinks(lines[0] ?? '', scope, known) : [lines[0] ?? '']));
     if (lines.length > 1) {
       const more = elt('details', 'cmpKiroMore');
-      more.append(elt('summary', '', `${r.who === 'Kiro' ? 'Kiro’s notes' : 'The rest'} · ${lines.length - 1}`));
-      for (const l of lines.slice(1)) { const d = elt('div', 'cmpKiroLine'); d.append(...(r.who === 'Kiro' ? withCommitLinks(l, scope, known) : [l])); more.append(d); }
+      more.append(elt('summary', '', `${fromAi(r.who) ? `${r.who}’s notes` : 'The rest'} · ${lines.length - 1}`));
+      for (const l of lines.slice(1)) { const d = elt('div', 'cmpKiroLine'); d.append(...(fromAi(r.who) ? withCommitLinks(l, scope, known) : [l])); more.append(d); }
       p.append(more);
     }
     head.append(p);
@@ -9278,7 +9282,7 @@ function cmpRail(ms: Moment[]): HTMLElement {
     dot.append(originIcon('code', 'cmpDotIcon'));
     b.append(dot, head, elt('span', 'cmpVerTitle', `The code since ${cmpLabel(ms, cmpNow.of)}; design as ${cmpLabel(ms, ms[ms.length - 1]!.at)}`),
       elt('span', 'cmpVerMeta', `${cmpNow.commits} commit${cmpNow.commits === 1 ? '' : 's'} · ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'}${cmpNow.edits ? ' · edits not committed' : ''}${cmpNow.drawn ? ` · ${cmpNow.drawn} drawn inside` : ''}`));
-    b.title = 'Not a version: the code as it is now, against the newest design. Ask Kiro to update the diagram or Looks the same, and it is recorded in a version.';
+    b.title = kt('Not a version: the code as it is now, against the newest design. Ask Kiro to update the diagram or Looks the same, and it is recorded in a version.');
     b.addEventListener('click', () => { cmp.to = NOW_AT; drawCompare(); });
     list.append(b);
   }
@@ -9476,7 +9480,7 @@ function cmpDesignTree(parts: Map<string, CmpDiaParts>, views: Drawn[]): HTMLEle
         const b = elt('button', `cmpDTView ${v.state}`, `◇ ${v.label}`);
         b.type = 'button';
         b.append(elt('span', `cmpTag ${v.state === 'new' ? 'new' : v.state === 'checked' ? 'same' : 'changed'}`, v.state === 'new' ? 'New' : v.state === 'redrawn' ? 'Redrawn' : v.state === 'checked' ? 'Checked' : 'Changed'));
-        b.title = v.state === 'checked' ? `Kiro read its code and kept it as drawn: “${v.reason ?? ''}” · ${v.file}: opens it` : `${v.file}: opens it`;
+        b.title = v.state === 'checked' ? kt`Kiro read its code and kept it as drawn: “${v.reason ?? ''}” · ${v.file}: opens it` : `${v.file}: opens it`;
         b.addEventListener('mouseenter', (e) => viewPeekSoon(v, e));
         b.addEventListener('mouseleave', () => hideCmpPeek());
         b.addEventListener('click', () => {
@@ -9863,7 +9867,7 @@ function drawPlatformSide(ms: Moment[], titles: readonly string[]): void {
   const strip = elt('div', 'cmpStrip');
   strip.append(cmpPicker(titles));
   const whyV = (historyForCompare()['platform'] ?? []).filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop();
-  if (whyV?.why) { const k = stripWhy(); k.append(elt('span', 'cmpWho', whyV.outside ? 'Doppelgeist' : 'Kiro'), whyV.why); strip.append(k); }
+  if (whyV?.why) { const k = stripWhy(); k.append(elt('span', 'cmpWho', whyV.outside ? 'Doppelgeist' : whyV.by ?? 'Kiro'), whyV.why); strip.append(k); }
   body.append(strip);
 
   if (cmp.tab === 'req' || cmp.tab === 'code') {
@@ -10031,7 +10035,7 @@ function drawViewSide(ms: Moment[], titles: readonly string[]): void {
   const was = viewTextAt(t, cmp.from) ?? '', now = viewTextAt(t, cmp.to) ?? '';
   const strip = elt('div', 'cmpStrip');
   strip.append(cmpPicker(titles));
-  strip.append(elt('span', 'cmpStripWhy cmpMuted', 'A behaviour view is drawn by Kiro from the code: each side is the view as it was then.'));
+  strip.append(elt('span', 'cmpStripWhy cmpMuted', kt('A behaviour view is drawn by Kiro from the code: each side is the view as it was then.')));
   body.append(strip);
   const panes = elt('div', 'cmpPanes tall');
   const pane = (label: string, cls: string, legend: string) => {
@@ -10145,7 +10149,7 @@ function drawCompareSide(ms: Moment[]): void {
   strip.append(cmpPicker(titles));
   const whyV = cmpHistory()[cmp.diagram]?.filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop();
   const why = whyV?.why;
-  if (why) { const k = stripWhy(); k.append(elt('span', 'cmpWho', whyV?.outside ? 'Doppelgeist' : 'Kiro'), why); strip.append(k); }
+  if (why) { const k = stripWhy(); k.append(elt('span', 'cmpWho', whyV?.outside ? 'Doppelgeist' : whyV?.by ?? 'Kiro'), why); strip.append(k); }
   body.append(strip);
   // The Code tab: each changed block's lines and commits on it, from the report's reading of git,
   // and this diagram's blocks' code under the drawings, each file opening its diff.
@@ -10771,7 +10775,7 @@ function boxOf(it: GenItem): { box: string; tech: string; kept?: string } {
   if (!p) return { box: 'TypeScript', tech: `src/${it.id}.ts` };
   const kind = state.files.filter((f) => f.dialect === 'static').flatMap((f) => f.model.elements).find((e) => e.id === it.id)?.kind ?? 'component';
   const at = placeOf(p, refsOf(it), kind);
-  if (!at.runs) return { box: 'No box', tech: 'Kiro picks one from the platform' };
+  if (!at.runs) return { box: 'No box', tech: kt('Kiro picks one from the platform') };
   return { box: at.runs.name, tech: at.runs.tech, ...(at.uses ? { kept: at.uses.tech } : {}) };
 }
 
@@ -10965,7 +10969,7 @@ async function drawWorkSheet(): Promise<void> {
 
   // The exact request and command, from the server, so the preview is what will be sent.
   const cmdSec = elt('div', 'wsSec');
-  const cmdLbl = elt('div', 'wsLbl', 'Sent to the Kiro CLI');
+  const cmdLbl = elt('div', 'wsLbl', kt('Sent to the Kiro CLI'));
   const cmd = elt('pre', 'wsCmd', 'preparing the request…');
   cmdSec.append(destinationRow(), cmdLbl, cmd);
   sheet.append(cmdSec);
@@ -10976,12 +10980,13 @@ async function drawWorkSheet(): Promise<void> {
   sheet.append(markSec);
   const foot = elt('div', 'wsFoot');
   const copy = elt('button', 'ghost', 'Copy command');
-  const send = elt('button', 'workBtn generate', `▶ Send ${items.length} block${items.length === 1 ? '' : 's'} to Kiro`);
+  const send = elt('button', 'workBtn generate', kt`▶ Send ${items.length} block${items.length === 1 ? '' : 's'} to Kiro`);
   foot.append(copy, send);
   sheet.append(foot);
 
-  if (kiroReady && !kiroReady.installed) sheet.insertBefore(elt('div', 'wsWarn', 'The Kiro CLI is not installed: install it, then press ⟳.'), cmdSec);
-  else if (kiroReady && !kiroReady.loggedIn) sheet.insertBefore(elt('div', 'wsWarn', 'The Kiro CLI is not signed in: run kiro-cli login in a terminal, then press ⟳.'), cmdSec);
+  if (ai() === 'claude') { /* the row above says what is missing */ }
+  else if (kiroReady && !kiroReady.installed) sheet.insertBefore(elt('div', 'wsWarn', kt('The Kiro CLI is not installed: install it, then press ⟳.')), cmdSec);
+  else if (kiroReady && !kiroReady.loggedIn) sheet.insertBefore(elt('div', 'wsWarn', kt('The Kiro CLI is not signed in: run kiro-cli login in a terminal, then press ⟳.')), cmdSec);
 
   let plan: { command?: string; viaTerminal?: boolean } = {};
   try {
@@ -11057,7 +11062,7 @@ function drawPlatformPanel(): void {
   const head = elt('div', 'ppHead');
   const close = elt('button', 'ghost icon', '×');
   close.addEventListener('click', () => { platformBox = null; draw(); });
-  const tag = b.status === 'changed' ? 'changed' : b.source === 'assumed' && b.status !== 'approved' ? 'assumed by Kiro' : b.source === 'repo' ? 'in use' : b.status;
+  const tag = b.status === 'changed' ? 'changed' : b.source === 'assumed' && b.status !== 'approved' ? kt('assumed by Kiro') : b.source === 'repo' ? 'in use' : b.status;
   const t = elt('div');
   t.append(elt('span', `ppTag ${b.status} src-${b.source}`, tag), elt('b', '', b.name), elt('div', 'ppSub', `${b.kind}${b.holds.length ? ` · holds ${b.holds.map(labelOfHeld).join(', ')}` : ''}`));
   head.append(t, close);
@@ -11069,7 +11074,7 @@ function drawPlatformPanel(): void {
   const built = sec('Built with');
   if (b.kind === 'external' || b.source === 'repo') {
     built.append(elt('div', 'ppNote', b.source === 'repo'
-      ? `${b.tech} · read from the repository. To change it, change the code, or ask Kiro below.`
+      ? kt`${b.tech} · read from the repository. To change it, change the code, or ask Kiro below.`
       : `${b.tech || '—'} · someone else's system: Doppelgeist does not build it.`));
   } else {
     let pick = b.tech;
@@ -11077,7 +11082,7 @@ function drawPlatformPanel(): void {
     const custom = elt('input', 'ppInput');
     custom.placeholder = 'Or type your own…';
     const why = elt('input', 'ppInput');
-    why.placeholder = 'Why (shown to the reviewer and to Kiro)';
+    why.placeholder = kt('Why (shown to the reviewer and to Kiro)');
     const keep = elt('input');
     keep.type = 'checkbox';
     keep.checked = true;
@@ -11092,7 +11097,7 @@ function drawPlatformPanel(): void {
     }
     custom.addEventListener('input', () => { pick = custom.value.trim() || b.tech; for (const r of rows) r.classList.remove('on'); });
     const keepRow = elt('label', 'ppKeep');
-    keepRow.append(keep, elt('span', '', ' Keep this: Kiro may not change it'));
+    keepRow.append(keep, elt('span', '', kt(' Keep this: Kiro may not change it')));
     const save = elt('button', 'workBtn approve', 'Use this');
     save.addEventListener('click', () => {
       if (!pick || pick === b.tech) { toast('pick a different technology first'); return; }
@@ -11109,10 +11114,10 @@ function drawPlatformPanel(): void {
 
   if (b.why) sec('Why').append(elt('div', 'ppNote', b.why));
 
-  const ask = sec('Ask Kiro, in your own words');
+  const ask = sec(kt('Ask Kiro, in your own words'));
   const text = elt('textarea', 'ppInput ppText');
   text.placeholder = `e.g. "our team only knows Python" or "must run on our Azure subscription"`;
-  const send = elt('button', '', 'Send to Kiro');
+  const send = elt('button', '', kt('Send to Kiro'));
   send.addEventListener('click', async () => {
     const request = text.value.trim();
     if (!request) { toast('write what you want changed first'); return; }
@@ -11121,7 +11126,7 @@ function drawPlatformPanel(): void {
       const data = await res.json() as { ok?: boolean; where?: string; hint?: string; command?: string; request?: string };
       if (!data.ok) { toast(data.hint ?? 'could not send it'); if (data.command) await navigator.clipboard?.writeText(data.command).catch(() => undefined); return; }
       text.value = '';
-      awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its answer comes back here as a change to the platform, to approve.');
+      awaitReceipt(data.request ?? '', data.where ?? kt('Kiro'), 'Its answer comes back here as a change to the platform, to approve.');
     } catch { toast('could not reach the project server'); }
   });
   ask.append(text, destinationRow(), send);
@@ -11153,12 +11158,14 @@ function trustToggle(onChange: () => void): HTMLElement {
   cb.checked = cliTrustOn !== false;
   box.title = 'Kiro uses its tools without asking you first: reads and writes files, runs commands (tests, the trace script) and uses Doppelgeist’s tools (kiro-cli --trust-all-tools). '
     + 'Set when Doppelgeist starts a Kiro CLI; a CLI you started yourself keeps how it was started. Turn it off to approve each step in the Kiro CLI window.';
+  if (ai() === 'claude') box.title = 'Claude Code’s own auto mode: Claude goes on by itself and asks only when it finds a step risky. Turn it off to be asked before every command and every file change, in Sessions.';
   cb.addEventListener('change', async () => {
     cliTrustOn = cb.checked;
     // One setting: every Kiro CLI row on the page says the same.
     for (const other of document.querySelectorAll<HTMLInputElement>('.wsTrust input')) other.checked = cb.checked;
     try { await fetch('/api/cli-trust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: cb.checked }) }); } catch { /* kept in this page until the server answers */ }
-    toast(cb.checked ? 'Auto approve on: Kiro works without asking in a Kiro CLI started from here' : 'Auto approve off: Kiro asks before each step in a Kiro CLI started from here');
+    toast(ai() === 'claude' ? (cb.checked ? 'Auto approve on: Claude asks only when it finds a step risky' : 'Auto approve off: Claude asks before every command and change, from its next request on')
+      : cb.checked ? 'Auto approve on: Kiro works without asking in a Kiro CLI started from here' : 'Auto approve off: Kiro asks before each step in a Kiro CLI started from here');
     onChange();
   });
   box.append(cb, document.createTextNode('Auto approve'));
@@ -11187,11 +11194,14 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
   const short = (label: string) => (opts.compact ? label.replace(/^Kiro CLI in an? /i, '').replace(/\s*\(process (\d+)\)/i, ' · pid $1').replace(/^./, (c) => c.toUpperCase()) : label);
   // Filled again by Look again: a Kiro CLI started after the page looked is found without a reload.
   const fill = async (): Promise<void> => {
-    await loadCliTrust();
+    await Promise.all([loadCliTrust(), loadAi()]);
     const label = elt('span', 'wsDestLbl', 'Goes to');
     const where = elt('span', 'wsDestWhere', opts.compact ? 'looking for Kiro CLI…' : 'looking for your Kiro CLI…');
     const dot = elt('i', 'wsDestDot');
-    row.replaceChildren(...(opts.compact ? [dot, where] : [label, where]));
+    const pick = aiPick();
+    row.classList.remove('found', 'confirm');
+    row.replaceChildren(...(opts.compact ? [dot, ...pick, where] : [label, ...pick, where]));
+    if (ai() === 'claude') { claudeRow(row, where, !!opts.compact); return; }
     const { list, bridge, canStart, startCommand } = await projectClis();
     if (!list.length) {
       chosenCli = null;
@@ -11278,8 +11288,110 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
       }
     }
   };
+  rowFills.set(row, () => void fill());
   void fill();
   return row;
+}
+
+// ---------------------------------------------------------------- Kiro or Claude
+
+/** What Claude is doing with the requests from here (dev/ask-claude.mjs). */
+interface ClaudeNow { id: string; state: 'works' | 'asks' | 'done' | 'failed'; ask?: string; note?: string }
+let aiNow: { setUp: { kiro: boolean; claude: boolean }; found: boolean; session: ClaudeNow | null } | null = null;
+let aiLoad: Promise<void> | null = null;
+const rowFills = new WeakMap<Element, () => void>();
+const refillRows = (): void => { for (const r of document.querySelectorAll('.wsDest')) rowFills.get(r)?.(); };
+
+function takeAi(r: { use?: Ai } & Partial<NonNullable<typeof aiNow>>): void {
+  if (!r.use || !r.setUp) return;
+  aiNow = { setUp: r.setUp, found: !!r.found, session: r.session ?? null };
+  if (ai() === r.use) return;
+  setAi(r.use);
+  nameAi();
+  ghost.nameChanged();
+  document.getElementById('mapStart')?.remove(); // Drawn again below, with the other name
+  draw();
+}
+/** Which AI this project uses, read once; `askAi` reads or changes it again. */
+const loadAi = (): Promise<void> => (aiLoad ??= askAi().then(() => undefined));
+async function askAi(body?: { use?: Ai; setUp?: boolean }): Promise<string> {
+  try {
+    const r = await (await fetch('/api/ai', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})).json() as { ok?: boolean; hint?: string; use?: Ai };
+    takeAi(r);
+    return r.ok ? '' : r.hint ?? 'That did not work.';
+  } catch { return 'no project server'; }
+}
+
+/** The page's own words that name the AI, kept as they were written. */
+const NAMED = [...document.querySelectorAll<HTMLElement>('#versionNav, #draftNote, #btnGhost')].map((e) => ({ e, title: e.title, text: e.id === 'draftNote' ? e.textContent ?? '' : '' }));
+function nameAi(): void { for (const { e, title, text } of NAMED) { e.title = kt(title); if (text) e.textContent = kt(text); } }
+
+/** Kiro or Claude, where requests go. Only offered when Claude Code is on this computer. */
+function aiPick(): HTMLElement[] {
+  if (!aiNow || (!aiNow.found && ai() === 'kiro')) return [];
+  const s = document.createElement('select');
+  s.className = 'wsDestAi';
+  s.setAttribute('aria-label', 'Which AI takes the requests');
+  s.title = 'Which AI takes the requests from this page. Your own choice for this project; it is not shared with your team.';
+  for (const [v, t] of [['kiro', 'Kiro'], ['claude', 'Claude']] as const) { const o = document.createElement('option'); o.value = v; o.textContent = t; s.append(o); }
+  s.value = ai();
+  s.addEventListener('change', async () => {
+    const no = await askAi({ use: s.value as Ai });
+    if (no) { toast(no); s.value = ai(); return; }
+    refillRows();
+    if (sheetKind) void drawWorkSheet();
+  });
+  return [s];
+}
+
+function claudeRow(row: HTMLElement, where: HTMLElement, compact: boolean): void {
+  const now = aiNow;
+  where.title = '';
+  if (!now?.found) { where.textContent = compact ? 'not on this computer' : 'Claude Code was not found on this computer: install its VS Code extension.'; return; }
+  if (!now.setUp.claude) {
+    where.textContent = compact ? 'not set up here' : 'this project is not set up for it yet.';
+    const b = elt('button', 'wsDestShow wsDestStart', 'Set up for Claude') as HTMLButtonElement;
+    b.title = 'Adds Doppelgeist’s rules, hooks and tools for Claude Code: files in .claude/ and an entry in .mcp.json. What is there already stays.';
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      const no = await askAi({ setUp: true });
+      toast(no || 'Set up for Claude. Sessions you start from now on follow the architecture too.');
+      refillRows();
+    });
+    row.append(b);
+    if (!compact) row.append(elt('span', 'wsTrustNote', 'Adds rules, hooks and tools in .claude/ and .mcp.json.'));
+    return;
+  }
+  row.classList.add('found');
+  const s = now.session;
+  where.textContent = s?.state === 'asks' ? 'asks you something' : s?.state === 'works' ? 'is working' : s?.state === 'failed' ? 'stopped last time' : compact ? 'in a session' : 'in a session you can follow in Sessions.';
+  where.title = s?.ask ?? s?.note ?? 'Each request runs as a Claude Code session in this project’s folder. You see it, answer it and stop it in Sessions.';
+  if (s) { const b = elt('button', 'ghost wsDestShow', s.state === 'asks' ? 'Answer' : 'Show'); b.title = 'Open this session'; b.addEventListener('click', () => openSession(s.id)); row.append(b); }
+  if (cliTrustOn !== null) row.append(trustToggle(() => undefined));
+}
+
+/** A session, in the window's Sessions mode. Inside that window it opens it; on its own the page goes there. */
+function openSession(id: string): void {
+  if (window.parent !== window) window.parent.postMessage({ doppel: 'session', id }, '*');
+  else window.open(`./watch.html?ids=${encodeURIComponent(id)}`, 'doppel-session');
+}
+function offerSession(label: string): void {
+  const b = $('#btnRunSession');
+  b.textContent = label;
+  b.hidden = !aiNow?.session;
+}
+$('#btnRunSession').addEventListener('click', () => { if (aiNow?.session) openSession(aiNow.session.id); });
+
+/** Claude's session changed: the rows say so, and the banner when it needs you or has ended. */
+function claudeSays(s: ClaudeNow): void {
+  const was = aiNow?.session?.state;
+  if (aiNow) aiNow.session = { id: s.id, state: s.state, ask: s.ask, note: s.note };
+  refillRows();
+  const open = !$('#runBanner').hidden;
+  if (s.state === 'asks') { showRun(`Claude asks: ${s.ask ?? 'it needs you.'}`, false); offerSession('Answer'); }
+  else if (s.state === 'failed') { showRun(`Claude stopped: ${s.note ?? ''}`, false); offerSession('Open the session'); $('#runBanner').classList.add('failed'); }
+  else if (s.state === 'works') { if (open && was === 'asks') showRun('Claude is working.', true); if (open) offerSession('Watch it'); }
+  else if (open) { showRun('Claude has finished.', false); offerSession('Read its answer'); }
 }
 
 /**
@@ -11291,6 +11403,12 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
 let cliConfirmed: number | null = null;
 let cliWaiting: ((ok: boolean) => void) | null = null;
 async function ensureCli(): Promise<boolean> {
+  await loadAi();
+  if (ai() === 'claude') {
+    if (aiNow?.found && aiNow.setUp.claude) return true;
+    toast(aiNow?.found ? 'Set this project up for Claude first, beside where requests go.' : 'Claude Code was not found on this computer.');
+    return false;
+  }
   clisSeen = null;
   const { list, bridge, canStart } = await projectClis();
   if (!bridge) return true;
@@ -11337,7 +11455,7 @@ function showCliChooser(): void {
   hideCliChooser();
   const left = $('#ghostLeft');
   const card = elt('div', 'cliPick');
-  card.append(elt('div', 'gTitle', 'Kiro'), elt('div', 'gNote', 'Which Kiro CLI should take this request?'), destinationRow({ compact: true }));
+  card.append(elt('div', 'gTitle', aiName()), elt('div', 'gNote', kt('Which Kiro CLI should take this request?')), destinationRow({ compact: true }));
   left.append(card);
   left.classList.add('choosing');
   cliChooser = card;
@@ -11359,6 +11477,11 @@ function awaitReceipt(request: string, where: string, then: string, pressed = tr
   if (receipt) clearTimeout(receipt.timer);
   askedKiro = true;
   if (pressed) kiroWorkStarted();
+  if (ai() === 'claude') { // No typing into a window to wait for: it is a session of its own, which can be opened
+    receipt = null; if (kiroWork) kiroWork.confirmed = true;
+    showRun(`Sent to Claude. ${then}`, true); offerSession('Watch it');
+    return;
+  }
   // Only a Kiro CLI with Doppelgeist's agent says it took a request (bin/cli-hook.mjs). Kiro's chat
   // never does, so waiting for it would end in a warning about a CLI nobody used.
   if (/chat/i.test(where) && !/cli/i.test(where)) {
@@ -11369,7 +11492,7 @@ function awaitReceipt(request: string, where: string, then: string, pressed = tr
   showRun(`Typed into ${where}. Waiting for it to take the request…`, false);
   const timer = window.setTimeout(() => {
     if (receipt?.timer !== timer) return;
-    showRun(`Typed into ${where}, but it has not said it took the request. A Kiro CLI started without --agent doppel cannot say so: check its window. ${then}`, false);
+    showRun(kt`Typed into ${where}, but it has not said it took the request. A Kiro CLI started without --agent doppel cannot say so: check its window. ${then}`, false);
     receipt = null;
     kiroWorkEnded(); // it cannot say when it is done either: the window says the rest
   }, 30_000);
@@ -11430,7 +11553,7 @@ async function approveTicked(thenGenerate: boolean): Promise<void> {
   const stillMatch = Object.keys(codeMap?.unchanged ?? {}).map((t) => state.files.find((x) => isDiagram(x) && !x.platform && archPath(x.name).rel.replace(/\.md$/i, '') === t)).filter((x): x is OpenFile => !!x);
   const accepted: string[] = [];
   for (const x of stillMatch) if (await acceptStillMatches(x)) accepted.push(x.label);
-  toast(`${say('wrote', `${SPOOKY.sealed}: wrote`)} ${written.map((w) => `architecture/${w}`).join(', ')}${accepted.length ? `; Kiro said ${accepted.join(', ')} still match${accepted.length === 1 ? 'es' : ''}: accepted` : ''}`);
+  toast(`${say('wrote', `${SPOOKY.sealed}: wrote`)} ${written.map((w) => `architecture/${w}`).join(', ')}${accepted.length ? kt`; Kiro said ${accepted.join(', ')} still match${accepted.length === 1 ? 'es' : ''}: accepted` : ''}`);
   await reloadProject(false);
   // The approved views as files for other tools (.kiro/specs/architecture-export): after the approval is
   // written, never in its way.
@@ -11448,7 +11571,7 @@ async function sendGeneration(ids: string[]): Promise<void> {
     if (!data.ok) { toast(data.hint ?? 'could not send the request'); return; }
     closeWorkSheet();
     $('#runOutput').textContent = '';
-    awaitReceipt(data.request ?? '', data.where ?? 'the Kiro CLI', say('Watch it there and approve each step; press ⟳ here when it is done.', `${SPOOKY.conjuring} watch Kiro there and approve each step; press ⟳ here when it is done.`));
+    awaitReceipt(data.request ?? '', data.where ?? kt('the Kiro CLI'), say('Watch it there and approve each step; press ⟳ here when it is done.', kt`${SPOOKY.conjuring} watch Kiro there and approve each step; press ⟳ here when it is done.`));
   } catch {
     toast('could not reach the project server');
   }
@@ -11480,6 +11603,7 @@ function showRun(text: string, running: boolean) {
   banner.classList.toggle('done', false);
   banner.classList.toggle('failed', false);
   $('#runText').textContent = text;
+  $('#btnRunSession').hidden = true;
   $('#btnRunDetails').hidden = running || !$('#runOutput').textContent;
   $('#btnDismissRun').hidden = running;
 }
@@ -11542,22 +11666,22 @@ function drawMapStart(): void {
   card.append(
     elt('h2', '', say('This project has code, but no architecture yet', SPOOKY.emptyProject)),
     elt('div', 'mapStartFacts', `${files} code file${files === 1 ? '' : 's'} in ${where}`),
-    elt('p', '', 'Kiro reads the code and proposes what is there today: the platform, what runs where and what it is built with, '
+    elt('p', '', kt('Kiro reads the code and proposes what is there today: the platform, what runs where and what it is built with, ')
       + 'and the top level of the architecture, each block with its responsibility, the requirements it finds in the README or docs, and its code files. '
       + 'No code is changed.'),
     elt('p', 'mapStartNext', 'You review and approve it, and it becomes your baseline. Then right-click a block to map what is inside it from its code, or pick several at once.'),
     destinationRow(),
   );
   const acts = elt('div', 'mapStartActs');
-  const map = elt('button', 'primary', '✦ Map it with Kiro');
+  const map = elt('button', 'primary', kt('✦ Map it with Kiro'));
   map.addEventListener('click', async () => {
     map.setAttribute('disabled', '');
     try {
       const res = await fetch('/api/map-project', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cli: chosenCli ?? undefined }) });
       const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
-      if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); map.removeAttribute('disabled'); return; }
-      awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its map comes back here as a proposal to review.');
-      acts.replaceChildren(elt('span', 'mapStartBusy', say('Kiro is reading the code. The review opens here when its map is published.', `${SPOOKY.kiroWorking} The review opens here when its map is published.`)));
+      if (!data.ok) { toast(data.hint ?? kt('could not ask Kiro')); map.removeAttribute('disabled'); return; }
+      awaitReceipt(data.request ?? '', data.where ?? kt('Kiro'), 'Its map comes back here as a proposal to review.');
+      acts.replaceChildren(elt('span', 'mapStartBusy', say(kt('Kiro is reading the code. The review opens here when its map is published.'), `${kt(SPOOKY.kiroWorking)} The review opens here when its map is published.`)));
     } catch { toast('could not reach the project server'); map.removeAttribute('disabled'); }
   });
   const draft = elt('button', 'ghost', 'Draw it myself');
@@ -11574,6 +11698,7 @@ async function init() {
   // Opened by Show in architecture in the editor: the file it was asked about.
   void fetch('/api/reveal').then((r) => r.json()).then((r: { reveal?: { path: string } | null }) => { if (r.reveal) revealFile(r.reveal.path); }).catch(() => undefined);
   const pack = ghost.load(); // the project's pack: what the palette and the hints call each kind
+  void loadAi();
   void refreshKiroStatus(); // free, and decides what the Generate button is allowed to claim
   listenForProposals();
   void refreshPublishStatus();

@@ -20,6 +20,7 @@
  * architecture/.
  */
 import type { ElementKind, Model } from '../core/model.ts';
+import { ai, aiName, kt } from './ai-name.ts';
 import { KINDS, PACKS, firstSubtype, isPackId, kindLabel, type Pack, type PackId } from '../core/packs.ts';
 import {
   BATCH, PAUSE_MS, SESSION_LIMIT, alreadyAsked, dropBlocks, dueForCheck, emptyBudget, generateChoices, ghostId, isOpen,
@@ -384,12 +385,12 @@ export function createGhostMode(host: GhostHost) {
     const f = host.file();
     const d = host.draft();
     if (!f || !d) { say('Open a diagram to draw on first.'); return; }
-    if (asking) { say(`Kiro is still working on “${asking.label}”.`); return; }
+    if (asking) { say(kt`Kiro is still working on “${asking.label}”.`); return; }
     const sel = host.selected();
     const block = sel ? f.model.elements.find((e) => e.id === sel) : undefined;
-    if (kind === 'next' && !block) { say('Select a block first, then ask Kiro to propose what comes next.'); return; }
+    if (kind === 'next' && !block) { say(kt('Select a block first, then ask Kiro to propose what comes next.')); return; }
     const about = `${kind}:${f.name}:${kind === 'next' ? block!.id : ''}`;
-    if (alreadyAsked(budget, about)) { say('Nothing changed since Kiro last looked at this. No request sent.'); return; }
+    if (alreadyAsked(budget, about)) { say(kt('Nothing changed since Kiro last looked at this. No request sent.')); return; }
     const label = kind === 'next' ? `Next blocks from ${block!.name}`
       : kind === 'check' ? `Check ${budget.changed.length} changed blocks`
         : 'Review the diagram';
@@ -408,7 +409,7 @@ export function createGhostMode(host: GhostHost) {
     if (!(await host.ensureCli())) {
       asking = null;
       innerQueue.splice(0); // the blocks waiting their turn would wait for a CLI nobody chose
-      say('Kiro was not asked: no Kiro CLI to type into. Start or choose one under Kiro, then ask again.');
+      say(kt('Kiro was not asked: no Kiro CLI to type into. Start or choose one under Kiro, then ask again.'));
       host.redraw();
       return false;
     }
@@ -417,21 +418,21 @@ export function createGhostMode(host: GhostHost) {
       const res = await fetch('/api/ghost-ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const r = await res.json() as { ok?: boolean; saved?: boolean; where?: string; hint?: string; scope?: string };
       if (r.saved && !inner) host.draftSaved();
-      if (!r.ok) { asking = null; say(r.hint ?? 'Could not reach Kiro.'); host.redraw(); nextInner(); return false; }
+      if (!r.ok) { asking = null; say(r.hint ?? kt('Could not reach Kiro.')); host.redraw(); nextInner(); return false; }
       budget = spend(budget, about ?? `${kind}:${t.file}:${Date.now()}`);
       clearTimeout(pauseTimer);
       pauseAt = 0;
-      note = `Sent to ${r.where ?? 'Kiro'}: “${label}”.${r.scope ? ` Context: ${r.scope}.` : ''}`;
+      note = `Sent to ${r.where ?? kt('Kiro')}: “${label}”.${r.scope ? ` Context: ${r.scope}.` : ''}`;
       host.toast(note);
       clearTimeout(askTimer);
       // Asked for a block's behaviour, Kiro writes nothing when the views there already show it all,
       // and says so in its reply: that is an answer, not a silence.
       askTimer = window.setTimeout(() => stopWaiting(inner?.views
-        ? `Kiro drew no new behaviour view of ${label.replace(/^Behaviour of /, '')} in ${ASK_WAIT_MS / 60_000} minutes: its reply says whether the views there already show it all.`
-        : `Kiro has not changed the draft in ${ASK_WAIT_MS / 60_000} minutes. Check its window, then ask again.`), ASK_WAIT_MS);
+        ? kt`Kiro drew no new behaviour view of ${label.replace(/^Behaviour of /, '')} in ${ASK_WAIT_MS / 60_000} minutes: its reply says whether the views there already show it all.`
+        : kt`Kiro has not changed the draft in ${ASK_WAIT_MS / 60_000} minutes. Check its window, then ask again.`), ASK_WAIT_MS);
     } catch {
       asking = null;
-      say('No project server: Kiro cannot be asked from here.');
+      say(kt('No project server: Kiro cannot be asked from here.'));
       host.redraw();
       return false;
     }
@@ -443,7 +444,7 @@ export function createGhostMode(host: GhostHost) {
   async function sketch(brief: string) {
     const f = host.file();
     if (!f) return;
-    if (asking) { say(`Kiro is still working on “${asking.label}”.`); return; }
+    if (asking) { say(kt`Kiro is still working on “${asking.label}”.`); return; }
     const m = { ...f.model, brief: brief.trim() };
     host.setModel(m);
     const d = host.draft();
@@ -466,16 +467,16 @@ export function createGhostMode(host: GhostHost) {
     // Everything inside a block that opens into its diagram already: what is missing in there, not it again.
     if (deep !== undefined && e.detail && !force) {
       const n = deepen(f.name, id, deep);
-      say(n ? `Kiro draws what is still missing inside ${e.name}: ${n} block${n === 1 ? '' : 's'}, one at a time.` : `Everything inside ${e.name} is drawn already.`);
+      say(n ? kt`Kiro draws what is still missing inside ${e.name}: ${n} block${n === 1 ? '' : 's'}, one at a time.` : `Everything inside ${e.name} is drawn already.`);
       host.redraw();
       nextInner();
       return;
     }
-    if (asking?.inner?.parent === f.name && asking.inner.block === id) { say(`Kiro is already drawing inside ${e.name}.`); return; }
+    if (asking?.inner?.parent === f.name && asking.inner.block === id) { say(kt`Kiro is already drawing inside ${e.name}.`); return; }
     if (innerQueue.some((j) => j.parent === f.name && j.block === id)) { say(`${e.name} is already waiting its turn.`); return; }
     if (asking) {
       innerQueue.push({ parent: f.name, block: id, name: e.name, ...(force ? { force } : {}), ...(deep !== undefined ? { deep } : {}) });
-      say(`Queued: Kiro draws inside ${e.name} once it is done with “${asking.label}”.`);
+      say(kt`Queued: Kiro draws inside ${e.name} once it is done with “${asking.label}”.`);
       host.redraw();
       return;
     }
@@ -549,13 +550,13 @@ export function createGhostMode(host: GhostHost) {
     const head = div('gpHead');
     const title = span('gpTitle', '');
     const count = span('gpCount', '');
-    const stop = button('gpStop', '✕', 'Stop: the blocks still waiting are not asked, and Kiro is no longer waited for');
+    const stop = button('gpStop', '✕', kt('Stop: the blocks still waiting are not asked, and Kiro is no longer waited for'));
     stop.addEventListener('click', () => {
       const dropped = innerQueue.splice(0).length;
       run.started = 0;
       run.root = '';
       progEl.hidden = true;
-      if (asking?.inner) stopWaiting(`Stopped generating inside${dropped ? `: ${dropped} block${dropped === 1 ? '' : 's'} not asked` : ''}. What Kiro already drew stays to review.`);
+      if (asking?.inner) stopWaiting(kt`Stopped generating inside${dropped ? `: ${dropped} block${dropped === 1 ? '' : 's'} not asked` : ''}. What Kiro already drew stays to review.`);
       else say(`Stopped: ${dropped} block${dropped === 1 ? '' : 's'} not asked.`);
     });
     head.append(title, count, stop);
@@ -590,7 +591,7 @@ export function createGhostMode(host: GhostHost) {
       setText(gp.count, `${n} of ${n}`);
       gp.stop.hidden = true;
       setTrack(1, 0);
-      setText(gp.line, `Kiro answered ${n} request${n === 1 ? '' : 's'} in ${clock(Date.now() - run.since)}. Each drawing is a change to review.`);
+      setText(gp.line, kt`Kiro answered ${n} request${n === 1 ? '' : 's'} in ${clock(Date.now() - run.since)}. Each drawing is a change to review.`);
       progEl.hidden = false;
       clearTimeout(run.doneTimer);
       run.doneTimer = window.setTimeout(() => { progEl.hidden = true; progEl.classList.remove('done'); }, 6000);
@@ -610,8 +611,8 @@ export function createGhostMode(host: GhostHost) {
     setText(gp.count, `${done} of ${total} done`);
     gp.stop.hidden = false;
     setTrack(done / total, now ? 1 / total : 0);
-    setText(gp.line, now ? `Kiro: ${now.label} · ${clock(Date.now() - run.at)}`
-      : asking ? `Waiting for Kiro to finish “${asking.label}”` : 'Starting the next one…');
+    setText(gp.line, now ? kt`Kiro: ${now.label} · ${clock(Date.now() - run.at)}`
+      : asking ? kt`Waiting for Kiro to finish “${asking.label}”` : 'Starting the next one…');
     progEl.hidden = false;
   }
   setInterval(drawProgress, 500);
@@ -635,8 +636,8 @@ export function createGhostMode(host: GhostHost) {
   /** "Kiro working…", with a ✕ that stops waiting for it. */
   function working(text: string): HTMLElement {
     const w = span('gWorking');
-    const stop = button('gStop', '✕', 'Stop waiting for Kiro: nothing is undone, and you can ask again');
-    stop.addEventListener('click', () => stopWaiting('Stopped waiting for Kiro. Ask again when it is ready.'));
+    const stop = button('gStop', '✕', kt('Stop waiting for Kiro: nothing is undone, and you can ask again'));
+    stop.addEventListener('click', () => stopWaiting(kt('Stopped waiting for Kiro. Ask again when it is ready.')));
     w.append(text, stop);
     return w;
   }
@@ -661,8 +662,8 @@ export function createGhostMode(host: GhostHost) {
     const anyCode = choice.anyCode;
     const box = div('gPick');
     box.setAttribute('role', 'dialog');
-    box.append(div('gPickHead', 'Generate with Kiro'),
-      div('gPickSub', anyCode ? 'Kiro maps what is inside each from its code, one block at a time.' : 'Kiro draws what is inside each, one block at a time.'));
+    box.append(div('gPickHead', kt('Generate with Kiro')),
+      div('gPickSub', anyCode ? kt('Kiro maps what is inside each from its code, one block at a time.') : kt('Kiro draws what is inside each, one block at a time.')));
     const boxes: Array<{ id: string; cb: HTMLInputElement }> = [];
     const allRow = document.createElement('label');
     allRow.className = 'gPickRow gPickAll';
@@ -714,7 +715,7 @@ export function createGhostMode(host: GhostHost) {
       const ids = boxes.filter((b) => b.cb.checked).map((b) => b.id);
       closeInnerPicker();
       for (const id of ids) drawInside(id, redo.checked, deep.checked ? 0 : undefined);
-      if (ids.length > 1) say(`Kiro draws inside ${ids.length} blocks, one at a time.`);
+      if (ids.length > 1) say(kt`Kiro draws inside ${ids.length} blocks, one at a time.`);
     });
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); closeInnerPicker(); } ev.stopPropagation(); });
     const acts = div('gPickActs');
@@ -753,7 +754,7 @@ export function createGhostMode(host: GhostHost) {
       // One ask for what comes next: Kiro adds up to three blocks, with their links.
       items.push(['Propose next blocks', 'K', () => void ask('next')],
         e.detail ? [/\.(state|seq|activity)$/.test(e.detail) ? 'Open behaviour view' : 'Open inner diagram', '▸', () => host.openInner(e.detail!), true]
-          : [host.innerKind(e.id) === 'behaviour' ? 'Generate behaviour views' : 'Generate inner diagram', '✦ Kiro', () => drawInside(e.id), true],
+          : [host.innerKind(e.id) === 'behaviour' ? 'Generate behaviour views' : 'Generate inner diagram', kt('✦ Kiro'), () => drawInside(e.id), true],
         // Everything else Kiro can draw inside (several blocks, all levels, again over what is there) is one
         // dialog, its choices said there: four items here (regenerate, what is missing, all of it again,
         // several) read as four different things to choose between before knowing what each did.
@@ -766,7 +767,7 @@ export function createGhostMode(host: GhostHost) {
         [e.status === 'approved' || e.status === 'modified' ? 'Delete (taken out on Approve)' : 'Delete', 'Del', () => deleteBlock(e.id)]);
     } else {
       if (clip) items.push([`Paste ${clip.name}`, 'Ctrl+V', () => { pointer = { x: ev.clientX, y: ev.clientY, at: Date.now() }; paste(); }]);
-      items.push(['Ask Kiro for a review', 'R', () => void ask('review')],
+      items.push([kt('Ask Kiro for a review'), 'R', () => void ask('review')],
         ['Generate…', 'options', () => openInnerPicker(), true]);
     }
     menu.replaceChildren(...items.map((it) => {
@@ -884,7 +885,7 @@ export function createGhostMode(host: GhostHost) {
     editing = { id, fresh, kind: e.kind, ...(e.subtype ? { subtype: e.subtype } : {}) };
     const g = ghostAt(f.name, id);
     editor.replaceChildren();
-    editor.append(div(`gEdHead${g ? ' kiro' : ''}`, g ? '✦ Kiro · edit before keeping' : fresh ? 'Name the new block' : 'Edit block'));
+    editor.append(div(`gEdHead${g ? ' kiro' : ''}`, g ? kt('✦ Kiro · edit before keeping') : fresh ? 'Name the new block' : 'Edit block'));
     const input = document.createElement('input');
     input.type = 'text';
     input.value = e.name;
@@ -1028,7 +1029,7 @@ export function createGhostMode(host: GhostHost) {
     const f = host.file();
     const ghosts = f ? openUnits(f.name).length : 0;
     // Draw and Kiro share one tab for now: the elements first, Kiro under them.
-    host.tabs.replaceChildren(...([['files', 'Files'], ['draw', 'Draw · Kiro']] as Array<[Tab, string]>).map(([id, text]) => {
+    host.tabs.replaceChildren(...([['files', 'Files'], ['draw', kt('Draw · Kiro')]] as Array<[Tab, string]>).map(([id, text]) => {
       const b = button(`lTab${id !== 'files' ? ' g' : ''}${tab === id ? ' on' : ''}`, text);
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(tab === id));
@@ -1097,15 +1098,15 @@ export function createGhostMode(host: GhostHost) {
     const f = host.file();
     kiroPane.replaceChildren();
     if (tab !== 'draw') return;
-    if (!f) { kiroPane.append(div('gEmpty', 'Kiro suggests blocks for a diagram you can draw on. Open one from Files, or start a new one.')); return; }
+    if (!f) { kiroPane.append(div('gEmpty', kt('Kiro suggests blocks for a diagram you can draw on. Open one from Files, or start a new one.'))); return; }
     // Kiro, compact: where requests go, how often it is asked, what it has cost, and the asks.
     cliRowEl ??= host.cliRow();
-    kiroPane.append(div('gTitle', 'Kiro'), cliRowEl);
+    kiroPane.append(div('gTitle', aiName()), cliRowEl);
     const seg = div('gSeg');
     seg.setAttribute('role', 'radiogroup');
     seg.setAttribute('aria-label', 'Suggestion mode');
     for (const [m, text] of [['auto', 'Auto'], ['manual', 'Manual']] as const) {
-      const b = button('', text, MODE_NOTE[m]);
+      const b = button('', text, kt(MODE_NOTE[m]));
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(mode === m));
       b.addEventListener('click', () => {
@@ -1116,17 +1117,17 @@ export function createGhostMode(host: GhostHost) {
       });
       seg.append(b);
     }
-    const modeNote = div('gNote', MODE_SHORT[mode]);
-    modeNote.title = MODE_NOTE[mode];
+    const modeNote = div('gNote', kt(MODE_SHORT[mode]));
+    modeNote.title = kt(MODE_NOTE[mode]);
     kiroPane.append(seg, modeNote);
 
     // The budget on one line: calls against the session guide, and what the next check waits for.
     const meter = div('gBudget');
-    meter.title = `Kiro calls this session, against a guide of ${SESSION_LIMIT}. An explicit ask is always sent.`;
+    meter.title = kt`Kiro calls this session, against a guide of ${SESSION_LIMIT}. An explicit ask is always sent.`;
     const line = div('gBl');
     const calls = span('');
     calls.append('Calls ', bold(`${budget.calls}/${SESSION_LIMIT}`));
-    line.append(calls, asking ? working('Kiro working…') : span('gBlNext', mode === 'auto' && pauseAt ? `check in ${Math.max(0, Math.ceil((pauseAt - Date.now()) / 1000))} s`
+    line.append(calls, asking ? working(kt('Kiro working…')) : span('gBlNext', mode === 'auto' && pauseAt ? `check in ${Math.max(0, Math.ceil((pauseAt - Date.now()) / 1000))} s`
         : mode === 'auto' ? `${Math.min(budget.changed.length, BATCH)}/${BATCH} changes`
           : `${budget.changed.length} changed`));
     const barEl = div('gBar');
@@ -1137,10 +1138,10 @@ export function createGhostMode(host: GhostHost) {
     kiroPane.append(meter);
 
     const asks = div('gAsks2');
-    const askNext = button('gBtn', '', 'Kiro proposes up to 3 blocks that come next from the selected block, with their links (K)');
+    const askNext = button('gBtn', '', kt('Kiro proposes up to 3 blocks that come next from the selected block, with their links (K)'));
     askNext.append(span('', 'Propose next blocks'), kbd('K'));
     askNext.addEventListener('click', () => void ask('next'));
-    const askReview = button('gBtn', '', 'Ask Kiro to review this diagram (R)');
+    const askReview = button('gBtn', '', kt('Ask Kiro to review this diagram (R)'));
     askReview.append(span('', 'Review'), kbd('R'));
     askReview.addEventListener('click', () => void ask('review'));
     asks.append(askNext, askReview);
@@ -1157,7 +1158,7 @@ export function createGhostMode(host: GhostHost) {
       const card = div('gHistCard');
       const kept = u.blocks.filter((b) => b.state === 'kept').length;
       const t = div('gHistTop');
-      t.append(span('gPill', `✦ Kiro · ${u.id}`), bold(u.title), span('gWhy', `kept ${kept} of ${u.blocks.length}`));
+      t.append(span('gPill', kt`✦ Kiro · ${u.id}`), bold(u.title), span('gWhy', `kept ${kept} of ${u.blocks.length}`));
       card.append(t);
       for (const b of u.blocks) {
         const li = div(`gHistItem ${b.state}`);
@@ -1182,12 +1183,12 @@ export function createGhostMode(host: GhostHost) {
     // The brief, in a line: what the diagram is for. Opens it to read or change.
     if (f.model.brief || f.model.elements.length) {
       const first = f.model.brief?.split('\n').find(Boolean) ?? '';
-      const chip = button('gBrief', '', f.model.brief ? `Brief:\n${f.model.brief}\n\nClick to edit it` : 'Write down what this diagram is for: Kiro reads it with every request');
+      const chip = button('gBrief', '', f.model.brief ? `Brief:\n${f.model.brief}\n\nClick to edit it` : kt('Write down what this diagram is for: Kiro reads it with every request'));
       chip.append(bold('Brief'), span('gBriefText', first || '+ add'));
       chip.addEventListener('click', () => { editingBrief = true; redrawUi(); });
       host.head.append(chip);
     }
-    if (asking) host.head.append(working(asking.inner ? `✦ Drawing ${asking.inner.views ? 'the behaviour of' : 'inside'} ${asking.label.replace(/^(Inside|Behaviour of) /, '')}` : '✦ Kiro is working…'));
+    if (asking) host.head.append(working(asking.inner ? `✦ Drawing ${asking.inner.views ? 'the behaviour of' : 'inside'} ${asking.label.replace(/^(Inside|Behaviour of) /, '')}` : kt('✦ Kiro is working…')));
     // Deleting the draft, asked here rather than in a dialog: a new diagram is gone with it; a
     // working copy only takes the changes away, and the approved diagram shows again as it was.
     const what = s.renamable ? 'Delete draft' : 'Discard changes';
@@ -1237,7 +1238,7 @@ export function createGhostMode(host: GhostHost) {
       const open = openUnits(f.name);
       const many = pendingOf(u).length > 1;
       const first = pendingOf(u)[0]!;
-      line.append(span('gPill', `✦ Kiro · ${u.id}`),
+      line.append(span('gPill', kt`✦ Kiro · ${u.id}`),
         bold(many ? u.title : `${kindLabel(pack, first.kind, first.subtype)} · ${first.name}`),
         span('gWhy', many ? u.why : first.why || u.why));
       host.hud.append(line);
@@ -1255,7 +1256,7 @@ export function createGhostMode(host: GhostHost) {
       host.hud.append(keys);
       return;
     }
-    if (asking) line.append(span('gPill', '✦ Kiro'), span('gWhy', `Working on “${asking.label}”. Its answer appears here as ghosts.`), working(''));
+    if (asking) line.append(span('gPill', kt('✦ Kiro')), span('gWhy', `Working on “${asking.label}”. Its answer appears here as ghosts.`), working(''));
     else if (!f.model.elements.length) line.append(span('gWhy', 'Drag an element from Draw onto the canvas, or press 1–6 and click the canvas, to start drawing.'));
     else line.append(span('gWhy', mode === 'manual'
       ? "Manual: right-click a block and choose Propose next blocks. Drag from one of a block's dots to link it."
@@ -1285,8 +1286,8 @@ export function createGhostMode(host: GhostHost) {
     const sketching = asking?.file === f.name && !asking.inner;
     card.append(div('gStartTitle', editingBrief && !fresh ? 'What is this diagram for?' : 'What are you building?'),
       div('gStartSub', fresh
-        ? 'Jot the idea down first, in any order. Kiro turns it into numbered requirements and sketches the top level from them, as ghosts you keep or drop, as Spec mode would. The brief stays with the draft, so later requests use it too.'
-        : 'The brief is kept in the draft, and Kiro reads it with every request.'));
+        ? kt('Jot the idea down first, in any order. Kiro turns it into numbered requirements and sketches the top level from them, as ghosts you keep or drop, as Spec mode would. The brief stays with the draft, so later requests use it too.')
+        : kt('The brief is kept in the draft, and Kiro reads it with every request.')));
     const text = document.createElement('textarea');
     text.className = 'gStartText';
     text.rows = 7;
@@ -1305,9 +1306,9 @@ export function createGhostMode(host: GhostHost) {
       chips.append(b);
     }
     const row = div('gStartRow');
-    if (sketching) row.append(working('✦ Kiro is sketching from your brief…'));
+    if (sketching) row.append(working(kt('✦ Kiro is sketching from your brief…')));
     else {
-      const go = button('gStartGo', '✦ Sketch with Kiro', 'Kiro writes the requirements from this brief and sketches the top level: up to 10 blocks (8 or fewer is best), each with the requirements it serves');
+      const go = button('gStartGo', kt('✦ Sketch with Kiro'), kt('Kiro writes the requirements from this brief and sketches the top level: up to 10 blocks (8 or fewer is best), each with the requirements it serves'));
       go.addEventListener('click', () => {
         if (!text.value.trim()) { say('Write a line or two first.'); text.focus(); return; }
         void sketch(text.value);
@@ -1550,7 +1551,7 @@ export function createGhostMode(host: GhostHost) {
         const who = asking.label.replace(/^Behaviour of /, '');
         asking = null;
         host.viewsDrawn(inner.parent, inner.block, got);
-        note = `Kiro drew the behaviour of ${who}: ${got.map((n) => (n.split('/').pop() ?? n).replace(/\.md$/, '')).join(', ')}.`;
+        note = kt`Kiro drew the behaviour of ${who}: ${got.map((n) => (n.split('/').pop() ?? n).replace(/\.md$/, '')).join(', ')}.`;
         host.toast(note);
         nextInner();
         return;
@@ -1563,7 +1564,7 @@ export function createGhostMode(host: GhostHost) {
         if (said(f.model) !== said(asking.before)) {
           const was = asking.inner;
           if (was?.deep !== undefined) queueInside(f.name, f.model, was.deep + 1, !!was.force);
-          stopWaiting(was?.force ? `Kiro redrew inside ${was.name.split('/').pop()}.` : 'Kiro changed the draft but proposed no new blocks.');
+          stopWaiting(was?.force ? kt`Kiro redrew inside ${was.name.split('/').pop()}.` : kt('Kiro changed the draft but proposed no new blocks.'));
         }
         return;
       }
@@ -1574,9 +1575,9 @@ export function createGhostMode(host: GhostHost) {
       // understanding of the code against: its blocks are kept as they come (and can be opened for their own
       // behaviour at once). Only blocks drawn from an idea, with no code behind them, wait for a decision.
       const mapped = !!inner?.mapped;
-      note = inner ? (mapped ? `Kiro mapped ${u.blocks.length} block(s) inside ${u.title.replace(/^Inside /, '')} from its code: open it to check them.`
-        : `Kiro drew ${u.blocks.length} block(s) inside ${u.title.replace(/^Inside /, '')}: open it to keep or drop them.`)
-        : `Kiro proposed ${u.blocks.length} block(s): ${u.title}.`;
+      note = inner ? (mapped ? kt`Kiro mapped ${u.blocks.length} block(s) inside ${u.title.replace(/^Inside /, '')} from its code: open it to check them.`
+        : kt`Kiro drew ${u.blocks.length} block(s) inside ${u.title.replace(/^Inside /, '')}: open it to keep or drop them.`)
+        : kt`Kiro proposed ${u.blocks.length} block(s): ${u.title}.`;
       addUnit(f.name, u);
       if (mapped) setUnit(f.name, keepBlocks(f.model, u).unit); // kept, in the history
       else focus.set(f.name, u.id);
@@ -1611,12 +1612,12 @@ export function createGhostMode(host: GhostHost) {
       const t = Date.parse(at);
       const mine = asking;
       if (!mine?.tookAt || !Number.isFinite(t) || t < mine.tookAt) return;
-      const said = reply ? ` Kiro said: “${reply.length > 160 ? `${reply.slice(0, 157)}…` : reply}”` : ' Its reply in the CLI window says why.';
+      const said = reply ? kt` Kiro said: “${reply.length > 160 ? `${reply.slice(0, 157)}…` : reply}”` : ai() === 'claude' ? ' Its reply in Sessions says why.' : ' Its reply in the CLI window says why.';
       window.setTimeout(() => {
         if (asking !== mine) return; // the answer came, or the ask was stopped or replaced
         const why = mine.inner?.views
-          ? mine.inner.force ? `Kiro finished and left the behaviour views of ${mine.label.replace(/^Behaviour of /, '')} as they were.${said}` : `Kiro finished and drew no new behaviour view of ${mine.label.replace(/^Behaviour of /, '')}.${said}`
-          : `Kiro finished without adding anything to “${mine.label}”.${said}`;
+          ? mine.inner.force ? kt`Kiro finished and left the behaviour views of ${mine.label.replace(/^Behaviour of /, '')} as they were.${said}` : kt`Kiro finished and drew no new behaviour view of ${mine.label.replace(/^Behaviour of /, '')}.${said}`
+          : kt`Kiro finished without adding anything to “${mine.label}”.${said}`;
         stopWaiting(why);
         host.toast(why);
       }, 4000);
@@ -1688,6 +1689,9 @@ export function createGhostMode(host: GhostHost) {
 
     /** Any press on the canvas: the reviewer is still working, so a waiting check waits longer. */
     /** The Kiro CLIs changed, or one waits to be confirmed: the Kiro section is shown and drawn again. */
+    /** The AI is another one now: what is on screen names it. */
+    nameChanged() { redrawUi(); },
+
     cliChanged() {
       cliRowEl = null;
       tab = 'draw';

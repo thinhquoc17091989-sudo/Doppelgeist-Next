@@ -113,6 +113,13 @@ if (process.argv[2] === 'cli-hooks') {
   process.exit(0);
 }
 
+if (process.argv[2] === 'init' && process.argv.includes('--claude')) {
+  // The same for Claude Code; Kiro's files stay as they are.
+  const { initClaude } = await import('./init-claude.mjs');
+  reportInit(initClaude(projectRoot, PACKAGE_DIR), 'Claude');
+  process.exit(0);
+}
+
 if (process.argv[2] === 'init') {
   reportInit(runInit(projectRoot, PACKAGE_DIR));
   process.exit(0);
@@ -126,7 +133,7 @@ if (projectRoot === PACKAGE_DIR) {
 
 // Say plainly what is and is not there, rather than opening a page that looks broken.
 const hasArch = existsSync(resolve(projectRoot, 'architecture'));
-const hasKiro = existsSync(resolve(projectRoot, '.kiro'));
+const hasKiro = existsSync(resolve(projectRoot, '.kiro')) || existsSync(resolve(projectRoot, '.claude', 'doppel'));
 if (!hasArch) console.log('  note: no architecture/ folder here yet — approve something and Doppelgeist will create it.');
 if (!hasKiro) console.log('  note: no .kiro/ folder here yet — Kiro will not have steering or hooks for this project.');
 

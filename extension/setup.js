@@ -33,7 +33,9 @@ function isSetUp(root) {
     hooks = fs.readdirSync(hooksDir).some((f) => read(path.join(hooksDir, f)).toLowerCase().includes('doppel')
       || /(import-design|open-review|update-trace|check-drift)/.test(read(path.join(hooksDir, f))));
   } catch { /* no hooks folder */ }
-  return { ready: mcp && steering, mcp, steering, hooks };
+  // Claude Code has its own copy of the same setup (bin/init-claude.mjs); either makes a project ready.
+  const claude = exists(path.join(root, '.claude', 'doppel', 'architecture.md')) && read(path.join(root, '.mcp.json')).includes('doppel-drift');
+  return { ready: (mcp && steering) || claude, kiro: mcp && steering, claude, mcp, steering, hooks };
 }
 
 /**
@@ -101,13 +103,13 @@ function saidDir(doppelDir, home = require('os').homedir()) {
 }
 
 /** The launcher and its where.json, written where they differ from this version's; returns those written. */
-function installLauncher(root, doppelDir, home) {
+function installLauncher(root, doppelDir, home, dir = '.kiro/doppel') {
   // Doppelgeist's own repo runs its own code: its where.json says "." and is committed so. Rewritten to
   // the installed copy each time Kiro opened it, it showed as changed in git with nothing done.
   const ownRepo = fs.existsSync(path.join(root, 'bin', 'project-run.mjs')) && fs.existsSync(path.join(root, 'extension', 'setup.js'));
   const files = [
-    [RUN_REL, read(path.join(doppelDir, 'bin', 'project-run.mjs'))],
-    ...(ownRepo ? [] : [['.kiro/doppel/where.json', `${JSON.stringify({ dir: saidDir(doppelDir, home) }, null, 2)}\n`]]),
+    [`${dir}/run.mjs`, read(path.join(doppelDir, 'bin', 'project-run.mjs'))],
+    ...(ownRepo ? [] : [[`${dir}/where.json`, `${JSON.stringify({ dir: saidDir(doppelDir, home) }, null, 2)}\n`]]),
   ];
   const written = [];
   for (const [rel, text] of files) {
@@ -135,6 +137,7 @@ function refreshPaths(root, doppelDir, home) {
     if (after && after !== before) { fs.writeFileSync(file, after, 'utf8'); changed.push(file); }
   }
   if (files.some((f) => read(f).includes(RUN_REL))) changed.push(...installLauncher(root, doppelDir, home));
+  if (exists(path.join(root, '.claude', 'doppel', 'run.mjs'))) changed.push(...installLauncher(root, doppelDir, home, '.claude/doppel'));
   for (const f of repoint(files, doppelDir)) if (!changed.includes(f)) changed.push(f);
   return changed.map((f) => path.relative(root, f).replace(/\\/g, '/'));
 }

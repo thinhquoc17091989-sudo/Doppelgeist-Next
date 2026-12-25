@@ -8,7 +8,7 @@ import type { Element, Model } from './model.ts';
 import { describeChange, type VersionChange } from './changes.ts';
 
 export interface Recorded {
-  at: string; text: string; why?: string; request?: string;
+  at: string; text: string; why?: string; by?: string; request?: string;
   /** Who approved it, and when, and the commit the code was at then (dev/history.mjs, markApproved). */ approved?: { by?: string; at: string; head?: string };
   /** The commit the code was at when it was recorded, where there is git. */ head?: string;
   /** The code moved forward inside the version: built by Generate, or confirmed by "Looks the same". */

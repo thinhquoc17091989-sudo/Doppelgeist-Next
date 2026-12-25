@@ -54,5 +54,5 @@ const tell = (): void => frame?.contentWindow?.postMessage({ doppel: 'full', on:
 function setFull(on: boolean): void { if (full === on || (on && !frame)) return; full = on; document.body.classList.toggle('full', on); $('out').hidden = !on; tell(); if (on) $('out').focus(); }
 $('out').onclick = () => setFull(false);
 window.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; if (full) setFull(false); else if (own || key) toMaps(); });
-window.addEventListener('message', (e) => { if (!frame || e.source !== frame.contentWindow) return; const d = (e.data as { doppel?: string } | null)?.doppel; if (d === 'back') setFull(false); else if (d === 'maps') toMaps(); });
+window.addEventListener('message', (e) => { if (!frame || e.source !== frame.contentWindow) return; const m = e.data as { doppel?: string; id?: unknown } | null, d = m?.doppel; if (d === 'session' && /^[\w-]{8,64}$/.test(String(m!.id))) openWatch(String(m!.id), toast); else if (d === 'back') setFull(false); else if (d === 'maps') toMaps(); });
 draw(); void poll();

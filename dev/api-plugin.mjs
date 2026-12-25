@@ -34,6 +34,9 @@ import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.
 import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
 import { ghostsApi } from './ghosts.mjs';
+import { claudeFor } from './ask-claude.mjs';
+import { findClaude } from './chat.mjs';
+import { aiOf, chooseAi, forClaude, setUpFor } from '../bin/which-ai.mjs';
 import { cleanArchitecture } from '../bin/clean-architecture.mjs';
 import { EXPORT_REL, writeExport } from './export.mjs';
 import { publishDefaults, publishSettings, readPublishSettings, savePublishSettings, whereLink, whereOf } from '../publish/settings.mjs';
@@ -247,6 +250,7 @@ function changedBlocks(blocks) {
 export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, onOpenDiff = null, onShowFolder = null,
   toRunningCli = process.platform === 'win32' ? sendToRunningCli : null,
   clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null,
+  claude = null,
   // Tests only: publish without a child process, and twg as a function (publish/job.mjs, publish/confluence.mjs).
   publishLaunch = null, publishRunner = null } = {}) {
   // Looking takes PowerShell a few seconds; a page asking again within a few seconds gets the
@@ -258,6 +262,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   };
   /** The command that starts a Kiro CLI for this project: with Doppelgeist's agent when it is set up. */
   const startCommand = () => `kiro-cli chat${existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : ''}${cliTrust(root) ? ` ${TRUST_TOOLS}` : ''}`;
+  /** Requests that go to Claude instead (bin/which-ai.mjs). `tellPage` is set once the server runs. */
+  let tellPage = () => {};
+  const toClaude = claudeFor(root, { claude, tell: (s) => tellPage({ type: 'claude', ...s }), auto: () => cliTrust(root) });
   /**
    * Hands a request to Kiro: through the IDE when there is one (it knows the terminals and the
    * chat), else straight into the Kiro CLI running in this project, in whatever window that is.
@@ -265,7 +272,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   async function deliver(plan) {
     // A request for a design change is kept with the version it leads to (dev/history.mjs);
     // one to generate code (it names blocks) leads to none.
-    if (!plan.ids?.length) noteRequest(root, plan.request);
+    const ai = aiOf(root);
+    if (!plan.ids?.length) noteRequest(root, plan.request, ai === 'claude' ? 'Claude' : undefined);
+    if (ai === 'claude') return toClaude.send(plan.request);
     if (onGenerate) return { where: (await onGenerate({ ...plan, root })) ?? 'Kiro' };
     // A quiet request (Draw mode's) is typed in without bringing the CLI's window to the front.
     const cli = toRunningCli ? await toRunningCli(root, plan.request, plan.cliPid, !plan.quiet) : null;
@@ -531,6 +540,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       + 'its code wrapped in @doppel:begin and @doppel:end markers naming the block and its requirements, '
       + 'and each block recorded with the update-trace script when its files are written.';
     const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
+    if (aiOf(root) === 'claude') return { ids, request: forClaude(request), command: `claude "${forClaude(request)}"` };
     return { ids, request, command: `kiro-cli chat${agent} "${request}"` };
   }
 
@@ -815,6 +825,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       // server stops. Without this the handles keep the process alive -- which showed up as
       // vitest reporting "something prevents 2 Vite servers from exiting".
       const cleanup = () => {
+        toClaude.close();
         clearTimeout(settle);
         clearTimeout(draftSettle);
         clearTimeout(draftsSettle);
@@ -844,6 +855,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         const payload = `data: ${JSON.stringify(e)}\n\n`;
         for (const c of clients) { try { c.write(payload); } catch { clients.delete(c); } }
       };
+      tellPage = emitAll;
       const jobs = publishJobs({ emit: emitAll, ...(publishLaunch ? { launch: publishLaunch } : {}) });
 
       // DOPPEL_TIMING=1: how long each API request took, to stderr. Opening the review and Approve felt slow
@@ -1232,7 +1244,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               const r = await deliver(plan);
               return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
             } catch (err) {
-              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach ${aiOf(root) === 'claude' ? 'Claude' : 'Kiro'}: ${String(err?.message ?? err)}` });
             }
           }
           if (req.url === '/api/ask-update' && req.method === 'POST') {
@@ -1280,7 +1292,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               const r = await deliver(plan);
               return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
             } catch (err) {
-              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach ${aiOf(root) === 'claude' ? 'Claude' : 'Kiro'}: ${String(err?.message ?? err)}` });
             }
           }
           // A Draw mode draft, saved as it is drawn.
@@ -1411,7 +1423,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               const r = await deliver(plan);
               return sendJson(res, 200, { ok: !!r.where, saved: true, scope, ...plan, ...r });
             } catch (err) {
-              return sendJson(res, 200, { ok: false, saved: true, scope, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+              return sendJson(res, 200, { ok: false, saved: true, scope, ...plan, hint: `Could not reach ${aiOf(root) === 'claude' ? 'Claude' : 'Kiro'}: ${String(err?.message ?? err)}` });
             }
           }
           if (req.url === '/api/kiro-clis' && req.method === 'GET') {
@@ -1436,6 +1448,18 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (!m.elements.some((e) => e.id === id)) return sendJson(res, 200, { ok: false, error: 'no such block' });
             writeFileSync(abs, print(setDetail(m, id, detail)), 'utf8');
             return sendJson(res, 200, { ok: true });
+          }
+          // Which AI takes this project's requests, and setting the project up for Claude (bin/init-claude.mjs).
+          if (req.url === '/api/ai' && (req.method === 'GET' || req.method === 'POST')) {
+            const origin = req.headers.origin;
+            if (origin && origin !== `http://${req.headers.host}`) return sendJson(res, 403, { ok: false, hint: 'Only the review page itself can do this.' });
+            let failed = [];
+            if (req.method === 'POST') {
+              const body = JSON.parse((await readBody(req)) || '{}');
+              if (body.setUp === true) failed = (await import('../bin/init-claude.mjs')).initClaude(root, PACKAGE_DIR).failed;
+              if (body.use === 'kiro' || body.use === 'claude') chooseAi(root, body.use);
+            }
+            return sendJson(res, 200, { ok: !failed.length, ...(failed.length ? { hint: failed.join(' ') } : {}), use: aiOf(root), setUp: setUpFor(root), found: !!(claude ?? [findClaude()])[0], session: toClaude.now() });
           }
           // Whether a Kiro CLI Doppelgeist starts lets Kiro read, write and run commands without asking.
           if (req.url === '/api/cli-trust' && req.method === 'GET') return sendJson(res, 200, { ok: true, on: cliTrust(root), tools: TRUST_TOOLS });
@@ -1480,7 +1504,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map((x) => String(x)).filter((x) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(x)))];
             if (!ids.length) { sendJson(res, 200, { ok: false, hint: 'Nothing to generate: every approved block already has code that matches it.' }); return; }
             const plan = { ...generationPlan(ids), cliPid: Number(body.cli) || undefined };
-            const canSend = !!onGenerate || !!toRunningCli;
+            const canSend = !!onGenerate || !!toRunningCli || aiOf(root) === 'claude';
             if (!body.send) { sendJson(res, 200, { ok: true, ...plan, viaTerminal: canSend }); return; }
             try {
               const r = await deliver(plan);
@@ -1488,7 +1512,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               if (r.where) noteBuild(root, ids);
               sendJson(res, 200, { ok: !!r.where, ...plan, viaTerminal: canSend, ...r });
             } catch (err) {
-              sendJson(res, 200, { ok: false, ...plan, viaTerminal: canSend, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+              sendJson(res, 200, { ok: false, ...plan, viaTerminal: canSend, hint: `Could not reach ${aiOf(root) === 'claude' ? 'Claude' : 'Kiro'}: ${String(err?.message ?? err)}` });
             }
             return;
           }
@@ -1593,7 +1617,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               const r = await deliver(plan);
               return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
             } catch (err) {
-              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach ${aiOf(root) === 'claude' ? 'Claude' : 'Kiro'}: ${String(err?.message ?? err)}` });
             }
           }
           // The spec design Kiro did not send for review: whether there is one, and the reviewer's
@@ -1623,7 +1647,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               const r = await deliver(plan);
               sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
             } catch (err) {
-              sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+              sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach ${aiOf(root) === 'claude' ? 'Claude' : 'Kiro'}: ${String(err?.message ?? err)}` });
             }
             return;
           }

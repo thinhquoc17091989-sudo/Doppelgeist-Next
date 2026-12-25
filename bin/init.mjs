@@ -57,16 +57,18 @@ export const GITIGNORE_BLOCK = `${GITIGNORE_MARK} (caches, the last request, ske
 .doppel/spec-import.json
 .doppel/pending-build.json
 .doppel/cli-trust.json
+.doppel/ai.json
 .doppel/layout-auto/
 .doppel/export/
 .doppel/publish-log.json
 drafts/
 .kiro/**/*.bak
 .kiro/**/*.bak.*
+.claude/doppel/*.bak
 `;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
-const STEERING = `---
+export const STEERING = `---
 inclusion: always
 ---
 <!-- doppel-steering: ${STEERING_VERSION} -->
@@ -500,33 +502,18 @@ whose kind or responsibility is vague gets approved as a vague element.
 `;
 
 
-export function runInit(projectRoot, packageDir) {
-  const created = [];
-  const skipped = [];
-  const merged = [];
-  const failed = [];
-  const updated = [];
-  // Clear first, so the starter proposals.md and architecture/ below are written into a
-  // project with no leftover demo content rather than alongside it.
+/** What the AI is told when an approved architecture file changed: where its rules are, and the script that records a block. */
+export const architectureChanged = (rules, updateJs) =>
+  `An approved architecture file under architecture/ changed. Read ${rules} and the changed file. ` +
+  'For each approved element that is new or whose block changed, generate or update its code and its test, ' +
+  'built with the technology of its box in architecture/platform.md (TypeScript in src/ and test/ when there is none), ' +
+  'wrapped in the @doppel:begin and @doppel:end markers the steering describes. ' +
+  'Do not touch unchanged elements. After writing each element\'s files, run ' +
+  `\`node ${updateJs} <element-id>\` to record it — never hand-write a trace.json row, its hash must come from that script. ` +
+  'Then call the check_drift MCP tool and fix anything it reports.';
 
-  const write = (relPath, contents) => {
-    const abs = join(projectRoot, relPath);
-    if (existsSync(abs)) { skipped.push(relPath); return; }
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, contents);
-    created.push(relPath);
-  };
-
-  // The launcher those scripts are run through, when Doppelgeist is outside the project.
-  if (relative(projectRoot, packageDir).startsWith('..')) {
-    for (const rel of installLauncher(projectRoot, resolve(packageDir))) created.push(rel);
-  }
-  const serverJs = scriptPath(projectRoot, packageDir, 'mcp/server.mjs');
-  const updateJs = scriptPath(projectRoot, packageDir, 'mcp/update-trace.mjs');
-  const driftJs = scriptPath(projectRoot, packageDir, 'mcp/check-drift.mjs');
-  const openReviewJs = scriptPath(projectRoot, packageDir, 'bin/open-review.mjs');
-  const cliHookJs = scriptPath(projectRoot, packageDir, 'bin/cli-hook.mjs');
-
+/** What a project needs whichever AI it uses: architecture/, proposals.md, and each person's own files kept out of git. */
+export function shared(projectRoot, { write, created, skipped, merged }) {
   // architecture/ must exist, or there is nowhere for an approval to land.
   const archDir = join(projectRoot, 'architecture');
   if (!existsSync(archDir)) { mkdirSync(archDir, { recursive: true }); created.push('architecture/'); }
@@ -557,6 +544,36 @@ export function runInit(projectRoot, packageDir) {
       merged.push(ignoreRel);
     } else skipped.push(ignoreRel);
   }
+}
+
+export function runInit(projectRoot, packageDir) {
+  const created = [];
+  const skipped = [];
+  const merged = [];
+  const failed = [];
+  const updated = [];
+  // Clear first, so the starter proposals.md and architecture/ below are written into a
+  // project with no leftover demo content rather than alongside it.
+
+  const write = (relPath, contents) => {
+    const abs = join(projectRoot, relPath);
+    if (existsSync(abs)) { skipped.push(relPath); return; }
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, contents);
+    created.push(relPath);
+  };
+
+  // The launcher those scripts are run through, when Doppelgeist is outside the project.
+  if (relative(projectRoot, packageDir).startsWith('..')) {
+    for (const rel of installLauncher(projectRoot, resolve(packageDir))) created.push(rel);
+  }
+  const serverJs = scriptPath(projectRoot, packageDir, 'mcp/server.mjs');
+  const updateJs = scriptPath(projectRoot, packageDir, 'mcp/update-trace.mjs');
+  const driftJs = scriptPath(projectRoot, packageDir, 'mcp/check-drift.mjs');
+  const openReviewJs = scriptPath(projectRoot, packageDir, 'bin/open-review.mjs');
+  const cliHookJs = scriptPath(projectRoot, packageDir, 'bin/cli-hook.mjs');
+
+  shared(projectRoot, { write, created, skipped, merged });
   // Steering is Doppelgeist's to keep current, but it is also a file people edit, so it is updated only
   // when it is provably Doppelgeist's own and older, and the old one is always kept beside it.
   const steeringRel = '.kiro/steering/architecture.md';
@@ -587,14 +604,7 @@ export function runInit(projectRoot, packageDir) {
 
   // One prompt, written into both hook files below, so the two can never say different
   // things about how to generate code.
-  const hookPrompt =
-    'An approved architecture file under architecture/ changed. Read .kiro/steering/architecture.md and the changed file. ' +
-    'For each approved element that is new or whose block changed, generate or update its code and its test, ' +
-    'built with the technology of its box in architecture/platform.md (TypeScript in src/ and test/ when there is none), ' +
-    'wrapped in the @doppel:begin and @doppel:end markers the steering describes. ' +
-    'Do not touch unchanged elements. After writing each element\'s files, run ' +
-    `\`node ${updateJs} <element-id>\` to record it — never hand-write a trace.json row, its hash must come from that script. ` +
-    'Then call the check_drift MCP tool and fix anything it reports.';
+  const hookPrompt = architectureChanged('.kiro/steering/architecture.md', updateJs);
 
   const hookDescription =
     'When an approved architecture file is saved, generate or update code and tests for the changed elements, then record and check them.';
@@ -792,7 +802,7 @@ export function runInit(projectRoot, packageDir) {
   return { created, skipped, merged, failed, updated, projectRoot };
 }
 
-export function reportInit({ created, skipped, merged = [], failed = [], updated = [], projectRoot }) {
+export function reportInit({ created, skipped, merged = [], failed = [], updated = [], projectRoot }, ai = 'Kiro') {
   console.log(`Doppelgeist init — ${projectRoot}\n`);
   if (created.length) {
     console.log('  created:');
@@ -815,10 +825,10 @@ export function reportInit({ created, skipped, merged = [], failed = [], updated
     for (const f of failed) console.log(`    ! ${f}`);
   }
   console.log('\n  Next:');
-  console.log('    1. Edit proposals.md, or ask Kiro to propose an architecture for this project.');
+  console.log('    1. Edit proposals.md, or ask ' + ai + ' to propose an architecture for this project.');
   console.log('    2. Run the tool and approve what you want: elements become architecture/*.md.');
-  console.log('    3. Kiro then has steering, a hook, and the check_drift MCP tool for this project.');
-  console.log("    4. In the Kiro CLI, start with `kiro-cli chat --agent doppel` so Doppelgeist's hooks run there too.\n");
+  console.log('    3. ' + ai + ' then has the rules, a hook, and the check_drift MCP tool for this project.');
+  if (ai === 'Kiro') console.log("    4. In the Kiro CLI, start with `kiro-cli chat --agent doppel` so Doppelgeist's hooks run there too.\n");
 }
 
 export { scriptPath as _scriptPath };

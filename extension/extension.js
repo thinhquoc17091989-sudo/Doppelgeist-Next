@@ -681,15 +681,30 @@ function outdatedParts(root) {
  * someone said yes. It never overwrites a file that exists, and says what it did in the
  * Doppelgeist output — `reportInit` prints to a console that an IDE has no window for.
  */
-async function setUpProject(context) {
+async function setUpProject(context, { ask = true } = {}) {
   const root = workspaceRoot();
   if (!root) {
     vscode.window.showWarningMessage('Doppelgeist needs an open folder to set up.');
     return;
   }
   const pkg = path.join(context.extensionPath, 'doppel');
-  const { runInit } = await import(require('url').pathToFileURL(path.join(pkg, 'bin', 'init.mjs')).href);
-  const result = runInit(root, pkg);
+  const load = (f) => import(require('url').pathToFileURL(path.join(pkg, 'bin', f)).href);
+  // An update keeps to what the project has. Setting up asks: Kiro, Claude Code, or both.
+  const has = isSetUp(root), inKiro = /kiro/i.test(vscode.env.appName);
+  let want = { kiro: has.kiro, claude: has.claude };
+  if (ask) {
+    const picks = await vscode.window.showQuickPick([
+      { id: 'kiro', label: 'Kiro', description: 'rules, hooks and tools in .kiro/', picked: has.kiro || (inKiro && !has.claude) },
+      { id: 'claude', label: 'Claude Code', description: 'rules, hooks and tools in .claude/ and .mcp.json', picked: has.claude || (!inKiro && !has.kiro) },
+    ], { canPickMany: true, title: 'Which AI should follow this project’s architecture?', placeHolder: 'What is in the project already stays. Each file is listed in Output > Doppelgeist.' });
+    if (!picks || !picks.length) return;
+    want = { kiro: picks.some((p) => p.id === 'kiro'), claude: picks.some((p) => p.id === 'claude') };
+  }
+  const result = { created: [], updated: [], skipped: [], merged: [], failed: [] };
+  const add = (r) => { for (const k of Object.keys(result)) result[k].push(...(r[k] || [])); };
+  if (want.kiro) add((await load('init.mjs')).runInit(root, pkg));
+  if (want.claude) add((await load('init-claude.mjs')).initClaude(root, pkg));
+  const who = want.kiro && want.claude ? 'Kiro and Claude' : want.claude ? 'Claude' : 'Kiro';
   for (const f of result.created) say(`setup: created ${f}`);
   for (const f of result.updated || []) say(`setup: updated ${f}`);
   for (const f of result.skipped) say(`setup: left alone ${f} (already there)`);
@@ -697,13 +712,17 @@ async function setUpProject(context) {
   for (const f of result.failed || []) say(`setup: FAILED ${f}`);
   showStatus();
   ensureServer(context).catch((err) => say(`server failed to start: ${err && err.message ? err.message : err}`));
+  if (result.failed.length) {
+    vscode.window.showWarningMessage(`Doppelgeist: not everything could be set up. ${result.failed[0]}`);
+    return;
+  }
   const updated = (result.updated || []).length;
   const changedMcp = (result.merged || []).length;
   vscode.window.showInformationMessage(
     result.created.length
-      ? `Doppelgeist: set up this project (${result.created.length} file(s)). Kiro will now propose architecture before it writes code.`
+      ? `Doppelgeist: set up this project (${result.created.length} file(s)). ${who} will now propose architecture before writing code.`
       : updated || changedMcp
-        ? `Doppelgeist: brought this project up to date${updated ? '. The previous steering is kept as architecture.md.bak' : ''}. Start a new Kiro session to pick it up.`
+        ? `Doppelgeist: brought this project up to date${updated ? '. The previous rules are kept as architecture.md.bak' : ''}. Start a new session to pick it up.`
         : 'Doppelgeist: this project was already set up and current. Nothing was changed.',
   );
 }
@@ -772,10 +791,10 @@ async function offerUpdate(context) {
   const mark = `doppel.declinedUpdate.${setupVersion}`;
   if (context.workspaceState.get(mark)) return;
   const pick = await vscode.window.showInformationMessage(
-    `Doppelgeist's setup in this project is older than the extension (${stale.join(', ')}). Update it so Kiro follows the current rules? Your old steering is kept as a backup.`,
+    `Doppelgeist's setup in this project is older than the extension (${stale.join(', ')}). Update it so your AI follows the current rules? The old rules are kept as a backup.`,
     'Update', 'Not now', "Don't ask again",
   );
-  if (pick === 'Update') await setUpProject(context);
+  if (pick === 'Update') await setUpProject(context, { ask: false });
   else if (pick === "Don't ask again") await context.workspaceState.update(mark, true);
 }
 
@@ -905,7 +924,7 @@ function activate(context) {
 
   // The packed setup knows what "current" means; load it first so the first status is right.
   import(require('url').pathToFileURL(path.join(context.extensionPath, 'doppel', 'bin', 'init.mjs')).href)
-    .then((mod) => { setupStatusFn = mod.setupStatus; setupVersion = mod.STEERING_VERSION; showStatus(); return offerUpdate(context); })
+    .then(async (mod) => { const { claudeOutdated } = await import(require('url').pathToFileURL(path.join(context.extensionPath, 'doppel', 'bin', 'init-claude.mjs')).href); setupStatusFn = (dir) => ({ outdated: [...mod.setupStatus(dir).outdated, ...claudeOutdated(dir)] }); setupVersion = mod.STEERING_VERSION; showStatus(); return offerUpdate(context); })
     .catch((err) => say(`could not read the setup version: ${err && err.message ? err.message : err}`));
 
   showStatus();

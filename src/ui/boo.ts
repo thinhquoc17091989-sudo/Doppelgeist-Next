@@ -11,6 +11,7 @@
  *           on each block's group; the arrangement, the design and every file stay as they are.
  *           Ctrl+Z, while it is haunted, calms it and puts the blocks back, before the page's own undo.
  */
+import { kt } from './ai-name.ts';
 import { BOO, newBoo, scatter, stepBoo, type Boo, type Point, type Target } from '../core/boo.ts';
 
 /** What Nosy Boo pokes, most pressing first; `el` is the block's group or the button on screen. */
@@ -147,7 +148,7 @@ export function startBoo(wrap: HTMLElement, host: BooHost): { calm(): boolean } 
   /** What a visit is for, said once, as Boo gets there; the wobbles after it are enough. */
   const sayWhy = (t: BooTarget) => {
     saidThisVisit = true;
-    bubble.textContent = SAYS[t.kind];
+    bubble.textContent = kt(SAYS[t.kind]);
     bubbleFor = 2200;
     poke(t);
   };

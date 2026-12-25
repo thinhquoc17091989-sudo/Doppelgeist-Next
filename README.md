@@ -49,6 +49,20 @@ developed with.
 | **Kiro CLI** | Draw mode sketches a diagram from a brief, "Ask Kiro to update the diagram" sends the code changes, and Generate asks for code. Each request is typed into a Kiro CLI you can watch. |
 | **Kiro IDE extension** | The review lives inside Kiro: open it from the command palette, jump from a diagram to the line of code, and from a file to its block. |
 
+### And Claude Code
+
+The same works with Claude Code, beside Kiro or instead of it. Choose it under **Set up this project**, or beside
+"Goes to" on the review page. Kiro's files stay as they are.
+
+| For Kiro | For Claude Code |
+|---|---|
+| Steering | A short rule in `.claude/rules/doppel.md`; the full rules in `.claude/doppel/architecture.md`, read when needed |
+| Hooks | `.claude/settings.json`: the drift report before your message, the review when a proposal is written, the end of a turn |
+| MCP server | The same server, in `.mcp.json` |
+| Requests typed into a Kiro CLI | Each request runs as a Claude session you can follow, answer and stop in Sessions |
+
+What only Kiro has stays with Kiro: specs, and its own agents. From a terminal: `doppel init --claude`.
+
 ## What it does
 
 - **Proposals in place.** A change Kiro proposes is drawn inside the approved diagram it

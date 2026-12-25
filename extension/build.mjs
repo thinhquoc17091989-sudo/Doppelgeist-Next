@@ -25,6 +25,9 @@ const INCLUDE = [
   'dist-node',                  // the compiled core the server and init read
   'bin/serve.mjs',              // the dependency-free server
   'bin/init.mjs',               // `Doppelgeist: Set up this project`
+  'bin/init-claude.mjs',        // the same setup for Claude Code
+  'bin/which-ai.mjs',           // whether requests go to Kiro or Claude
+  'dev/ask-claude.mjs',         // giving Claude a request from the review page
   'bin/open-review.mjs',        // run by the open-review-on-proposal hook
   'bin/publish.mjs',            // publishes an export (.kiro/specs/architecture-export)
   'publish',                    // publish settings and targets (Confluence through twg)

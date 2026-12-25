@@ -19,6 +19,9 @@
  * The CLI hands a hook a JSON description of the event on stdin. The written file is in
  * `tool_input.path`: relative on one engine, absolute on the other, so both are handled.
  *
+ * Claude Code runs the same three from .claude/settings.json (bin/init-claude.mjs), with `--claude` after the mode. What
+ * an after-tool hook prints does reach Claude, so an approved diagram it changed itself is followed by what to do next.
+ *
  * A hook must never fail a turn or hold it up: everything here exits 0, and the review is
  * started detached.
  */
@@ -36,7 +39,7 @@ const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export function projectRootFrom(start) {
   let dir = resolve(start);
   for (;;) {
-    if (existsSync(join(dir, '.kiro', 'steering', 'architecture.md'))
+    if (existsSync(join(dir, '.kiro', 'steering', 'architecture.md')) || existsSync(join(dir, '.claude', 'doppel', 'architecture.md'))
       || (existsSync(join(dir, '.kiro')) && existsSync(join(dir, 'architecture')))) return dir;
     const up = dirname(dir);
     if (up === dir) return resolve(start);
@@ -80,6 +83,12 @@ export function actionsFor(event, fallbackCwd = process.cwd()) {
   return { root, actions };
 }
 
+/** Whether a tool wrote an approved diagram. Not a behaviour view: those are drawn from the code, so no code follows from one. */
+export function changedApproved(event, fallbackCwd = process.cwd()) {
+  const cwd = typeof event?.cwd === 'string' ? event.cwd : fallbackCwd, root = projectRootFrom(cwd);
+  return writtenPaths(event).some((p) => { const rel = relative(root, isAbsolute(p) ? resolve(p) : resolve(cwd, p)).split('\\').join('/'); return /^architecture\/.+\.md$/i.test(rel) && !/\.(state|seq|activity)\.md$/i.test(rel); });
+}
+
 function runDetached(script, args, cwd) {
   try {
     spawn(process.execPath, [join(PACKAGE_DIR, script), ...args], {
@@ -102,7 +111,7 @@ function readStdin(ms = 1500) {
 }
 
 async function main() {
-  const mode = process.argv[2];
+  const mode = process.argv[2], claude = process.argv.includes('--claude');
   let event = {};
   try { event = JSON.parse(await readStdin()); } catch { /* no event: act on the working folder */ }
   process.stdin.destroy();
@@ -121,12 +130,13 @@ async function main() {
       mkdirSync(join(root, '.doppel'), { recursive: true });
       writeFileSync(join(root, '.doppel', 'cli-ack.json'), `${JSON.stringify({ at: new Date().toISOString(), prompt: said.slice(0, 300) })}\n`);
       // And kept, so the next version of a diagram can say what it was asked for (dev/history.mjs).
-      if (said.trim()) writeFileSync(join(root, '.doppel', 'last-request.json'), `${JSON.stringify({ at: new Date().toISOString(), text: said.trim().slice(0, 2000) })}\n`);
+      if (said.trim()) writeFileSync(join(root, '.doppel', 'last-request.json'), `${JSON.stringify({ at: new Date().toISOString(), text: said.trim().slice(0, 2000), ...(claude ? { by: 'Claude' } : {}) })}\n`);
     } catch { /* never hold up the prompt */ }
     const r = spawnSync(process.execPath, [join(PACKAGE_DIR, 'mcp', 'check-drift.mjs'), '--brief', '--root', root], {
       encoding: 'utf8', timeout: 15_000, windowsHide: true,
     });
-    if (r.stdout) process.stdout.write(r.stdout);
+    // Every line here costs Claude room in its session: only what differs is said to it.
+    if (r.stdout && !(claude && /^drift: (no architecture files yet|none)/i.test(r.stdout.trim()))) process.stdout.write(r.stdout);
     return;
   }
 
@@ -146,6 +156,7 @@ async function main() {
       mkdirSync(join(root, '.doppel'), { recursive: true });
       writeFileSync(join(root, '.doppel', 'agent-stopped'), `${new Date().toISOString()}\n`);
     }
+    if (claude) return; // Specs are Kiro's
     // A spec design Kiro wrote this turn, now finished: Kiro is asked for its architecture
     // proposal, once per change of the design, and the review opens when it is published.
     try {
@@ -161,6 +172,10 @@ async function main() {
     for (const a of actions) {
       if (a.kind === 'proposal') runDetached('bin/open-review.mjs', [], root);
       // A design is imported once, when the turn ends (stop above), not after every write of it.
+    }
+    if (claude && changedApproved(event)) {
+      const { changedNote } = await import('./init-claude.mjs');
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: changedNote(root, PACKAGE_DIR) } }));
     }
   }
 }

@@ -9,7 +9,9 @@
  * It also names the version, which an update deletes.
  *
  * Where Doppelgeist is comes from where.json beside it (written by setup; `~` for the home folder),
- * or, when that version is gone, the newest one installed in Kiro.
+ * or, when that version is gone, the newest one installed in Kiro or VS Code. The same file is copied
+ * to .claude/doppel for Claude Code. There an exit code of 2 would stop the person's own message, so a hook
+ * that finds no Doppelgeist on this computer ends quietly instead (bin/init-claude.mjs).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -18,6 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const forClaude = /[\\/]\.claude[\\/]doppel$/.test(here);
 const home = (p) => p.replace(/^~(?=[\\/]|$)/, homedir());
 const version = (n) => n.replace(/^doppel\.doppel-/, '').split(/[.-]/).map((x) => Number(x) || 0);
 const newestFirst = (a, b) => {
@@ -30,10 +33,13 @@ function packageDir() {
   let said = '';
   try { said = home(String(JSON.parse(readFileSync(join(here, 'where.json'), 'utf8')).dir ?? '')); } catch { /* not written */ }
   if (said && existsSync(said)) return said;
-  const exts = join(homedir(), '.kiro', 'extensions');
-  let installed = [];
-  try { installed = readdirSync(exts).filter((n) => /^doppel\.doppel-\d/.test(n)).sort(newestFirst); } catch { /* no extensions folder */ }
-  for (const n of installed) { const d = join(exts, n, 'doppel'); if (existsSync(d)) return d; }
+  const editors = forClaude ? ['.vscode', '.kiro'] : ['.kiro', '.vscode'];
+  for (const editor of editors) {
+    const exts = join(homedir(), editor, 'extensions');
+    let installed = [];
+    try { installed = readdirSync(exts).filter((n) => /^doppel\.doppel-\d/.test(n)).sort(newestFirst); } catch { /* no extensions folder */ }
+    for (const n of installed) { const d = join(exts, n, 'doppel'); if (existsSync(d)) return d; }
+  }
   return said;
 }
 
@@ -44,8 +50,9 @@ if (!/^(mcp|bin)\/[\w.-]+\.mjs$/.test(script ?? '')) {
 }
 const dir = packageDir();
 if (!dir || !existsSync(join(dir, script))) {
-  console.error('Doppelgeist: it is not installed on this machine, so this hook does nothing. Install the Doppelgeist extension in Kiro.');
-  process.exit(2);
+  if (forClaude && script === 'bin/cli-hook.mjs') process.exit(0);
+  console.error(`Doppelgeist: it is not installed on this machine, so this ${forClaude ? 'script' : 'hook'} does nothing. Install the Doppelgeist extension in ${forClaude ? 'VS Code' : 'Kiro'}.`);
+  process.exit(forClaude ? 1 : 2);
 }
 const run = spawnSync(process.execPath, [join(dir, script), ...args], { stdio: 'inherit' });
 process.exit(run.status ?? 1);

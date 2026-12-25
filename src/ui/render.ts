@@ -14,6 +14,7 @@
  *  - Paint order follows the model, but the re-append pass that enforces it only runs when
  *    the set of keys has actually changed.
  */
+import { kt } from './ai-name.ts';
 import type { Model } from '../core/model.ts';
 import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
@@ -1057,7 +1058,7 @@ export function render(
       // While Kiro draws the inside, the pill says so; it opens the inner diagram once that is there.
       // Kiroween Night says it in its own words (src/core/theme.ts), unless Plain words is on.
       const night = document.documentElement.dataset['theme'] === 'kiroween' && document.documentElement.dataset['plainWords'] !== '1';
-      const said = inside === 'drawing' ? (night ? SPOOKY.insideDrawing : '✦ Kiro drawing inside…')
+      const said = inside === 'drawing' ? (night ? SPOOKY.insideDrawing : kt('✦ Kiro drawing inside…'))
         : inside === 'queued' ? (night ? SPOOKY.insideQueued : '✦ inside: queued') : 'open ▸';
       const fullW = inside ? Math.ceil(said.length * 5.9) + 14 : 58;
       const seat = pillSeat(g, e.id, b, fullW);

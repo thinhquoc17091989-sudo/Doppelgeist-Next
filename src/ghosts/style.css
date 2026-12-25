@@ -151,7 +151,6 @@ form input { width: 100%; font: 14px var(--sans); padding: 7px 10px; border: 1px
 #setup details { margin-top: 12px; }
 #setup summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--muted); }
 #setup ul { margin: 7px 0; padding-left: 18px; }
-#setup .kiro { display: flex; gap: 8px; align-items: baseline; }
 #setup .end { justify-content: flex-end; }
 #setup .hot { margin-top: 8px; color: var(--hot); }
 .project { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
