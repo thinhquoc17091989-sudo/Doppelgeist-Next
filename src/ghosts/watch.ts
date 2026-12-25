@@ -1,4 +1,5 @@
 /** The watch window: three sessions side by side, more on further pages, from one tool or several: what each is doing now, and a chat with it. */
+import { BEAT, beat } from './beat';
 import { $, ago, button, el, line, mini, MOST, OWN, OWNED, ownWindow, pageOf, runs, SHOW, SIDE, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
 import { emptyStart } from './start';
 import { chatBox, NEW, type Chat } from './chat';
@@ -85,6 +86,7 @@ function haunt(e: HTMLElement): void {
 }
 /** How long the thing that runs now has been running, counted every second. */
 function tick(at: ParentNode = document): void { for (const c of at.querySelectorAll<HTMLElement>('[data-since]')) { const s = Math.max(0, Math.floor((Date.now() - Number(c.dataset.since)) / 1000)); c.textContent = !c.dataset.since ? '' : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; } }
+window.setInterval(beat, BEAT);
 window.setInterval(() => { if (document.hidden) return; tick(); for (const e of document.querySelectorAll<HTMLElement>('.mood')) haunt(e); }, 1000);
 function column(id: string): HTMLElement {
   const close = button('Close', () => change(watched().filter((x) => x !== id))); close.dataset.k = `close ${id}`; const swap = button('Change', () => toggle({ swap: id })); swap.dataset.k = `change ${id}`; swap.title = 'Put another session here'; if (id.startsWith(NEW)) { const t = tools.find((x) => x.key === id.slice(NEW.length)); return el('section', 'col', el('div', 'top', ...(t ? [portrait(t.look, 'read')] : []), el('div', '', el('h1', '', 'New session'), el('div', 'state', t?.name ?? '')), swap, close), el('div', 'feed', el('p', 'step', 'It starts with your first message, in this tool’s folder.'))); }

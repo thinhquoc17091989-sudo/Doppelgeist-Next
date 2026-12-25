@@ -1,4 +1,5 @@
 /** The backlog: a row for every tool, a column for every step, and an item's whole background on the right. */
+import { BEAT, beat } from './beat';
 import { $, again, ago, backlogOf, button, drawn, el, mini, openWatch, typing, type Answer, type Arch } from './common';
 import { pictureRow } from './pictures';
 import { openProject, setUp } from './setup';
@@ -119,4 +120,4 @@ const add = $<HTMLFormElement>('add'), what = $<HTMLInputElement>('what'), pics 
 add.onsubmit = (e) => { e.preventDefault(); if (pics.busy()) return; void (async () => { const key = $<HTMLSelectElement>('for').value, a = await on('add', { key, item: { title: what.value, kind: $<HTMLSelectElement>('kind').value }, pictures: pics.list() }); if (!a.ok) return; what.value = ''; pics.clear(); if (a.id && picked !== a.id) pick(a.id); what.focus(); })(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked && !$<HTMLDialogElement>('setup').open) { (document.activeElement as HTMLElement | null)?.blur(); pick(picked); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
-draw(); void poll();
+draw(); void poll(); window.setInterval(beat, BEAT);
