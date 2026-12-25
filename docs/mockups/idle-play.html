@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppelgeist idle games, playable</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.35 Consolas, "Cascadia Mono", monospace; background: #171425; color: #f3efff; }
+  button { font: inherit; color: inherit; background: #2c2744; border: 2px solid #4a436b; border-radius: 0; padding: 5px 10px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #ffd36b; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.on { background: #ffd36b; border-color: #ffd36b; color: #221c38; }
+  header, .demo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; }
+  .demo { border-top: 2px dashed #4a436b; color: #a9a1c9; }
+  .gap { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 10px; padding: 0 12px 10px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .hud { display: flex; flex-wrap: wrap; gap: 18px; align-items: baseline; margin-bottom: 6px; }
+  #money { font-size: 26px; color: #ffd36b; font-weight: bold; }
+  .stage { position: relative; }
+  canvas { width: 100%; display: block; image-rendering: pixelated; border: 2px solid #4a436b; cursor: pointer; }
+  #goal { margin-top: 6px; }
+  .bar { height: 10px; background: #2c2744; } .bar i { display: block; height: 100%; background: #4fd79a; }
+  #tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  #shop { display: flex; flex-direction: column; gap: 5px; max-height: 620px; overflow-y: auto; }
+  #shop button { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: 0 8px; }
+  #shop small { grid-column: 1; color: #a9a1c9; } #shop em { grid-row: 1 / 3; grid-column: 2; align-self: center; font-style: normal; color: #ffd36b; }
+  #shop h4 { margin: 6px 0 0; color: #a9a1c9; font-weight: normal; }
+  #toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #ffd36b; color: #221c38; padding: 5px 12px; white-space: nowrap; display: none; }
+  #need { position: absolute; inset: 0; display: none; place-content: center; justify-items: center; gap: 10px; background: rgba(10, 8, 20, .78); }
+  #need canvas { width: 168px; border: 0; }
+</style>
+</head>
+<body>
+<header>
+  <button data-game="haunt">1 · Ghost Haunt</button>
+  <button data-game="farm">2 · Ghost Farm</button>
+  <button data-game="town">3 · Ghost Town Builder</button>
+  <span class="gap"></span>
+  <button id="reset">Start this game again</button>
+</header>
+<main>
+  <section>
+    <div class="hud"><span id="money"></span><span id="rate"></span><span id="boostText"></span></div>
+    <div class="stage">
+      <canvas id="game" width="480" height="270"></canvas>
+      <div id="toast"></div>
+      <div id="need"></div>
+    </div>
+    <div id="goal"></div>
+    <div id="tools"></div>
+  </section>
+  <aside id="shop"></aside>
+</main>
+<div class="demo">
+  Demo controls (not part of the game):
+  <button id="ai"></button>
+  <button id="turn">AI finishes a turn</button>
+  <button id="ask">AI needs you</button>
+  <button id="skip1">Skip 1 minute</button>
+  <button id="skip10">Skip 10 minutes</button>
+</div>
+<pre id="log"></pre>
+<script src="idle-ghost.js"></script>
+<script>
+onerror = (m, f, line) => { document.getElementById('log').textContent += `ERROR ${m} line ${line}\n`; };
+const $ = (id) => document.getElementById(id);
+const cv = $('game'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+/** A picture from rows of letters, each letter a colour. */
+const art = (rows, x, y, col, s = 2, flip = false) => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (col[ch]) rect(x + (flip ? r.length - 1 - i : i) * s, y + j * s, s, s, col[ch]); }));
+/** x,y is the middle of the ghost's feet. */
+const ghost = (look, x, y, st, u = 2) => g.drawImage(picture(look, st, frame, u), Math.round(x - 14 * u), Math.round(y - 20 * u));
+const fmt = (n) => { if (n < 1000) return String(Math.floor(n)); const u = ['', 'K', 'M', 'B', 'T', 'aa', 'ab', 'ac']; const e = Math.min(u.length - 1, Math.floor(Math.log10(n) / 3)); const v = n / 1000 ** e; return (v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v)) + u[e]; };
+const LOOKS = ['tinker', 'lantern-b', 'scholar-b', 'rider', 'rider-b'];
+let clock = 0, frame = 0, working = 2, needs = false, floats = [], toastT = 0;
+const toast = (s) => { $('toast').textContent = s; $('toast').style.display = 'block'; toastT = 2.5; };
+const boost = () => 1 + 0.5 * Math.min(working, 3);
+const coin = (x, y) => { if (floats.length < 40) floats.push({ x, y, t: 1 }); };
+
+// ---------------- 1. Ghost Haunt ----------------
+const ROOMS = [['Cellar', '#3b3150'], ['Kitchen', '#4a3b33'], ['Parlour', '#4b2f45'], ['Library', '#2f3a58'], ['Bedroom', '#35505a'], ['Ballroom', '#56384f'], ['Attic', '#46402f'], ['Clock tower', '#2d4a41']];
+const OPEN = [0, 100, 1500, 20000, 2.5e5, 3e6, 3.5e7, 4e8], BASE = [1, 8, 47, 260, 1400, 7800, 44000, 260000];
+const haunt = {
+  unit: 'boos',
+  fresh: () => ({ money: 0, lv: [1, 0, 0, 0, 0, 0, 0, 0], moves: 0 }),
+  room(s, i) { return BASE[i] * s.lv[i] * 2 ** Math.floor(s.lv[i] / 10); },
+  rate(s) { return s.lv.reduce((t, _, i) => t + this.room(s, i), 0) * 3 ** s.moves; },
+  tick(s, dt) { s.money += this.rate(s) * boost() * dt; },
+  cost(s, i) { return (i ? OPEN[i] / 3 : 10) * 1.2 ** s.lv[i]; },
+  items(s) {
+    const open = s.lv.filter(Boolean).length, list = [{ head: 'Your ghosts' }];
+    for (let i = 0; i < open; i++) list.push({ id: `lv${i}`, name: `${ROOMS[i][0]} ghost, level ${s.lv[i]}`, sub: `${fmt(this.room(s, i) * 3 ** s.moves)}/s · doubles at level ${(Math.floor(s.lv[i] / 10) + 1) * 10}`, cost: this.cost(s, i), buy: () => s.lv[i]++ });
+    if (open < 8) list.push({ head: 'Mansion' }, { id: 'open', name: `Open the ${ROOMS[open][0]}`, sub: 'a new ghost moves in', cost: OPEN[open], buy: () => { s.lv[open] = 1; toast(`${ROOMS[open][0]} is haunted`); } });
+    else list.push({ head: 'Mansion' }, { id: 'move', name: 'Move to a bigger mansion', sub: 'start over, everything earns ×3 for good', cost: 5e9 * 8 ** s.moves, buy: () => { Object.assign(s, this.fresh(), { moves: s.moves + 1 }); toast('A grander mansion!'); } });
+    return list;
+  },
+  click(s, x, y) { s.money += Math.max(1, this.rate(s) * 0.3); coin(x, y); },
+  draw(s) {
+    rect(0, 0, 480, 270, '#1b1a33'); for (let i = 0; i < 50; i++) rect((i * i * 37 + i * 91) % 480, (i * 53) % 90, 2, 2, i % 9 === frame ? '#fff' : '#6d6a99');
+    rect(418, 14, 20, 20, '#fbeab0'); rect(0, 250, 480, 20, '#232b33');
+    const roof = s.moves % 2 ? '#2f6d6a' : '#6b3550';
+    for (let j = 0; j < 10; j++) rect(20 + j * 18, 40 - j * 4, 440 - j * 36, 4, roof);
+    rect(30, 44, 420, 208, '#17121f');
+    for (let i = 0; i < 8; i++) {
+      const x = 34 + (i % 4) * 104, y = 150 - Math.floor(i / 4) * 102, on = s.lv[i] > 0;
+      rect(x, y, 100, 98, on ? ROOMS[i][1] : '#221d2e');
+      if (!on) { rect(x + 42, y + 42, 16, 14, '#4a436b'); rect(x + 45, y + 35, 10, 8, '#4a436b'); rect(x + 48, y + 38, 4, 5, '#221d2e'); continue; }
+      rect(x, y + 84, 100, 14, '#6b4a35'); rect(x + 10, y + 12, 22, 22, '#10142a'); rect(x + 20, y + 12, 2, 22, '#7a5233'); rect(x + 68, y + 66, 24, 18, '#8a5a3c'); rect(x + 70, y + 60, 6, 6, '#ffd36b');
+      const gx = x + 46 + Math.sin(clock * 0.8 + i * 2) * 20, gy = y + 80 + Math.sin(clock * 2 + i) * 4;
+      ghost(LOOKS[i % 5], gx, gy, working > i % 5 ? 'build' : 'read');
+      for (let k = 0; k < Math.min(5, Math.floor(s.lv[i] / 10)); k++) rect(x + 40 + k * 8, y + 4, 5, 5, '#ffd36b');
+      if (Math.floor(clock + i * 1.7) % 4 === 0 && frame) coin(gx, gy - 30);
+    }
+  },
+};
+
+// ---------------- 2. Ghost Farm ----------------
+const CROPS = [['Carrot', 4, 4, 0, '#ff8a2a'], ['Tomato', 10, 18, 150, '#e0473f'], ['Pumpkin', 24, 80, 1200, '#f0a03a'], ['Sunflower', 45, 270, 9000, '#ffd93b'], ['Moonberry', 90, 1100, 70000, '#9d7bff']];
+const BEASTS = [
+  ['Chicken', 80, 1, 3, ['....rr.', '...www.', 'w..wkwo', 'wwwwww.', '.wwww..', '..o.o..'], { w: '#fff', r: '#e0473f', k: '#221c38', o: '#ffb02e' }],
+  ['Pig', 900, 9, 6, ['......pp.', '.ppppppp.', 'pppppppkp', 'ppppppppd', '.pppppp..', '.d....d..'], { p: '#ff9fb4', d: '#d96a87', k: '#221c38' }],
+  ['Sheep', 6000, 48, 10, ['..wwww...', '.wwwwwkk.', 'wwwwwwkwk', 'wwwwwwkk.', '.wwwwww..', '..k..k...'], { w: '#f3efff', k: '#4a3f55' }],
+  ['Cow', 40000, 260, 15, ['.......h.h', '.......www', 'wwkkwwwwkw', 'wkkkwwkwpp', 'wwkwwkkw..', 'wwwwwwww..', '.k....k...'], { w: '#fff', k: '#3a3346', p: '#ff9fb4', h: '#c9a06a' }],
+  ['Unicorn', 400000, 1800, 20, ['........y.', '.......y..', 'm.....mww.', 'mm....mwkw', '.wwwwwwwww', '.wwwwwww..', '.w....w...'], { w: '#fff', y: '#ffd36b', m: '#c456c9', k: '#221c38' }],
+];
+const plot = (i) => [14 + (i % 6) * 46, 62 + Math.floor(i / 6) * 50];
+const farm = {
+  unit: 'coins',
+  fresh: () => ({ money: 0, plots: [{ c: 0, t: 0 }, { c: 0, t: 2 }], crops: 1, beasts: [0, 0, 0, 0, 0], seasons: 0, seed: 0 }),
+  mult: (s) => 2 ** s.seasons,
+  rate(s) { return (s.plots.reduce((t, p) => t + CROPS[p.c][2] / CROPS[p.c][1], 0) + s.beasts.reduce((t, n, i) => t + n * BEASTS[i][2], 0)) * this.mult(s); },
+  tick(s, dt) {
+    const m = this.mult(s);
+    s.plots.forEach((p, i) => { p.t += dt * boost(); const c = CROPS[p.c]; if (p.t >= c[1]) { const n = Math.floor(p.t / c[1]); p.t -= n * c[1]; s.money += n * c[2] * m; const [x, y] = plot(i); coin(x + 20, y + 8); } });
+    s.money += s.beasts.reduce((t, n, i) => t + n * BEASTS[i][2], 0) * m * boost() * dt;
+  },
+  items(s) {
+    const list = [{ head: 'Land' }], n = s.plots.length;
+    if (n < 24) list.push({ id: 'land', name: `Buy land (${n}/24)`, sub: `planted with ${CROPS[s.seed][0]}`, cost: 25 * 1.45 ** (n - 2), buy: () => s.plots.push({ c: s.seed, t: 0 }) });
+    else list.push({ id: 'season', name: 'New season in a new valley', sub: 'start over, everything earns ×2 for good', cost: 5e6 * 5 ** s.seasons, buy: () => { Object.assign(s, this.fresh(), { seasons: s.seasons + 1 }); s.seed = 0; toast('Spring comes to a new valley'); } });
+    list.push({ head: 'Seeds' });
+    if (s.crops < 5) { const c = CROPS[s.crops]; list.push({ id: 'seed', name: `Unlock ${c[0]}`, sub: `${fmt(c[2])} every ${c[1]}s`, cost: c[3], buy: () => { s.seed = s.crops++; toast(`${c[0]} unlocked. Plant it on your land.`); } }); }
+    list.push({ head: 'Animals' });
+    BEASTS.forEach((b, i) => { if (n >= b[3]) list.push({ id: `b${i}`, name: `${b[0]} (${s.beasts[i]})`, sub: `+${fmt(b[2] * this.mult(s))}/s each`, cost: b[1] * 1.15 ** s.beasts[i], buy: () => s.beasts[i]++ }); });
+    const next = BEASTS.find((b) => n < b[3]); if (next) list.push({ id: 'locked', name: `??? needs ${next[3]} plots`, sub: 'a new kind of animal', cost: Infinity, buy() {} });
+    return list;
+  },
+  tools(s) { return CROPS.slice(0, s.crops).map((c, i) => ({ name: c[0], on: s.seed === i, run: () => { s.seed = i; } })).concat({ name: `Plant ${CROPS[s.seed][0]} on all land`, run: () => s.plots.forEach((p) => { if (p.c !== s.seed) { p.c = s.seed; p.t = 0; } }) }); },
+  click(s, x, y) {
+    const i = s.plots.findIndex((_, k) => { const [px, py] = plot(k); return x >= px && x < px + 42 && y >= py && y < py + 46; });
+    if (i < 0) return;
+    const p = s.plots[i]; if (p.c !== s.seed) { p.c = s.seed; p.t = 0; } else { p.t += CROPS[p.c][1] * 0.25; rect(x - 6, y - 6, 12, 12, '#7fc4e8'); }
+  },
+  draw(s) {
+    rect(0, 0, 480, 270, '#7ec46a'); for (let i = 0; i < 90; i++) rect((i * i * 29 + i * 71) % 480, 46 + (i * 47) % 220, 4, 2, '#6fb25c');
+    rect(0, 0, 480, 44, '#8fd3f4'); rect(430, 8, 18, 18, '#ffe066'); for (let i = 0; i < 4; i++) rect((i * 140 + clock * 5) % 520 - 40, 10 + (i % 2) * 12, 34, 8, '#fff');
+    art(['....rr....', '..rrrrrr..', 'rrrrrrrrrr', '.wwwwwwww.', '.wwbbbbww.', '.wwbbbbww.'], 8, 30, { r: '#c0453c', w: '#f0d2a8', b: '#7a5233' }, 4);
+    for (let i = 0; i < 24; i++) {
+      const [x, y] = plot(i), p = s.plots[i];
+      if (!p) { rect(x + 4, y + 4, 34, 38, i === s.plots.length ? '#9ad486' : '#74ba61'); if (i === s.plots.length) { rect(x + 18, y + 21, 8, 3, '#fff'); rect(x + 20, y + 18, 3, 9, '#fff'); } continue; }
+      rect(x, y, 42, 46, '#8a5a3c'); for (let j = 0; j < 3; j++) rect(x + 2, y + 10 + j * 13, 38, 3, '#6e4530');
+      const c = CROPS[p.c], k = p.t / c[1];
+      for (const [dx, dy] of [[6, 6], [24, 14], [10, 28], [26, 32]]) {
+        rect(x + dx + 4, y + dy + (k < 0.4 ? 6 : 2), 2, k < 0.4 ? 4 : 8, '#3f8f3a'); rect(x + dx + 1, y + dy + 6, 8, 2, '#4fae48');
+        if (k >= 0.4) { const r = k < 0.75 ? 4 : 8; rect(x + dx + 5 - r / 2, y + dy + 4 - r / 2 + 1, r, r - 2, c[4]); rect(x + dx + 5 - r / 2 + 1, y + dy + 4 - r / 2, r - 2, r, c[4]); rect(x + dx + 5 - r / 4, y + dy + 4 - r / 4, 2, 2, '#fff'); }
+      }
+      rect(x + 2, y + 42, 38 * Math.min(1, k), 2, '#fff');
+    }
+    rect(298, 52, 176, 210, '#a7d97f'); for (let x = 298; x <= 470; x += 14) { rect(x, 48, 4, 10, '#c9935a'); rect(x, 258, 4, 10, '#c9935a'); } rect(298, 52, 176, 3, '#c9935a'); rect(298, 261, 176, 3, '#c9935a');
+    s.beasts.forEach((n, i) => { const b = BEASTS[i]; for (let k = 0; k < Math.min(n, 8); k++) { const t = clock * 0.35 + k * 2.1 + i; art(b[4], 304 + (k % 4) * 38 + Math.sin(t) * 10, 62 + i * 38 + Math.floor(k / 4) * 16 + Math.cos(t * 1.3) * 3, b[5], 2, Math.cos(t) < 0); } });
+    const n = Math.min(5, 1 + Math.floor(s.plots.length / 5));
+    for (let i = 0; i < n; i++) { const [x, y] = plot(Math.floor(clock / 3 + i * 5) % s.plots.length); farm.walkers[i] ??= { x, y }; const w = farm.walkers[i]; w.x += (x + 22 - w.x) * 0.05; w.y += (y + 34 - w.y) * 0.05; ghost(LOOKS[i], w.x, w.y, i < working ? 'build' : 'test', 1); }
+  },
+  walkers: [],
+};
+
+// ---------------- 3. Ghost Town Builder ----------------
+const TIERS = [['Tent', 25, 1, 4], ['Hut', 300, 6, 10], ['Cottage', 4000, 35, 25], ['Townhouse', 60000, 220, 50], ['Tower', 1000000, 1500, 90], ['Palace', 2e7, 11000, 180]];
+const CASTLE = [['Foundation', 20000], ['Stone walls', 250000], ['Great gate', 2.5e6], ['Watch towers', 2.5e7], ['Blue roofs', 2e8], ['Lantern festival', 1.5e9]];
+const lot = (i) => [6 + i * 59, 252];
+const town = {
+  unit: 'gold',
+  fresh: () => ({ money: 20, lots: [{ t: 0, w: 0 }, { t: 0, w: 0 }, { t: 0, w: 0 }], crew: 1, castle: 0, ages: 0 }),
+  mult: (s) => 1.5 ** s.castle * 3 ** s.ages,
+  rate(s) { return s.lots.reduce((t, l) => t + (l.t ? TIERS[l.t - 1][2] : 0), 0.5) * this.mult(s); },
+  tick(s, dt) {
+    s.money += this.rate(s) * boost() * dt;
+    s.lots.forEach((l) => { if (!l.w) return; l.w -= dt * boost(); if (l.w <= 0) { l.w = 0; l.t++; if (current === 'town') toast(`${TIERS[l.t - 1][0]} finished`); } });
+  },
+  busy: (s) => s.lots.filter((l) => l.w).length,
+  price: (s, i) => TIERS[s.lots[i].t][1] * (1 + i * 0.15),
+  start(s, i) { const l = s.lots[i]; l.w = TIERS[l.t][3]; },
+  items(s) {
+    const list = [{ head: `Build (builders busy ${this.busy(s)}/${s.crew})` }];
+    s.lots.forEach((l, i) => {
+      if (l.w) list.push({ id: `l${i}`, name: `Lot ${i + 1}: building ${TIERS[l.t][0]}`, sub: `${Math.ceil(l.w / boost())}s left`, cost: Infinity, label: '…', buy() {} });
+      else if (l.t < 6) list.push({ id: `l${i}`, name: `Lot ${i + 1}: ${TIERS[l.t][0]}`, sub: `earns ${fmt(TIERS[l.t][2] * this.mult(s))}/s · ${TIERS[l.t][3]}s to build`, cost: this.price(s, i), blocked: this.busy(s) >= s.crew, buy: () => this.start(s, i) });
+    });
+    list.push({ head: 'Town' });
+    if (s.lots.length < 8) list.push({ id: 'land', name: `Buy a new lot (${s.lots.length}/8)`, sub: 'more room to build', cost: 200 * 5 ** (s.lots.length - 3), buy: () => s.lots.push({ t: 0, w: 0 }) });
+    if (s.crew < 5) list.push({ id: 'crew', name: 'Hire a builder ghost', sub: 'build one more at the same time', cost: 500 * 9 ** (s.crew - 1), buy: () => s.crew++ });
+    list.push({ head: 'Great castle' });
+    if (s.castle < 6) list.push({ id: 'castle', name: CASTLE[s.castle][0], sub: `stage ${s.castle + 1}/6 · all income ×1.5`, cost: CASTLE[s.castle][1], buy: () => { toast(`Castle: ${CASTLE[s.castle++][0]}`); } });
+    else list.push({ id: 'age', name: 'Sail to found a new town', sub: 'start over, everything earns ×3 for good', cost: 5e9 * 8 ** s.ages, buy: () => { Object.assign(s, this.fresh(), { ages: s.ages + 1 }); toast('A new shore!'); } });
+    return list;
+  },
+  click(s, x, y) { s.money += Math.max(1, this.rate(s) * 0.3); coin(x, y); },
+  draw(s) {
+    const night = s.castle >= 6;
+    rect(0, 0, 480, 270, night ? '#232a55' : '#9fd8f0'); rect(420, 14, 20, 20, night ? '#fbeab0' : '#ffe066');
+    for (let i = 0; i < 4; i++) rect((i * 150 + clock * 4) % 540 - 50, 16 + (i % 2) * 18, 40, 8, night ? '#353d70' : '#fff');
+    for (let j = 0; j < 12; j++) rect(110 - j * 14, 96 + j * 8, 260 + j * 28, 8, night ? '#2f5248' : '#7cbb72');
+    // the castle grows stage by stage
+    const stone = '#c9c4d6', dark = '#8d87a3';
+    if (s.castle >= 1) rect(176, 104, 128, 10, dark); else for (let x = 176; x < 304; x += 16) rect(x, 108, 8, 3, '#e8e2c8');
+    if (s.castle >= 2) { rect(186, 66, 108, 38, stone); for (let x = 186; x < 294; x += 14) rect(x, 60, 8, 6, stone); }
+    if (s.castle >= 3) { rect(228, 80, 24, 24, '#5a3b26'); rect(232, 76, 16, 4, '#5a3b26'); }
+    if (s.castle >= 4) for (const x of [168, 290]) { rect(x, 44, 22, 62, stone); rect(x + 8, 58, 6, 10, dark); }
+    if (s.castle >= 4) { rect(222, 36, 36, 30, stone); rect(236, 44, 8, 12, dark); }
+    if (s.castle >= 5) for (const [x, y, w] of [[168, 44, 22], [290, 44, 22], [222, 36, 36]]) { for (let j = 0; j * 4 < w / 2 + 4; j++) rect(x - 2 + j * 3, y - 5 - j * 4, w + 4 - j * 6, 5, '#3f6fd0'); }
+    if (night) for (let i = 0; i < 9; i++) { const x = 160 + i * 20, y = 30 + Math.sin(clock + i * 2) * 14; rect(x, y, 6, 8, '#ffb02e'); rect(x + 2, y + 2, 2, 4, '#fff3c4'); }
+    rect(0, 252, 480, 18, '#b39a72');
+    for (let i = 0; i < 8; i++) {
+      const [x, base] = lot(i), l = s.lots[i];
+      if (!l) { rect(x + 4, base - 4, 48, 4, '#6fa765'); rect(x + 26, base - 16, 3, 12, '#7a5233'); rect(x + 18, base - 22, 20, 9, '#e8d9a8'); continue; }
+      this.house(x, base, l.t, i);
+      if (l.w) { const h = 24 + l.t * 14; for (let y = base - h; y < base; y += 12) rect(x + 4, y, 48, 2, '#c9935a'); rect(x + 6, base - h, 3, h, '#a06c3c'); rect(x + 46, base - h, 3, h, '#a06c3c'); rect(x + 4, base - h - 7, 48 * (1 - l.w / TIERS[l.t][3]), 4, '#4fd79a'); }
+    }
+    const sites = s.lots.map((l, i) => (l.w ? i : -1)).filter((i) => i >= 0);
+    for (let k = 0; k < s.crew; k++) { const at = sites[k]; const x = at === undefined ? 30 + k * 34 + Math.sin(clock * 0.5 + k) * 12 : lot(at)[0] + 44; ghost(LOOKS[k], x, 266, at === undefined ? 'rest' : 'build', 1); }
+  },
+  house(x, base, t, i) {
+    const wall = ['#e8b98a', '#d9d3e8', '#f2d98d', '#a9d4c4', '#e7a3ac', '#cfe0f5', '#f5cba0', '#c7b8ee'][i], roof = ['#c0453c', '#3f6fd0', '#7a4a9c', '#2f7d6a'][i % 4], win = '#ffd36b';
+    if (t === 0) { rect(x + 10, base - 3, 36, 3, '#8a5a3c'); return; }
+    if (t === 1) { for (let j = 0; j < 8; j++) rect(x + 10 + j * 2.5, base - 4 - j * 3, 36 - j * 5, 4, roof); rect(x + 25, base - 10, 6, 10, '#2a2142'); return; }
+    const [w, h] = [[34, 20], [42, 30], [40, 54], [30, 82], [52, 96]][t - 2], left = x + (56 - w) / 2;
+    rect(left, base - h, w, h, wall);
+    for (let y = base - h + 6; y < base - 16; y += 14) for (let wx = left + 6; wx + 8 <= left + w - 4; wx += 14) rect(wx, y, 8, 8, win);
+    rect(left + w / 2 - 5, base - 13, 10, 13, '#7a5233');
+    if (t < 6) { const rows = t === 5 ? 7 : 5; for (let j = 0; j < rows; j++) rect(left - 4 + j * (w / 2 / rows), base - h - 4 - j * 4, w + 8 - j * (w / rows), 5, roof); if (t === 5) rect(left + w / 2 - 1, base - h - 42, 2, 12, '#ffd36b'); }
+    else { for (const dx of [0, w - 10]) { rect(left + dx, base - h - 16, 10, 16, wall); rect(left + dx + 1, base - h - 22, 8, 6, '#ffd36b'); } rect(left + w / 2 - 10, base - h - 14, 20, 14, '#ffd36b'); rect(left + w / 2 - 6, base - h - 20, 12, 6, '#ffd36b'); rect(left + w / 2 - 1, base - h - 30, 2, 10, '#fff'); }
+  },
+};
+
+// ---------------- shared ----------------
+const games = { haunt, farm, town };
+const q = new URLSearchParams(location.search), testing = q.has('auto');
+const KEY = 'idle-play-v1';
+let save = {}; try { save = testing ? {} : JSON.parse(localStorage.getItem(KEY)) || {}; } catch { save = {}; }
+const state = {}; for (const [k, game] of Object.entries(games)) state[k] = Object.assign(game.fresh(), save[k]);
+let current = 'haunt', shopKey = '', toolKey = '', list = [];
+const run = (seconds, step = 0.5) => { for (let t = 0; t < seconds; t += step) for (const [k, game] of Object.entries(games)) game.tick(state[k], step); floats = []; };
+const persist = () => { if (testing) return; try { localStorage.setItem(KEY, JSON.stringify({ ...state, at: Date.now() })); } catch { /* storage off: progress is not kept */ } };
+
+function ui() {
+  const game = games[current], s = state[current];
+  $('money').textContent = `${fmt(s.money)} ${game.unit}`;
+  $('rate').textContent = `${fmt(game.rate(s) * boost())} per second`;
+  $('boostText').textContent = working ? `AI boost ×${boost()}` : 'AI idle, no boost';
+  $('ai').textContent = `AI sessions working: ${working}`;
+  list = game.items(s);
+  const key = current + list.map((i) => i.id || i.head).join();
+  if (key !== shopKey) { shopKey = key; $('shop').innerHTML = list.map((i) => (i.head ? '<h4></h4>' : `<button data-id="${i.id}"><b></b><small></small><em></em></button>`)).join(''); }
+  [...$('shop').children].forEach((el, n) => {
+    const i = list[n]; if (i.head) { el.textContent = i.head; return; }
+    el.children[0].textContent = i.name; el.children[1].textContent = i.sub; el.children[2].textContent = i.label ?? (i.cost === Infinity ? '🔒' : i.cost ? fmt(i.cost) : 'free');
+    el.disabled = s.money < i.cost || !!i.blocked;
+  });
+  const goal = list.filter((i) => !i.head && i.cost !== Infinity && i.cost > s.money).sort((a, b) => a.cost - b.cost)[0];
+  $('goal').innerHTML = goal ? `Next: ${goal.name} (${Math.ceil((goal.cost - s.money) / (game.rate(s) * boost() || 1))}s)<div class="bar"><i style="width:${100 * s.money / goal.cost}%"></i></div>` : 'You can buy something now.<div class="bar"><i style="width:100%"></i></div>';
+  const tools = game.tools?.(s) ?? [], tk = current + tools.map((t) => t.name + t.on).join();
+  if (tk !== toolKey) { toolKey = tk; $('tools').replaceChildren(...tools.map((t) => { const b = document.createElement('button'); b.textContent = t.name; b.className = t.on ? 'on' : ''; b.onclick = () => { t.run(); ui(); }; return b; })); }
+}
+function paint() {
+  const game = games[current];
+  game.draw(state[current]);
+  for (const f of floats) { rect(f.x - 3, f.y - (1 - f.t) * 18, 6, 6, '#ffd36b'); rect(f.x - 1, f.y - (1 - f.t) * 18 + 1, 2, 4, '#a9501a'); }
+  ui();
+}
+function buy(id) { const i = list.find((x) => x.id === id), s = state[current]; if (!i || i.blocked || s.money < i.cost) return false; s.money -= i.cost; i.buy(); persist(); ui(); return true; }
+$('shop').onclick = (e) => { const b = e.target.closest('button'); if (b) buy(b.dataset.id); };
+cv.onclick = (e) => { const r = cv.getBoundingClientRect(); games[current].click(state[current], (e.clientX - r.left) * 480 / r.width, (e.clientY - r.top) * 270 / r.height); ui(); };
+function show(k) { current = k; floats = []; document.querySelectorAll('[data-game]').forEach((b) => b.classList.toggle('on', b.dataset.game === k)); paint(); }
+document.querySelectorAll('[data-game]').forEach((b) => (b.onclick = () => show(b.dataset.game)));
+$('reset').onclick = () => { if (!confirm('Lose all progress in this game?')) return; state[current] = games[current].fresh(); persist(); paint(); };
+$('ai').onclick = () => { working = (working + 1) % 4; ui(); };
+$('turn').onclick = () => { for (const [k, game] of Object.entries(games)) state[k].money += game.rate(state[k]) * 30; toast('AI turn done: chest of 30 seconds of income'); ui(); };
+$('ask').onclick = () => { needs = true; const b = document.createElement('button'); b.textContent = 'Open session'; b.className = 'on'; b.onclick = () => { needs = false; $('need').style.display = 'none'; }; const p = picture('lantern-b', 'needs', 0, 6), c = document.createElement('canvas'); c.width = p.width; c.height = p.height; c.getContext('2d').drawImage(p, 0, 0); $('need').replaceChildren(c, 'OmniFlowExe needs you', b); $('need').style.display = 'grid'; };
+$('skip1').onclick = () => { run(60); paint(); };
+$('skip10').onclick = () => { run(600); paint(); };
+
+// Earnings while the page was closed: half rate, at most 8 hours.
+const away = save.at ? Math.min(8 * 3600, (Date.now() - save.at) / 1000) : 0;
+if (away > 60) { for (const [k, game] of Object.entries(games)) state[k].money += game.rate(state[k]) * away * 0.5; toast(`Welcome back. Your ghosts worked for ${Math.round(away / 60)} minutes.`); }
+
+// ?auto=600&game=farm lets a simple player buy things for 600 seconds, to check pacing and pictures.
+if (testing) {
+  const log = [];
+  for (const k of Object.keys(games)) {
+    current = k; const seen = new Set();
+    for (let t = 0; t < Number(q.get('auto')); t++) {
+      games[k].tick(state[k], 1);
+      for (let n = 0; n < 5; n++) { list = games[k].items(state[k]); const c = list.filter((i) => !i.head && !i.blocked && i.cost <= state[k].money).sort((a, b) => a.cost - b.cost)[0]; if (!c) break; if (k === 'farm' && c.id === 'seed') { buy(c.id); farm.tools(state[k]).at(-1).run(); } else buy(c.id); const name = c.id.replace(/\d+$/, ''); if (!seen.has(name)) { seen.add(name); log.push(`${k} first ${name} at ${t}s`); } }
+    }
+    log.push(`${k} after ${q.get('auto')}s: rate ${fmt(games[k].rate(state[k]))}/s ${JSON.stringify(state[k])}`);
+  }
+  $('log').textContent += log.join('\n');
+  floats = [];
+}
+show(games[q.get('game')] ? q.get('game') : 'haunt');
+let last = performance.now(), saved = 0;
+setInterval(() => {
+  const now = performance.now(), dt = (now - last) / 1000; last = now; clock += dt; frame = Math.floor(clock * 2) % 2;
+  if (dt > 2) run(Math.min(dt, 8 * 3600), Math.max(0.5, dt / 2000)); else for (const [k, game] of Object.entries(games)) game.tick(state[k], dt);
+  for (const f of floats) f.t -= dt; floats = floats.filter((f) => f.t > 0);
+  if (toastT && (toastT -= dt) <= 0) { toastT = 0; $('toast').style.display = 'none'; }
+  if ((saved += dt) > 3) { saved = 0; persist(); }
+  paint();
+}, 66);
+</script>
+</body>
+</html>

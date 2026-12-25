@@ -126,3 +126,31 @@ button.link:hover { background: #fff3e8; }
 #after { right: 0; border-right: 0; border-radius: 10px 0 0 10px; }
 .turn.needs { background: #ff9a4d; border-color: #ff9a4d; }
 .turn.needs:hover { background: #ffab6b; }
+/* The review card: small, and quiet until it is opened */
+.review { border: 1px solid #1b1c20; border-radius: 12px; padding: 10px 12px; background: #fff; }
+.review .head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.review .head b { flex: none; }
+.review .tests { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; color: #a35200; }
+.review .tests::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.review .tests.ok { color: #157a52; }
+.review .tests.failed { color: #b3261e; }
+.review button.small { flex: none; margin-left: auto; padding: 3px 9px; font-size: 12px; }
+.review button.file { display: flex; align-items: baseline; gap: 9px; width: 100%; padding: 6px 2px; border: 0; border-radius: 6px; background: none; font-weight: 400; text-align: left; }
+.review button.file:hover { background: #f1efe9; }
+.review .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.review .a { color: #157a52; }
+.review .d { color: #b3261e; }
+.review .file .a, .review .file .d { font: 12px Consolas, monospace; }
+.review .more { color: var(--muted); }
+.review .both { flex: none; padding: 0 7px; border-radius: 8px; background: #ffe7cf; font-size: 12px; }
+.review button.rest { padding: 4px 2px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
+.review .code { max-height: 300px; overflow: auto; margin: 2px 0 6px; padding: 6px 0; border: 1px solid var(--line); border-radius: 8px; background: #fbfaf7; font: 12px/1.5 Consolas, monospace; white-space: pre; }
+.review .code div { width: fit-content; min-width: 100%; padding: 0 9px; }
+.review .code .a { color: inherit; background: #e3f4ea; }
+.review .code .d { color: inherit; background: #fae6e3; }
+.review .code hr { margin: 6px 0; border: 0; border-top: 1px dashed #c9c6ba; }
+.review .code hr.first { display: none; }
+.review .answer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.review .answer .main { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review.done { display: flex; gap: 10px; border-color: var(--line); color: var(--muted); }
+.review.done b { color: #157a52; }

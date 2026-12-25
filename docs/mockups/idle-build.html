@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Block Builder</title></head>
+<body>
+<script src="idle-ghost.js"></script>
+<script src="idle-px.js"></script>
+<script>
+// ---- blocks: an isometric cube per material ----
+const MAT = {
+  stone: ['#c6c3d6', '#9a97ae', '#76738c'], brick: ['#e08a6a', '#bd654b', '#964a37'], plaster: ['#fbf0d8', '#e3d0ac', '#c2ad87'], wood: ['#c08a54', '#9a6a3c', '#75502c'],
+  roof: ['#e25a5a', '#bb3c46', '#932c3a'], slate: ['#6f8fe0', '#4d68b8', '#384c90'], glass: ['#bfefff', '#ffd36b', '#f0a93a'], door: ['#9a6a3c', '#6b4425', '#503018'],
+  leaf: ['#7fd06a', '#56ab50', '#3d8641'], water: ['#8fdcf5', '#55b4dd', '#3a8fc0'], gold: ['#ffe680', '#f2bb35', '#c98d1c'], white: ['#ffffff', '#dcd8ea', '#b9b4cc'], red: ['#ff7a6a', '#d8433f', '#a82c33'], dirt: ['#b98a5c', '#946a44', '#724f32'],
+};
+const BW = 18, BH = 9, BZ = 9;
+const cube = (m) => make(`c${m}`, BW, BH + BZ, (x) => {
+  const [top, left, right] = MAT[m];
+  for (let j = 0; j < BH; j++) { const half = Math.min(j * 2 + 1, (BH - 1 - j) * 2 + 1); rect(BW / 2 - half, j, half * 2, 1, top, x); }
+  for (let i = 0; i < BW / 2; i++) { const y = BH / 2 + Math.floor(i / 2) ; rect(i, y, 1, BZ, left, x); rect(BW - 1 - i, y, 1, BZ, right, x); }
+  if (m === 'brick' || m === 'stone') for (let i = 1; i < BW / 2; i++) { rect(i, BH / 2 + Math.floor(i / 2) + 4, 1, 1, right, x); rect(BW - 1 - i, BH / 2 + Math.floor(i / 2) + 4, 1, 1, left, x); }
+  if (m === 'glass') { rect(3, 8, 2, 5, '#fff3c4', x); rect(13, 8, 2, 5, '#ffe08a', x); }
+  for (let i = 0; i < BW / 2; i++) { rect(i, BH / 2 + Math.floor(i / 2), 1, 1, 'rgba(255,255,255,.35)', x); }
+}, null);
+
+// ---- blueprints: each step is a list of blocks, placed in order ----
+function plan(fn) {
+  const steps = [], seen = new Set(); let cur;
+  const step = (name) => steps.push(cur = { name, blocks: [] });
+  const set = (x, y, z, m) => { const k = `${x},${y},${z}`; if (!seen.has(k)) { seen.add(k); cur.blocks.push({ x, y, z, m }); } };
+  const floor = (x0, y0, x1, y1, z, m) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, z, m); };
+  const walls = (x0, y0, x1, y1, z0, z1, m, holes = () => null) => { for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || y === y0 || y === y1) set(x, y, z, holes(x, y, z) || m); };
+  const gable = (x0, y0, x1, y1, z, m, end) => { for (let i = 0; y0 - 1 + i <= y1 + 1 - i; i++) { for (let y = y0 + i; y <= y1 - i; y++) set(x1 + 1, y, z + i, end); floor(x0 - 1, y0 - 1 + i, x1 + 1, y1 + 1 - i, z + i, m); } };
+  const pyramid = (x0, y0, x1, y1, z, m) => { for (let i = 0; x0 + i <= x1 - i && y0 + i <= y1 - i; i++) floor(x0 + i, y0 + i, x1 - i, y1 - i, z + i, m); };
+  fn({ step, set, floor, walls, gable, pyramid });
+  return steps;
+}
+/** Windows and a door for the two faces we can see (the far y and the far x). */
+const face = (x0, y0, x1, y1, door) => (x, y, z) => { if (y === y1 && x === door && z <= 2) return 'door'; if ((z === 2 || z === 5 || z === 8) && ((y === y1 && x > x0 && x < x1 && (x - x0) % 2 === 0 && x !== door) || (x === x1 && y > y0 && y < y1 && (y - y0) % 2 === 0))) return 'glass'; return null; };
+const BUILDINGS = [
+  { name: 'Cosy cottage', cost: 0, earns: 4, steps: plan((p) => { p.step('Dig and lay the foundation'); p.floor(2, 3, 9, 8, 0, 'stone'); p.step('Raise the walls'); p.walls(2, 3, 9, 8, 1, 3, 'plaster', face(2, 3, 9, 8, 5)); p.step('Put on the roof'); p.gable(2, 3, 9, 8, 4, 'roof', 'wood'); p.step('Chimney and garden'); for (let z = 5; z <= 9; z++) p.set(8, 4, z, 'brick'); for (const [x, y] of [[0, 9], [1, 10], [10, 9], [11, 7], [3, 10], [8, 10]]) p.set(x, y, 0, 'leaf'); p.set(5, 9, 0, 'dirt'); p.set(5, 10, 0, 'dirt'); }) },
+  { name: 'Windmill', cost: 3000, earns: 30, steps: plan((p) => { p.step('Stone base'); p.floor(3, 3, 8, 8, 0, 'stone'); p.walls(3, 3, 8, 8, 1, 2, 'stone', (x, y, z) => (y === 8 && x === 5 ? 'door' : null)); p.step('Tall tower'); p.walls(4, 4, 7, 7, 3, 10, 'plaster', (x, y, z) => ((z === 5 || z === 8) && ((x === 5 && y === 7) || (x === 7 && y === 5)) ? 'glass' : null)); p.step('Cap'); p.pyramid(3, 3, 8, 8, 11, 'slate'); p.step('Sails'); for (let i = -5; i <= 5; i++) { p.set(5 + i, 9, 9 + i, i ? 'wood' : 'gold'); p.set(5 + i, 9, 9 - i, 'wood'); if (Math.abs(i) > 1) { p.set(5 + i, 9, 9 + i - Math.sign(i), 'white'); p.set(5 + i, 9, 9 - i + Math.sign(i), 'white'); } } }) },
+  { name: 'Lighthouse', cost: 60000, earns: 220, steps: plan((p) => { p.step('Rock island'); p.floor(1, 1, 10, 10, 0, 'water'); p.step('Rocks'); p.floor(3, 3, 8, 8, 1, 'stone'); p.floor(4, 4, 7, 7, 2, 'stone'); p.step('Striped tower'); for (let z = 3; z <= 14; z++) p.walls(4, 4, 7, 7, z, z, Math.floor((z - 3) / 3) % 2 ? 'red' : 'white', (x, y) => (z === 3 && x === 5 && y === 7 ? 'door' : null)); p.step('Gallery'); p.floor(3, 3, 8, 8, 15, 'wood'); p.step('The great lamp'); p.walls(4, 4, 7, 7, 16, 17, 'glass'); p.pyramid(4, 4, 7, 7, 18, 'red'); p.set(5, 5, 20, 'gold'); }) },
+  { name: 'Clock tower', cost: 1500000, earns: 1600, steps: plan((p) => { p.step('Town square'); p.floor(1, 1, 11, 11, 0, 'stone'); p.step('Hall'); p.walls(2, 2, 10, 10, 1, 4, 'brick', face(2, 2, 10, 10, 6)); p.step('Hall roof'); p.floor(2, 2, 10, 10, 5, 'slate'); p.step('Tower'); p.walls(4, 4, 8, 8, 6, 14, 'plaster', face(4, 4, 8, 8, -9)); p.step('Clock faces'); p.walls(4, 4, 8, 8, 15, 17, 'brick', (x, y, z) => ((y === 8 && x >= 5 && x <= 7) || (x === 8 && y >= 5 && y <= 7) ? (z === 16 && (x === 6 || y === 6) ? 'gold' : 'white') : null)); p.step('Spire'); p.pyramid(3, 3, 9, 9, 18, 'slate'); p.set(6, 6, 22, 'gold'); p.set(6, 6, 23, 'gold'); }) },
+  { name: 'Ghost castle', cost: 40000000, earns: 14000, steps: plan((p) => { p.step('Moat'); p.floor(-1, -1, 15, 15, 0, 'water'); p.step('Castle ground'); p.floor(1, 1, 13, 13, 1, 'stone'); p.step('Outer walls'); p.walls(1, 1, 13, 13, 2, 4, 'stone', (x, y, z) => (y === 13 && x >= 6 && x <= 8 && z < 4 ? 'door' : null)); for (let i = 1; i <= 13; i += 2) { p.set(i, 13, 5, 'stone'); p.set(13, i, 5, 'stone'); p.set(i, 1, 5, 'stone'); p.set(1, i, 5, 'stone'); } p.step('Four towers'); for (const [a, b] of [[0, 0], [12, 0], [0, 12], [12, 12]]) p.walls(a, b, a + 2, b + 2, 2, 8, 'stone', (x, y, z) => (z === 6 && (x === a + 1 || y === b + 1) ? 'glass' : null)); p.step('Tower roofs'); for (const [a, b] of [[0, 0], [12, 0], [0, 12], [12, 12]]) { p.pyramid(a, b, a + 2, b + 2, 9, 'slate'); p.set(a + 1, b + 1, 11, 'gold'); } p.step('The keep'); p.walls(4, 4, 10, 10, 2, 10, 'plaster', face(4, 4, 10, 10, 7)); p.step('Grand roof'); p.pyramid(3, 3, 11, 11, 11, 'roof'); p.set(7, 7, 16, 'gold'); p.set(7, 7, 17, 'gold'); p.set(8, 7, 17, 'red'); }) },
+];
+const all = BUILDINGS.map((b) => b.steps.flatMap((s, i) => s.blocks.map((k) => ({ ...k, step: i }))));
+const OX = 320, OY = 190;
+const iso = (x, y, z) => [OX + (x - y) * BW / 2, OY + (x + y - 14) * BH / 2 - z * BZ + 10];
+const inOrder = (list) => [...list].sort((a, b) => a.x + a.y - (b.x + b.y) || a.z - b.z);
+const block = (b, dy = 0, alpha = 1) => { const [x, y] = iso(b.x, b.y, b.z); g.globalAlpha = alpha; g.drawImage(cube(b.m), x - BW / 2, y - dy); g.globalAlpha = 1; };
+const LOOKS = ['tinker', 'lantern-b', 'scholar-b', 'rider', 'rider-b'];
+let falling = [], builders = [], peek = false;
+const cfg = {
+  key: 'build', unit: 'gold',
+  fresh: () => ({ money: 0, at: 0, placed: 0, t: 0, done: [], crew: 2, hands: 0, quarry: 0 }),
+  rate(s) { return (1 + s.done.reduce((t, i) => t + BUILDINGS[i].earns, 0)) * 1.5 ** s.quarry; },
+  speed(s) { return s.crew * 0.45 * 1.35 ** s.hands * boost(); },
+  tick(s, dt) {
+    s.money += this.rate(s) * boost() * dt;
+    for (const f of falling) f.h -= 160 * dt; falling = falling.filter((f) => f.h > 0);
+    const list = all[s.at]; if (s.placed >= list.length) return;
+    s.t += dt * this.speed(s);
+    while (s.t >= 1 && s.placed < list.length) {
+      s.t--; const b = list[s.placed++]; if (dt < 0.3) falling.push({ b, h: 36 });
+      const pay = Math.max(1, BUILDINGS[s.at].earns * 0.04); s.money += pay;
+      if (s.placed === list.length) { s.done.push(s.at); toast(`${BUILDINGS[s.at].name} is finished! It now earns gold.`); }
+      else if (list[s.placed].step !== b.step) toast(`Next step: ${BUILDINGS[s.at].steps[list[s.placed].step].name}`);
+    }
+  },
+  turn(s, quiet) { s.t += 12; if (!quiet) toast('AI turn done: a cart delivers 12 blocks'); },
+  info(s) { const list = all[s.at]; return `AI boost ×${boost()} · ${BUILDINGS[s.at].name}: block ${s.placed} of ${list.length} · ${this.speed(s).toFixed(1)} blocks a second`; },
+  items(s) {
+    const list = [{ head: 'Workers' }];
+    list.push({ id: 'crew', name: `Hire a builder ghost (${s.crew}/5)`, sub: 'more blocks at once', cost: 150 * 7 ** (s.crew - 2), blocked: s.crew >= 5, buy: () => s.crew++ });
+    list.push({ id: 'hands', name: `Better tools (level ${s.hands})`, sub: 'builders work 35% faster', cost: 60 * 4 ** s.hands, blocked: s.hands >= 8, buy: () => s.hands++ });
+    list.push({ id: 'quarry', name: `Quarry (level ${s.quarry})`, sub: 'all income ×1.5', cost: 200 * 4 ** s.quarry, buy: () => s.quarry++ });
+    list.push({ head: 'Blueprints' });
+    const busy = s.placed < all[s.at].length;
+    BUILDINGS.forEach((b, i) => {
+      const built = s.done.includes(i), now = s.at === i && busy;
+      if (i > s.done.length) return;
+      list.push({ id: `b${i}`, name: b.name, sub: built ? `built · earns ${fmt(b.earns)}/s` : now ? 'being built' : `${all[i].length} blocks · earns ${fmt(b.earns)}/s`, label: built ? '✓' : now ? '…' : undefined, cost: built || now ? 0 : b.cost, blocked: built || now || busy, buy: () => { s.at = i; s.placed = 0; s.t = 0; falling = []; toast(`Blueprint: ${b.name}`); } });
+    });
+    if (s.done.length === BUILDINGS.length) list.push({ id: 'again', name: 'Start a new land', sub: 'keep your tools and crew', cost: 0, label: '★', buy: () => Object.assign(s, { at: 0, placed: 0, done: [] }) });
+    return list;
+  },
+  under(s) {
+    const b = BUILDINGS[s.at], cur = all[s.at][s.placed]?.step ?? b.steps.length;
+    return [...b.steps.map((st, i) => ({ name: `${i < cur ? '✓' : i === cur ? '▶' : '·'} ${i + 1}. ${st.name}`, on: i === cur })), { name: peek ? 'Hide the finished shape' : 'Show the finished shape', run: () => { peek = !peek; } }];
+  },
+  click(s, x, y) { s.t += 1; float('+1 block', x, y); },
+  draw(s) {
+    const t = kit.clock, list = all[s.at];
+    ['#262a5c', '#35397a', '#4d4f96', '#7a6fae', '#b98fb4', '#f0b09a'].forEach((c, i) => rect(0, i * 40, W, 40, c)); rect(0, 240, W, 120, '#f0b09a');
+    for (let i = 0; i < 60; i++) rect((i * i * 41 + i * 97) % W, (i * 53) % 130, 1, 1, i % 11 === Math.floor(t * 3) % 11 ? '#fff' : '#a9a4d8');
+    ell(560, 50, 18, 18, '#ffe9b0'); ell(552, 44, 15, 15, '#35397a');
+    for (let i = 0; i < 5; i++) { const x = (i * 160 + t * 4) % 800 - 80; ell(x, 90 + (i % 3) * 30, 30, 5, 'rgba(255,255,255,.14)'); }
+    for (let i = 0; i < 6; i++) ell(i * 130 + 10, 268, 100, 46 + (i % 3) * 14, '#4a4a7a');
+    // the floating island the building stands on
+    for (let z = -6; z < 0; z++) { const inset = -z * 1.6 - 2; for (let x = -2; x <= 16; x++) for (let y = -2; y <= 16; y++) if (Math.abs(x - 7) + Math.abs(y - 7) <= 17 - inset * 1.5 && (z === -1 || x >= 16 - inset - 1 || y >= 16 - inset - 1 || x + y > 18 - z)) { const [px, py] = iso(x, y, z); g.drawImage(cube(z === -1 ? 'leaf' : z < -3 ? 'stone' : 'dirt'), px - BW / 2, py); } }
+    // the plan, faint, then what is built
+    const placed = list.slice(0, s.placed), air = new Set(falling.map((f) => f.b));
+    const todo = peek ? list.slice(s.placed) : list.slice(s.placed, s.placed + 24);
+    const drawn = [...placed.filter((b) => !air.has(b)).map((b) => ({ ...b, a: 1 })), ...todo.map((b) => ({ ...b, a: peek ? 0.55 : 0.2 }))];
+    for (const b of inOrder(drawn)) block(b, 0, b.a);
+    for (const f of falling) block(f.b, f.h);
+    // the pile of blocks and the builders carrying them over
+    const next = list[s.placed];
+    const px = 566, py = 232;
+    if (next) for (const [dx, dy] of [[0, 0], [14, 5], [-14, 5], [0, -9], [0, 10]]) g.drawImage(cube(next.m), px + dx - BW / 2, py + dy - 8);
+    for (let i = 0; i < s.crew; i++) {
+      const b = list[Math.min(list.length - 1, s.placed + i)], home = [490 + i * 30, 290 - (i % 2) * 10], goal = next ? iso(b.x, b.y, b.z + 1) : home;
+      const w = builders[i] ??= { x: home[0], y: home[1] }, leg = next ? (t * this.speed(s) * 0.5 + i / s.crew) % 2 : 0, k = leg < 1 ? leg : 2 - leg;
+      const tx = px + (goal[0] - px) * k + i * 6, ty = py + (goal[1] - py) * k - Math.sin(k * Math.PI) * 30;
+      w.x += ((next ? tx : home[0]) - w.x) * 0.25; w.y += ((next ? ty : home[1]) - w.y) * 0.25;
+      if (next && leg < 1) g.drawImage(cube(b.m), Math.round(w.x - BW / 2), Math.round(w.y - 40));
+      put(picture(LOOKS[i], next ? 'build' : 'rest', kit.frame, 1), w.x, w.y + 6 + Math.sin(t * 3 + i) * 2);
+    }
+    // finished buildings, small, along the bottom
+    s.done.forEach((n, i) => { const x0 = 40 + i * 62; rect(x0 - 28, 300, 56, 56, 'rgba(20,16,40,.55)'); for (const b of inOrder(all[n])) { const [mx, my] = [x0 + (b.x - b.y) * 2, 336 + (b.x + b.y - 14) - b.z * 2]; rect(mx - 2, my, 4, 1, MAT[b.m][0]); rect(mx - 2, my + 1, 2, 2, MAT[b.m][1]); rect(mx, my + 1, 2, 2, MAT[b.m][2]); } });
+    if (next) { rect(200, 8, 240, 8, 'rgba(20,16,40,.6)'); rect(202, 10, 236 * s.placed / list.length, 4, '#4fd79a'); }
+  },
+};
+start(cfg);
+</script>
+</body>
+</html>

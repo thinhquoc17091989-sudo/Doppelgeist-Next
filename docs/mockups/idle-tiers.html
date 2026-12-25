@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>The Hunt: every weapon, hat and armor</title>
+<!-- Bundle again after a change: npx rolldown docs/mockups/idle-tiers-src.ts --format iife --name Hunt --file docs/mockups/idle-tiers-art.js -->
+<style>body{margin:0;padding:20px 28px;background:#f6f5f0;font:14px "Segoe UI",sans-serif;color:#1c1d22}h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 0}p{margin:0;color:#666}.row{display:grid;grid-template-columns:130px repeat(6,1fr);gap:8px;align-items:end;border-bottom:1px solid #dcd9ce;padding:6px 0 10px}.row>b{align-self:center}.cell{text-align:center;font-size:13px}.cell canvas,.cell img{image-rendering:pixelated;display:block;margin:0 auto 4px}.cell canvas{cursor:pointer;margin-bottom:-6px}</style>
+<h1>Every weapon, hat and armor</h1><p>From the first tier to the last. Click a ghost to see it attack.</p><script src="idle-tiers-art.js"></script><script>
+const { ARM, ARMS, CLASSES, classHero, classPiece } = Hunt, look = { fighter: 'lantern', ranger: 'rider', mage: 'scholar' }, el = (t, c, ...k) => { const e = document.createElement(t); if (c) e.className = c; e.append(...k); return e; };
+for (const c of CLASSES) {
+  document.body.append(el('h2', '', c.name));
+  for (const a of c.arms) document.body.append(el('div', 'row', el('b', '', ARMS[a].kind), ...ARMS[a].names.map((name, i) => {
+    const f = document.createElement('canvas'), x = f.getContext('2d'), n = i + 1, gear = { w: n, h: Math.min(5, n), a: Math.min(5, n) }; f.width = 204; f.height = 150; let from = -9e9;
+    const draw = (now) => { const t = (now - from) / 1000, on = t >= 0 && t < ARM[a].time, p = on ? ARM[a].pose(t) : null; x.clearRect(0, 0, 204, 150); x.drawImage(classHero(look[c.key], c.key, a, gear, 'plain', on ? t : -1, on ? now / 1000 : 0.4), (p?.far ?? 0) * 26, -Math.min(30, p?.up ?? 0) * 0.6); if (on) requestAnimationFrame(draw); };
+    draw(0); f.onclick = () => { from = performance.now(); requestAnimationFrame(draw); }; return el('div', 'cell', f, name);
+  })));
+  for (const [slot, title, l] of [['h', 'Hat', c.hats], ['a', 'Armor', c.armors]]) document.body.append(el('div', 'row', el('b', '', title), ...l.map((name, i) => { const m = new Image(); m.src = classPiece(c.key, c.arms[0], slot, i + 1); return el('div', 'cell', m, name); })));
+}
+</script></html>

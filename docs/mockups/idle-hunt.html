@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ghost Hunt</title></head>
+<body>
+<script src="idle-ghost.js"></script>
+<script src="idle-px.js"></script>
+<script>
+const TOOLS = [['KIRO', 'tinker'], ['OmniFlowExe', 'lantern-b'], ['RIAPS', 'scholar-b'], ['Atlassian', 'rider'], ['Vesti-F', 'rider-b']];
+// ---- gear. A ghost cell is 1 px here; the body's top left is at 12,14 of a 40 x 34 canvas. ----
+const R = (x, a, b, w, h, c) => rect(a, b, w, h, c, x);
+const HATS = [null,
+  { name: 'Crimson Scout Cap', power: 0.15, draw: (x) => { R(x, 13, 12, 12, 4, '#e0473f'); R(x, 23, 15, 6, 2, '#a82c33'); R(x, 18, 11, 2, 1, '#fff'); } },
+  { name: 'Ironhorn Helm', power: 0.35, draw: (x) => { R(x, 13, 11, 12, 5, '#aebad0'); R(x, 13, 15, 12, 2, '#6f7f99'); R(x, 18, 10, 2, 7, '#e8eefc'); for (const [a, d] of [[11, -1], [25, 1]]) { R(x, a, 11, 2, 4, '#f3e4c4'); R(x, a + d, 8, 2, 4, '#f3e4c4'); } } },
+  { name: 'Starweaver Hat', power: 0.7, draw: (x) => { R(x, 9, 14, 20, 2, '#3b2f8a'); for (let j = 0; j < 11; j++) R(x, 14 + j * 0.5 + (j > 6 ? (j - 6) * 0.6 : 0), 13 - j, 11 - j, 1, '#5b47c8'); R(x, 14, 12, 11, 2, '#ffd36b'); R(x, 19, 7, 2, 2, '#fff3a0'); } },
+  { name: 'Sovereign Crown', power: 1.2, draw: (x) => { R(x, 13, 12, 12, 4, '#f2bb35'); for (const a of [13, 18, 23]) { R(x, a, 8, 2, 4, '#f2bb35'); R(x, a, 7, 2, 2, '#ffe680'); } R(x, 18, 13, 2, 2, '#e0473f'); R(x, 14, 13, 2, 2, '#55b4dd'); R(x, 22, 13, 2, 2, '#55b4dd'); } },
+  { name: 'Dawnfire Halo', power: 2.2, draw: (x) => { R(x, 13, 7, 12, 2, '#ffe680'); R(x, 11, 8, 2, 2, '#ffb02e'); R(x, 25, 8, 2, 2, '#ffb02e'); R(x, 13, 9, 12, 1, '#ffb02e'); for (const [a, b] of [[10, 4], [18, 3], [26, 4]]) R(x, a, b, 2, 3, '#ff7a2a'); } },
+];
+const ARMOR = [null,
+  { name: 'Tanner\'s Jerkin', power: 0.15, draw: (x) => { R(x, 12, 23, 14, 5, '#9a6a3c'); R(x, 18, 23, 2, 5, '#6b4425'); R(x, 12, 26, 14, 1, '#ffd36b'); } },
+  { name: 'Linkguard Mail', power: 0.35, draw: (x) => { R(x, 12, 23, 14, 6, '#8f9ab0'); for (let j = 23; j < 29; j++) for (let i = 12 + (j % 2); i < 26; i += 2) R(x, i, j, 1, 1, '#c9d2e6'); R(x, 11, 22, 3, 3, '#6f7f99'); R(x, 24, 22, 3, 3, '#6f7f99'); } },
+  { name: 'Bastion Plate', power: 0.7, draw: (x) => { R(x, 12, 23, 14, 6, '#cfd8ea'); R(x, 12, 27, 14, 2, '#8f9ab0'); R(x, 18, 23, 2, 6, '#fff'); R(x, 9, 21, 5, 4, '#e8eefc'); R(x, 24, 21, 5, 4, '#e8eefc'); R(x, 18, 24, 2, 2, '#e0473f'); } },
+  { name: 'Wyrmscale Aegis', power: 1.2, draw: (x) => { R(x, 12, 22, 14, 7, '#2f9a6a'); for (let j = 23; j < 29; j += 2) for (let i = 12 + (j % 4 ? 1 : 0); i < 25; i += 3) R(x, i, j, 2, 1, '#8ff0b8'); R(x, 9, 20, 5, 4, '#1d6e4a'); R(x, 24, 20, 5, 4, '#1d6e4a'); R(x, 9, 18, 2, 2, '#f3e4c4'); R(x, 27, 18, 2, 2, '#f3e4c4'); } },
+  { name: 'Nebula Mantle', power: 2.2, draw: (x) => { R(x, 12, 22, 14, 7, '#2a2f6e'); R(x, 8, 20, 4, 11, '#4a3fa8'); R(x, 26, 20, 4, 11, '#4a3fa8'); for (const [a, b] of [[14, 24], [21, 26], [17, 23], [23, 23], [9, 27], [27, 24]]) R(x, a, b, 1, 1, '#fff3a0'); R(x, 12, 22, 14, 1, '#ffd36b'); } },
+];
+const WEAPONS = [null,
+  { name: 'Splinterfang', power: 0.3, kind: 'swing', draw: (x) => { for (let i = 0; i < 9; i++) R(x, 28 + i * 0.5, 25 - i, 2, 2, '#9a6a3c'); } },
+  { name: 'Moonsteel Edge', power: 0.8, kind: 'swing', draw: (x) => { for (let i = 0; i < 12; i++) R(x, 29 + i * 0.5, 23 - i, 3, 2, i > 9 ? '#fff' : '#cfd8ea'); R(x, 26, 23, 9, 2, '#f2bb35'); R(x, 28, 25, 3, 4, '#6b4425'); } },
+  { name: 'Stackbreaker', power: 1.6, kind: 'swing', draw: (x) => { R(x, 30, 10, 2, 20, '#75502c'); R(x, 32, 10, 5, 8, '#aebad0'); R(x, 37, 11, 2, 6, '#e8eefc'); R(x, 27, 11, 3, 6, '#8f9ab0'); } },
+  { name: 'Rimewhisper', power: 3, kind: 'bolt', color: '#8fe0ff', draw: (x) => { R(x, 30, 13, 2, 17, '#6f5a9a'); ell(31, 10, 4, 4, '#55b4dd', x); ell(30, 9, 2, 2, '#d5f4ff', x); } },
+  { name: 'Phoenix Brand', power: 5.5, kind: 'swing', draw: (x) => { for (let i = 0; i < 14; i++) { R(x, 29 + i * 0.4, 23 - i, 4, 2, i % 3 ? '#ff7a2a' : '#ffd36b'); R(x, 30 + i * 0.4, 23 - i, 1, 2, '#fff3a0'); } R(x, 26, 23, 9, 2, '#6b2a2a'); R(x, 28, 25, 3, 4, '#3a1c1c'); } },
+  { name: 'Soul Harvester', power: 10, kind: 'bolt', color: '#c99bff', draw: (x) => { R(x, 31, 7, 2, 24, '#3a2f55'); for (let i = 0; i < 12; i++) R(x, 31 - i, 7 + (i * i) / 16, 2, 3 - i / 6, i % 4 ? '#c99bff' : '#fff'); } },
+];
+const SLOTS = [['w', 'Weapon', WEAPONS, [20, 120, 700, 4000, 25000, 160000]], ['h', 'Hat', HATS, [30, 180, 1100, 6500, 40000]], ['a', 'Armor', ARMOR, [40, 240, 1500, 9000, 55000]]];
+/** The project level a ghost needs before the shop sells that tier. */
+const NEED = [0, 1, 3, 6, 10, 15, 22];
+/** Experience comes from real work only: reading and chatting give none. */
+const XP = { edit: [1, 'changed files'], test: [3, 'passed the tests'], commit: [10, 'made a commit'] };
+const xpFor = (level) => 10 + 5 * level;
+/** A plain ghost, then whatever it wears. */
+function hero(i, gear, face = 'plain', f = 0) {
+  const look = TOOLS[i][1];
+  return make(`h${i}${gear.h}${gear.a}${gear.w}${face}${f}`, 44, 34, (x) => {
+    const c = COLOUR[look];
+    BODY.forEach((r, j) => [...r].forEach((ch, k) => { if (ch === '#') R(x, 12 + k, 14 + j, 1, 1, k > 11 || j > 10 ? c.a : c.t); }));
+    if (face === 'rest') { R(x, 14, 20, 3, 1, INK); R(x, 21, 20, 3, 1, INK); } else { R(x, 15, 18, 2, 3, INK); R(x, 21, 18, 2, 3, INK); R(x, 15, 18, 1, 1, '#fff'); R(x, 21, 18, 1, 1, '#fff'); }
+    R(x, 14, 22, 1, 1, '#ff8fa3'); R(x, 23, 22, 1, 1, '#ff8fa3'); R(x, 18, 22, 2, face === 'needs' ? 2 : 1, INK);
+    for (const [list, n] of [[ARMOR, gear.a], [HATS, gear.h]]) list[n]?.draw(x);
+    if (gear.w) { x.save(); if (f) { x.translate(29, 25); x.rotate(0.7); x.translate(-29, -25); } WEAPONS[gear.w].draw(x); x.restore(); R(x, 27, 23, 3, 3, c.a); }
+  });
+}
+// ---- monsters ----
+const eyes = (x, a, b, d = 8, c = '#241d3c') => { for (const k of [a, a + d]) { R(x, k, b, 3, 3, c); R(x, k, b, 1, 1, '#fff'); } };
+const FOES = [
+  { name: 'Slime', draw: (x, f) => { ell(20, 30 + f, 15 + f, 10 - f, '#3fae6a', x); ell(18, 28 + f, 12, 8 - f, '#6fe09a', x); R(x, 11, 23 + f, 5, 2, '#c8ffd8'); eyes(x, 13, 27 + f); R(x, 17, 33 + f, 5, 2, '#1d6e4a'); } },
+  { name: 'Bat', draw: (x, f) => { for (const d of [-1, 1]) for (let i = 0; i < 14; i++) R(x, 20 + d * (6 + i), 16 + (f ? i * 0.6 : -i * 0.3), 2, 10 - i * 0.6 + (i % 4 ? 0 : 2), '#6a4a9a'); ell(20, 22, 8, 9, '#8b68c8', x); R(x, 13, 11, 4, 6, '#8b68c8'); R(x, 23, 11, 4, 6, '#8b68c8'); eyes(x, 15, 19, 8, '#e0473f'); R(x, 17, 26, 1, 3, '#fff'); R(x, 22, 26, 1, 3, '#fff'); } },
+  { name: 'Shroom', draw: (x, f) => { ell(20, 30, 9, 9, '#f3e4c4', x); ell(20, 18 + f, 17, 10, '#d8433f', x); R(x, 3, 22 + f, 34, 3, '#d8433f'); for (const [a, b, r] of [[11, 14, 3], [24, 12, 4], [31, 20, 2]]) ell(a, b + f, r, r, '#fff', x); eyes(x, 14, 28); R(x, 17, 34, 6, 2, '#75502c'); } },
+  { name: 'Skeleton', draw: (x, f) => { ell(20, 13 + f, 10, 9, '#ece8f4', x); R(x, 15, 20 + f, 10, 4, '#ece8f4'); R(x, 14, 11 + f, 4, 4, INKLINE); R(x, 22, 11 + f, 4, 4, INKLINE); R(x, 15, 12 + f, 2, 2, '#ff5a4a'); R(x, 23, 12 + f, 2, 2, '#ff5a4a'); R(x, 19, 24, 2, 10, '#ece8f4'); for (const b of [25, 28, 31]) R(x, 13, b, 14, 2, '#ece8f4'); R(x, 14, 34, 3, 6, '#ece8f4'); R(x, 23, 34, 3, 6, '#ece8f4'); for (let i = 0; i < 16; i++) R(x, 6 - i * 0.2, 12 + i + f, 2, 2, '#aebad0'); } },
+  { name: 'Golem', draw: (x, f) => { R(x, 8, 16 + f, 24, 18, '#8a8298'); R(x, 12, 6 + f, 16, 12, '#a59db4'); R(x, 0, 18 - f, 9, 16, '#76708a'); R(x, 31, 18 + f, 9, 16, '#76708a'); R(x, 10, 34, 8, 6, '#5f596f'); R(x, 22, 34, 8, 6, '#5f596f'); R(x, 14, 11 + f, 4, 3, '#7ff0d0'); R(x, 22, 11 + f, 4, 3, '#7ff0d0'); R(x, 18, 20 + f, 4, 6, '#7ff0d0'); R(x, 10, 16 + f, 8, 3, '#5fae5a'); } },
+  { name: 'Dragon', boss: true, draw: (x, f) => { for (let i = 0; i < 16; i++) R(x, 22 + i, 6 - (f ? 0 : 3) + i * 0.4, 2, 16 - i * 0.6 + (i % 5 ? 0 : 3), '#a82c33'); ell(22, 28, 14, 10, '#d8433f', x); ell(20, 31, 8, 6, '#ffcf7a', x); ell(10, 15 + f, 9, 8, '#d8433f', x); R(x, 0, 17 + f, 9, 6, '#d8433f'); R(x, 8, 4 + f, 2, 6, '#f3e4c4'); R(x, 14, 5 + f, 2, 5, '#f3e4c4'); R(x, 7, 12 + f, 3, 3, '#ffe680'); R(x, 8, 12 + f, 1, 3, INKLINE); R(x, 2, 19 + f, 1, 1, INKLINE); R(x, 2, 22 + f, 6, 1, '#fff'); R(x, 13, 36, 6, 4, '#a82c33'); R(x, 27, 36, 6, 4, '#a82c33'); for (let i = 0; i < 4; i++) R(x, 34 + i * 2, 30 + i * 2, 4, 3, '#a82c33'); } },
+];
+const foeSprite = (k, f) => make(`f${k}-${f}`, 42, 42, (x) => FOES[k].draw(x, f));
+/** Damage as in D&D: the weapon's dice, plus small flat bonuses. Bare hands are 1d4. */
+const DICE = [[1, 4], [1, 6], [1, 8], [1, 12], [2, 8], [2, 10], [2, 12]];
+const WEAR = [0, 1, 1, 2, 2, 3];
+const GOLD_PER_DAMAGE = 4;
+const flat = (s, gear) => AIM[gear.w] + WEAR[gear.h] + WEAR[gear.a] + s.train;
+const average = ([n, die]) => (n * (die + 1)) / 2;
+const dice = ([n, die], plus) => `${n}d${die}${plus ? `+${plus}` : ''}`;
+const rollDice = ([n, die]) => { let t = 0; for (let k = 0; k < n; k++) t += 1 + Math.floor(Math.random() * die); return t; };
+const ZONES = [['Whisper Forest', '#1f2b4a', '#2f5a52', '#3f7a52', '#6a4f38'], ['Crystal Cave', '#1b1730', '#33285a', '#46367a', '#3a3350'], ['Old Graveyard', '#2a2140', '#4a3f66', '#55606a', '#4a4438'], ['Ember Peak', '#3a1a28', '#7a2f2f', '#a8503a', '#3f2a2a']];
+// ---- the ladder. Each monster has more life and a higher armor class, so a weak weapon mostly misses the later ones. ----
+// name, sprite, armor class, colour shift
+const LADDER = [['Dust Slime', 0, 8, 0], ['Gloom Bat', 1, 8, 0], ['Sporecap', 2, 9, 0], ['Bone Rattler', 3, 10, 0], ['Moss Golem', 4, 10, 0], ['Cinder Drake', 5, 11, 0],
+  ['Crystal Ooze', 0, 11, 90], ['Blood Wing', 1, 12, 90], ['Venom Cap', 2, 12, 110], ['Grave Warden', 3, 13, 0], ['Rune Colossus', 4, 13, 200], ['Frost Wyrm', 5, 14, 190],
+  ['Void Jelly', 0, 14, 190], ['Night Stalker', 1, 15, 200], ['Plague Crown', 2, 16, 250], ['Ashen Lich', 3, 16, 0], ['Obsidian Titan', 4, 17, 120], ['Eclipse Dragon', 5, 17, 260]];
+const foeAt = (m) => { const [name, art, ac, hue] = LADDER[m % 18], round = Math.floor(m / 18), boss = m % 6 === 5; return { name: name + (round ? ` +${round}` : ''), art, hue, boss, ac: ac + 2 * round, hp: Math.round(25 * 1.42 ** m * (boss ? 1.5 : 1)) }; };
+/** What each weapon tier adds to the roll. Bare hands add nothing. */
+const AIM = [0, 1, 2, 3, 4, 5, 6];
+/** A d20 plus the weapon must reach the armor class. A 1 always misses, a 20 always hits and does double. */
+const lands = (roll, weapon, ac) => roll === 20 || (roll > 1 && roll + AIM[weapon] >= ac);
+const chance = (weapon, ac) => Math.max(1, Math.min(19, 21 - (ac - AIM[weapon]))) / 20;
+const zone = (s) => Math.floor(s.m / 6) % ZONES.length;
+
+// ---- sessions: each belongs to the tool whose folder it started in ----
+const SESSIONS = [[0, 'Idle game mockups'], [1, 'Charging simulation'], [0, 'Backlog board'], [2, 'Trace review'], [1, 'Report export fix'], [3, 'Sprint cleanup'], [4, 'Test bench setup']];
+/** The first N sessions of the demo are working, the next one is waiting for you, the rest are closed. */
+const stateOf = (n) => (!kit.sessions ? 'closed' : n < kit.sessions ? 'working' : n === kit.sessions ? 'waiting' : 'closed');
+const mine = (i) => SESSIONS.map((x, n) => ({ n, tool: x[0], name: x[1], state: stateOf(n) })).filter((x) => x.tool === i);
+const active = () => { const open = TOOLS.map((_, i) => i).filter((i) => mine(i).some((x) => x.state !== 'closed')); return open.length ? open : [0]; };
+/** Working 100% (+25% for each further session), waiting 25%, nothing open 10%. */
+const effort = (i) => { const w = mine(i).filter((x) => x.state === 'working').length; return w ? Math.min(1.5, 0.75 + 0.25 * w) : mine(i).some((x) => x.state === 'waiting') ? 0.25 : 0.1; };
+/** Average damage a second: the chance to hit, and a second set of dice on a 20. */
+const hit = (s, i, ac, gear = s.ghosts[i]) => (effort(i) * (chance(gear.w, ac) * (average(DICE[gear.w]) + flat(s, gear)) + 0.05 * average(DICE[gear.w]))) / roundLength();
+/** Turns, as in D&D: one ghost attacks at a time, and each gets one attack a round. */
+const roundLength = () => Math.max(6, 2.5 * active().length);
+const ROLLING = 1.2;
+let turn = null, order = 0;
+/** The die for the ghost whose turn it is. It is decided now and lands after ROLLING seconds. */
+function nextTurn(late) {
+  const party = active(), i = party[order++ % party.length];
+  turn = { i, roll: 1 + Math.floor(Math.random() * 20), t: late, done: false, dmg: 0, ok: false };
+}
+function land(s, show) {
+  const foe = foeAt(s.m), gh = s.ghosts[turn.i];
+  turn.done = true; turn.ac = foe.ac; turn.aim = AIM[gh.w]; turn.foe = foe.name; turn.ok = lands(turn.roll, gh.w, foe.ac);
+  const set = DICE[gh.w], plus = flat(s, gh), twice = turn.roll === 20 ? 2 : 1;
+  turn.dmg = turn.ok ? Math.max(1, Math.round(effort(turn.i) * (rollDice([set[0] * twice, set[1]]) + plus))) : 0;
+  turn.dice = dice([set[0] * twice, set[1]], plus); turn.share = effort(turn.i);
+  const result = !turn.ok ? (turn.roll === 1 ? 'natural 1, miss' : 'miss') : `${turn.roll === 20 ? 'NATURAL 20' : 'hit'}: ${turn.dice}${turn.share === 1 ? '' : ` at ${Math.round(turn.share * 100)}%`} = ${turn.dmg} damage`;
+  combat.unshift({ who: TOOLS[turn.i][0], foe: foe.name, sum: `d20 ${turn.roll} + ${turn.aim} = ${turn.roll + turn.aim} vs AC ${foe.ac}`, result, tone: !turn.ok ? 'closed' : turn.roll === 20 ? 'waiting' : 'working' });
+  combat.length = Math.min(combat.length, 40);
+  s.hp -= turn.dmg; s.money += turn.dmg * GOLD_PER_DAMAGE;
+  if (show) { const [x, y] = spot(turn.i), w = WEAPONS[gh.w]; if (w?.kind === 'bolt') shots.push({ x: x + 20, y: y - 30, c: w.color, t: 0 }); if (!turn.ok) float('MISS', 490, 200, '#b7b0d0'); else float(`-${num(turn.dmg)}`, 490, 195, turn.roll === 20 ? '#ffd36b' : '#fff'); }
+  if (s.hp <= 0) { const bounty = foe.hp; s.money += bounty; float(`+${fmt(bounty)} bounty`, 470, 140); s.m++; s.hp = foeAt(s.m).hp; toast(`${foe.name} is beaten! Next: ${foeAt(s.m).name}`); combat.unshift({ who: 'Party', foe: foe.name, sum: 'is beaten', result: `bounty ${fmt(bounty)} gold`, tone: 'waiting' }); }
+}
+/** The big die and what it means, at the top of the fight. */
+function drawTurn() {
+  if (!turn) return;
+  const landed = turn.done, crit = landed && turn.roll === 20, fumble = landed && turn.roll === 1;
+  const face = !landed ? '#cdbcff' : crit ? '#ffd36b' : turn.ok ? '#8ff0b8' : '#ff8a80', dark = !landed ? '#8b68e0' : crit ? '#c98d1c' : turn.ok ? '#2fae7e' : '#c0453c';
+  // a natural 20: rays round the monster, a flash and a big word
+  if (crit && turn.t < ROLLING + 0.9) {
+    if (turn.t < ROLLING + 0.15) rect(0, 0, W, H, 'rgba(255,230,140,.35)');
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6 + kit.clock * 2; for (let r = 46; r < 100; r += 7) rect(490 + Math.cos(a) * r - 2, 240 + Math.sin(a) * r * 0.7 - 2, r < 80 ? 5 : 3, r < 80 ? 5 : 3, k % 2 ? '#ffd36b' : '#fff3c4'); }
+    g.textAlign = 'center'; g.font = 'bold 30px Consolas'; g.fillStyle = INKLINE; g.fillText('CRITICAL!', 493, 171); g.fillStyle = '#ffd36b'; g.fillText('CRITICAL!', 490, 168);
+  }
+  if (SHOW_DIE) drawDie();
+}
+// ---- the die: a real twenty-sided solid, thrown from the attacker, bouncing to rest ----
+const PHI = (1 + Math.sqrt(5)) / 2;
+const CORNERS = [[-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0], [0, -1, PHI], [0, 1, PHI], [0, -1, -PHI], [0, 1, -PHI], [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1]].map((v) => v.map((c) => c / Math.hypot(1, PHI)));
+const FACES = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
+/** Turns v round a unit axis by an angle. */
+const spin = (v, k, a) => { const c = Math.cos(a), n = Math.sin(a), d = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - c); return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * n + k[0] * d, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * n + k[1] * d, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * n + k[2] * d]; };
+const middle = (f) => unit([0, 1, 2].map((a) => (CORNERS[f[0]][a] + CORNERS[f[1]][a] + CORNERS[f[2]][a]) / 3));
+function drawDie() {
+  const q = Math.min(1, turn.t / ROLLING), left = (1 - q) ** 2, chosenFace = turn.roll - 1, n = middle(FACES[chosenFace]);
+  // at rest the rolled face looks at us; before that the die is still turning away from it
+  const axis = unit([n[1], -n[0], 0]), toFront = Math.acos(Math.max(-1, Math.min(1, n[2]))), tumble = unit([0.7, 0.3 + (turn.roll % 3) * 0.2, 0.6]);
+  const turned = CORNERS.map((v) => spin(spin(v, Math.hypot(n[0], n[1]) > 0.01 ? axis : [1, 0, 0], toFront), tumble, left * 14));
+  const [fx, fy] = spot(turn.i), R = 19, x = fx + 20 + (388 - fx - 20) * (1 - (1 - q) ** 1.6), y = 312 - Math.abs(Math.sin(q * Math.PI * 2.5)) * (1 - q) * 110 - R + 4;
+  ell(x, 314, R * 0.9, 4, 'rgba(0,0,0,.35)');
+  const landed = turn.done, tint = !landed ? [186, 160, 255] : turn.roll === 20 ? [255, 205, 80] : turn.ok ? [90, 220, 160] : [240, 110, 100];
+  const faces = FACES.map((f, k) => ({ k, pts: f.map((i) => turned[i]) })).map((f) => ({ ...f, c: unit([0, 1, 2].map((a) => f.pts[0][a] + f.pts[1][a] + f.pts[2][a])) })).filter((f) => f.c[2] > 0).sort((a, b) => a.c[2] - b.c[2]);
+  for (const f of faces) {
+    const light = 0.45 + 0.55 * Math.max(0, f.c[0] * -0.4 + f.c[1] * 0.55 + f.c[2] * 0.73);
+    g.beginPath(); f.pts.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](x + v[0] * R, y - v[1] * R)); g.closePath();
+    g.fillStyle = `rgb(${tint.map((c) => Math.round(c * light)).join()})`; g.fill(); g.strokeStyle = INKLINE; g.lineWidth = 1; g.stroke();
+  }
+  const front = faces.find((f) => f.k === chosenFace);
+  if (front && front.c[2] > 0.8) { g.textAlign = 'center'; g.font = 'bold 11px Consolas'; g.fillStyle = INKLINE; g.fillText(turn.roll, x + front.c[0] * R * 0.8, y - front.c[1] * R * 0.8 + 4); }
+  if (!landed) return;
+  const word = turn.roll === 20 ? 'NAT 20' : turn.roll === 1 ? 'NAT 1' : turn.ok ? 'HIT' : 'MISS', label = `${turn.roll}+${turn.aim}=${turn.roll + turn.aim}  ${word}`;
+  g.font = 'bold 11px Consolas'; const wide = g.measureText(label).width + 10; rect(x - wide / 2, y - R - 18, wide, 14, INKLINE); g.textAlign = 'center'; g.fillStyle = `rgb(${tint.join()})`; g.fillText(label, x, y - R - 8);
+}
+
+const dps = (s, ac) => active().reduce((t, i) => t + hit(s, i, ac), 0);
+
+let sel = 0, shots = [], orbs = [], shown = '', combat = [];
+/** Two versions to compare: with the thrown die, or ?dice=0 where only the log tells the roll. */
+const SHOW_DIE = new URLSearchParams(location.search).get('dice') !== '0';
+const chosen = () => Math.min(sel, active().length - 1);
+const PLACES = [[70, 268], [185, 258], [300, 268], [128, 334], [250, 334]];
+const spot = (i) => PLACES[Math.max(0, active().indexOf(i))];
+const wisp = (i, k) => { const [x, y] = spot(i); return [x - 34 + k * 68, y - 66 + Math.sin(kit.clock * 2 + k * 2 + i) * 4]; };
+function gain(s, n, kind, quiet) {
+  const [i, name] = SESSIONS[n], gh = s.ghosts[i], [xp, what] = XP[kind];
+  gh.xp += xp; s.given[n] = (s.given[n] || 0) + xp; s.feed.unshift({ i, text: `“${name}” ${what}`, xp }); s.feed.length = Math.min(s.feed.length, 40);
+  if (active().includes(i)) orbs.push({ from: wisp(i, mine(i).findIndex((x) => x.n === n)), i, xp, t: 0 });
+  while (gh.xp >= xpFor(gh.level)) { gh.xp -= xpFor(gh.level); gh.level++; s.feed.unshift({ i, text: `★ ${TOOLS[i][0]} reached level ${gh.level}${NEED.includes(gh.level) ? ': new gear in the shop' : ''}`, xp: 0 }); if (!quiet) toast(`${TOOLS[i][0]} reached level ${gh.level}`); }
+}
+const num = (n) => (n < 10 ? (Math.round(n * 10) / 10).toString() : fmt(n));
+const wait = (sec) => (sec < 90 ? `${Math.ceil(sec)}s` : sec < 5400 ? `${Math.round(sec / 60)} min` : sec < 172800 ? `${Math.round(sec / 360) / 10} h` : 'days');
+
+document.head.insertAdjacentHTML('beforeend', `<style>#growth { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #growth > div { background: #241f3a; border: 2px solid #4d456f; padding: 8px 10px; } #growth h4 { margin: 0 0 5px; color: #ada4cc; font-weight: normal; } #growth .wide { grid-column: 1 / -1; } #growth p { margin: 2px 0; display: flex; justify-content: space-between; gap: 8px; } #growth .path { display: flex; flex-wrap: wrap; gap: 4px; align-items: end; justify-content: space-between; text-align: center; } #growth img { width: 74px; image-rendering: pixelated; } #growth .todo { opacity: .4; filter: grayscale(1); } .xp { height: 8px; background: #2e2848; margin: 4px 0 8px; } .xp i { display: block; height: 100%; background: #4fd79a; } .working { color: #4fd79a; } .waiting { color: #ffb02e; } .closed { color: #7d759c; }</style>`);
+
+const cfg = {
+  key: 'hunt-f', unit: 'gold', needName: 'RIAPS',
+  fresh: () => ({ money: 0, m: 0, hp: 25, train: 0, given: {}, feed: [], next: SESSIONS.map((_, n) => 3 + n), ghosts: TOOLS.map(() => ({ h: 0, a: 0, w: 0, level: 0, xp: 0, own: { h: 0, a: 0, w: 0 }, cd: Math.random() })) }),
+  rate: (s) => dps(s, foeAt(s.m).ac) * GOLD_PER_DAMAGE,
+  tick(s, dt) {
+    // the demo AI: each working session changes files, passes tests or commits now and then
+    SESSIONS.forEach((_, n) => { if (stateOf(n) !== 'working' || (s.next[n] -= dt) > 0) return; const r = Math.random(); s.next[n] = 7 + Math.random() * 9; gain(s, n, r < 0.65 ? 'edit' : r < 0.88 ? 'test' : 'commit', true); });
+    if (turn && !active().includes(turn.i)) turn = null;
+    if (!turn) nextTurn(0);
+    turn.t += dt;
+    for (let n = 0; n < 40; n++) {
+      if (!turn.done && turn.t >= ROLLING) land(s, dt < 0.3);
+      const length = roundLength() / active().length; if (turn.t < length) break;
+      nextTurn(turn.t - length);
+    }
+    for (const b of shots) b.t += dt * 3; shots = shots.filter((b) => b.t < 1);
+    for (const o of orbs) o.t += dt * 1.6; orbs = orbs.filter((o) => o.t < 1).slice(-20);
+  },
+  turn(s, quiet) { if (quiet) return; const x = mine(active()[chosen()]).find((y) => y.state === 'working'); if (x) gain(s, x.n, 'edit'); else toast('This ghost has no working session, so it earns no XP'); },
+  info(s) { const foe = foeAt(s.m), d = dps(s, foe.ac); return `${ZONES[zone(s)][0]} · monster ${s.m + 1} · ${num(d * roundLength())} damage a round · beaten in ${wait(s.hp / d)}`; },
+  items(s) {
+    const i = active()[chosen()], gh = s.ghosts[i], rate = cfg.rate(s), foe = foeAt(s.m), list = [{ head: `Gear for ${TOOLS[i][0]} (level ${gh.level})` }];
+    list.push({ id: 'train', name: `Party training (level ${s.train})`, sub: 'every hit does +1 damage', cost: 100 * 3 ** s.train, blocked: s.train >= 5, buy: () => s.train++ });
+    for (const [k, title, gear, costs] of SLOTS) {
+      list.push({ head: title });
+      for (let n = 1; n < gear.length; n++) {
+        const item = gear[n], cost = costs[n - 1], have = n <= gh.own[k], on = gh[k] === n, locked = !have && gh.level < NEED[n];
+        const faster = hit(s, i, foe.ac, { ...gh, [k]: n }) - hit(s, i, foe.ac), d = dps(s, foe.ac);
+        const gainText = faster > 0 && !on ? ` · fight ${Math.round((faster / (d + faster)) * 100)}% shorter` : '';
+        const when = locked ? ` · needs level ${NEED[n]}` : !have && s.money < cost ? ` · in ${wait((cost - s.money) / rate)}` : '';
+        list.push({ id: `${i}${k}${n}`, name: item.name, sub: `${k === 'w' ? `${dice(DICE[n], AIM[n])} damage · +${AIM[n]} to hit (${Math.round(chance(n, foe.ac) * 100)}%)` : `+${WEAR[n]} damage`}${gainText}${when}`, icon: hero(i, { h: 0, a: 0, w: 0, [k]: n }).toDataURL(), cost: have ? 0 : cost, label: on ? 'worn' : have ? 'wear' : undefined, blocked: on || locked, buy: () => { if (!have) { gh.own[k] = n; toast(`${TOOLS[i][0]} got ${item.name}`); } gh[k] = n; } });
+      }
+    }
+    return list;
+  },
+  under: () => active().map((i, n) => ({ name: TOOLS[i][0], on: n === chosen(), run: () => { sel = n; } })),
+  click(s, x, y) { const i = active().find((n) => { const [a, b] = spot(n); return Math.abs(a - x) < 34 && y > b - 60 && y < b + 6; }); if (i !== undefined) sel = active().indexOf(i); },
+  panel(s) {
+    const i = active()[chosen()], gh = s.ghosts[i];
+    const sessions = mine(i).map((x) => `<p><span class="${x.state}">● ${x.name}</span><span>${x.state} · gave ${s.given[x.n] || 0} XP</span></p>`).join('');
+    const feed = s.feed.filter((f) => f.i === i).slice(0, 5).map((f) => `<p><span>${f.text}</span><span class="working">${f.xp ? `+${f.xp} XP` : ''}</span></p>`).join('') || '<p class="closed">No work yet</p>';
+    const path = [0, 1, 2, 3, 4, 5, 6].map((n) => { const gear = { w: n, h: Math.min(5, n), a: Math.min(5, n) }; return `<div class="${gh.level >= NEED[gear.w] ? '' : 'todo'}"><img src="${hero(i, gear).toDataURL()}" alt=""><br>Lv ${NEED[gear.w]}</div>`; }).join('<span class="closed">→</span>');
+    const ladder = [0, 1, 2, 3, 4].map((k) => { const f = foeAt(s.m + k), d = dps(s, f.ac), c = chance(gh.w, f.ac), weak = c < 0.4; return `<p><span>${f.boss ? '♛ ' : ''}${s.m + k + 1}. ${f.name}</span><span>${fmt(f.hp)} HP · AC ${f.ac} · ${TOOLS[i][0]} hits ${Math.round(c * 100)}% · <b class="${weak ? 'waiting' : 'working'}">${wait((k ? f.hp : s.hp) / d)}</b></span></p>`; }).join('');
+    const rows = combat.slice(0, SHOW_DIE ? 6 : 12).map((c) => `<p><span>${c.who} → ${c.foe}</span><span>${c.sum} · <b class="${c.tone}">${c.result}</b></span></p>`).join('') || '<p class="closed">No attack yet</p>';
+    return `<div class="wide"><h4>Combat log</h4>${rows}</div><div><h4>${TOOLS[i][0]} · level ${gh.level} · ${gh.xp}/${xpFor(gh.level)} XP · strength ${Math.round(effort(i) * 100)}%</h4><div class="xp"><i style="width:${100 * gh.xp / xpFor(gh.level)}%"></i></div><h4>Its sessions</h4>${sessions}</div><div><h4>What made it grow</h4>${feed}</div><div class="wide"><h4>${TOOLS[i][0]}'s path: the gear each level opens</h4><div class="path">${path}</div></div><div class="wide"><h4>Monsters ahead. Each swing: d20 + ${AIM[gh.w]} must reach the AC (orange: mostly misses)</h4>${ladder}</div>`;
+  },
+  draw(s) {
+    const t = kit.clock, [, sky, far, near, ground] = ZONES[zone(s)], z = zone(s);
+    rect(0, 0, W, H, sky); for (let i = 0; i < 60; i++) rect((i * i * 41 + i * 97) % W, (i * 53) % 150, 1, 1, i % 9 === Math.floor(t * 3) % 9 ? '#fff' : '#8a84b8');
+    ell(560, 50, 22, 22, z === 3 ? '#ff9a5a' : '#f6ecc4'); ell(552, 44, 5, 4, 'rgba(0,0,0,.08)');
+    for (let i = 0; i < 8; i++) ell(i * 100, 232, 80, 60 + (i * 37) % 40, far);
+    for (let i = 0; i < 9; i++) { const x = (i * 86 + 20) % W, h = 60 + (i * 29) % 50;
+      if (z === 0) { for (let j = 0; j < 4; j++) for (let k = 0; k < 14; k++) rect(x - k * (1 + j * 0.4), 232 - h + j * 16 + k, k * (2 + j * 0.8) + 2, 1, near); rect(x - 2, 214, 6, 24, '#4a382c'); }
+      else if (z === 1) { for (let k = 0; k < h * 0.6; k++) rect(x - k / 6, 232 - h * 0.6 + k, k / 3 + 2, 1, i % 2 ? '#6fd8e8' : '#b98bff'); for (let k = 0; k < h / 2; k++) rect(x + 30 - (h / 2 - k) / 5, k, (h / 2 - k) / 2.5, 1, near); }
+      else if (z === 2) { ell(x, 222, 11, 12, near); rect(x - 11, 222, 23, 16, near); rect(x - 2, 216, 4, 14, far); rect(x - 6, 220, 12, 3, far); }
+      else { for (let k = 0; k < h; k++) rect(x - k * 0.7, 232 - h + k, k * 1.4 + 4, 1, near); rect(x - 2, 232 - h - 2, 8, 6, '#ffb02e'); rect(x, 232 - h - 8 - Math.sin(t * 4 + i) * 3, 3, 4, '#ff7a2a'); } }
+    rect(0, 232, W, 128, ground); rect(0, 232, W, 5, z === 0 ? '#6cc256' : far); for (let i = 0; i < 140; i++) rect((i * i * 31 + i * 83) % W, 240 + (i * 47) % 120, 3, 2, 'rgba(0,0,0,.18)');
+    for (let i = 0; i < 18; i++) rect((i * 71 + t * 12) % W, 100 + (i * 43) % 130 + Math.sin(t * 2 + i) * 6, 2, 2, z === 3 ? '#ffb02e' : '#d8ffb0');
+    // the monster
+    const foe = foeAt(s.m), sc = foe.boss ? 4 : 3, f = Math.floor(t * 2.5) % 2;
+    ell(490, 292, 20 * sc, 4 * sc, 'rgba(0,0,0,.3)'); g.filter = `hue-rotate(${foe.hue}deg)`; put(foeSprite(foe.art, f), 490, 298 + (foe.art === 1 ? -30 + Math.sin(t * 3) * 8 : 0), sc); g.filter = 'none';
+    const top = foe.boss ? 102 : 108; rect(390, top, 200, 10, INKLINE); rect(392, top + 2, 196 * Math.max(0, s.hp / foe.hp), 6, foe.boss ? '#ff5a4a' : '#4fd79a');
+    g.fillStyle = '#fff'; g.font = 'bold 11px Consolas'; g.textAlign = 'center'; g.fillText(`${foe.name}  ${fmt(Math.max(0, s.hp))} HP · AC ${foe.ac}`, 490, top - 5);
+    // the party, each with the sessions that feed it
+    for (const i of [...active()].sort((a, b) => spot(a)[1] - spot(b)[1])) {
+      const gh = s.ghosts[i], [x, y] = spot(i), mine_turn = turn?.i === i, swinging = mine_turn && turn.done && turn.t < ROLLING + 0.45 ? 1 : 0, lunge = WEAPONS[gh.w]?.kind === 'bolt' ? 0 : swinging * 34, bob = Math.sin(t * 3 + i) * 3;
+      ell(x, y, 20, 5, 'rgba(0,0,0,.3)'); if (i === active()[chosen()]) ell(x, y + 1, 26, 7, 'rgba(255,211,107,.55)');
+      put(hero(i, gh, effort(i) > 0.5 ? 'plain' : 'rest', swinging), x + lunge + 9, y - 2 + bob, 3);
+      if (mine_turn) { const yy = y - 92 + Math.sin(t * 6) * 3; for (let j = 0; j < 8; j++) rect(x - 8 + j, yy + j, 17 - j * 2, 1, '#ffd36b'); }
+      mine(i).forEach((q, k) => { if (q.state === 'closed') return; const [wx, wy] = wisp(i, k), on = q.state === 'working';
+        for (let d = 0.2; d < 0.9; d += 0.14) { const e = on ? (d + t * 0.6) % 0.9 : d; rect(wx + (x - wx) * e, wy + (y - 34 - wy) * e, 2, 2, on ? '#4fd79a' : '#ffb02e'); }
+        ell(wx, wy, 8, 8, on ? 'rgba(79,215,154,.35)' : 'rgba(255,176,46,.35)'); ell(wx, wy, 4, 4, on ? '#d5ffe9' : '#ffe0a8'); rect(wx - 2, wy - 1, 1, 2, INKLINE); rect(wx + 1, wy - 1, 1, 2, INKLINE); });
+      g.font = 'bold 10px Consolas'; const label = `${TOOLS[i][0]} Lv${gh.level}`, wd = g.measureText(label).width + 8; rect(x - wd / 2, y + 5, wd, 13, INKLINE); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(label, x, y + 15);
+      rect(x - 24, y + 19, 48, 3, INKLINE); rect(x - 24, y + 19, 48 * gh.xp / xpFor(gh.level), 3, '#4fd79a');
+    }
+    for (const b of shots) { const x = b.x + (480 - b.x) * b.t, y = b.y + (260 - b.y) * b.t - Math.sin(b.t * Math.PI) * 40; ell(x, y, 6, 6, b.c); ell(x, y, 3, 3, '#fff'); ell(x - 9, y + 2, 3, 3, b.c); }
+    for (const o of orbs) { const [x, y] = spot(o.i), ox = o.from[0] + (x - o.from[0]) * o.t, oy = o.from[1] + (y - 30 - o.from[1]) * o.t - Math.sin(o.t * Math.PI) * 26; ell(ox, oy, 4, 4, '#4fd79a'); ell(ox, oy, 2, 2, '#fff'); g.font = 'bold 11px Consolas'; g.fillStyle = '#c8ffdf'; g.textAlign = 'center'; g.fillText(`+${o.xp} XP`, ox, oy - 7); }
+    if (!kit.sessions) { g.font = 'bold 14px Consolas'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText('No session is open. Night watch: weak hits, little gold.', 230, 180); }
+    drawTurn();
+    // the growth panel, redrawn only when something in it changed
+    const html = this.panel(s); if (html !== shown) $('growth').innerHTML = shown = html;
+  },
+};
+$('under').insertAdjacentHTML('afterend', '<div id="growth"></div>');
+document.querySelector('.hud').insertAdjacentHTML('beforebegin', `<div style="display:flex;gap:6px;margin-bottom:6px">${[['idle-hunt.html', 'A · With the D20 die', SHOW_DIE], ['idle-hunt.html?dice=0', 'B · Log only', !SHOW_DIE]].map(([href, label, on]) => `<a href="${href}" style="padding:4px 10px;border:2px solid #4d456f;text-decoration:none;color:${on ? '#241d3c' : '#f6f1ff'};background:${on ? '#ffd36b' : 'transparent'}">${label}</a>`).join('')}</div>`);
+const state = start(cfg);
+$('turn').textContent = 'AI changes files (+1 XP)';
+for (const [kind, label] of [['test', 'Tests pass (+3 XP)'], ['commit', 'AI commits (+10 XP)']]) {
+  const b = document.createElement('button'); b.textContent = label;
+  b.onclick = () => { const x = mine(active()[chosen()]).find((y) => y.state === 'working'); if (x) gain(state(), x.n, kind); else toast('This ghost has no working session, so it earns no XP'); };
+  $('turn').after(b);
+}
+</script>
+</body>
+</html>

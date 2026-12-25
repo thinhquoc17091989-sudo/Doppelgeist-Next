@@ -24,7 +24,10 @@ export const trainCost = (level: number): number => 100 * 3 ** level;
 export const FORGE_GAIN = 1.3, LEVEL_GAIN = 0.05;
 export const forgeCost = (forge: number): number => Math.round(500 * 1.5 ** forge);
 /** A ghost may forge once it owns a weapon and its level allows no better one. `owned` is its best tier. */
-export const canForge = (owned: number, level: number): boolean => owned > 0 && (owned >= AIM.length - 1 || level < NEED[owned + 1]!);
+/** What the top tiers cost besides gold: Wisdom, which only the person's own decisions earn (dev/wisdom.mjs). By tier, 0 is nothing worn. */
+export const WISE: Record<Slot, number[]> = { w: [0, 0, 0, 0, 5, 15, 40], h: [0, 0, 0, 0, 3, 8], a: [0, 0, 0, 0, 3, 8] };
+/** The next weapon comes before forging, unless the level or the Wisdom for it is not there yet: nobody gets stuck. */
+export const canForge = (owned: number, level: number, wisdom = Infinity): boolean => owned > 0 && (owned >= AIM.length - 1 || level < NEED[owned + 1]! || wisdom < WISE.w[owned + 1]!);
 /** What level and forging multiply a ghost's damage by. The forging is in the hand: bare hands do without it. */
 export const might = (level: number, gear: { w: number; f?: number }): number => (1 + LEVEL_GAIN * level) * (gear.w ? FORGE_GAIN ** (gear.f ?? 0) : 1);
 

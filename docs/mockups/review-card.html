@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Review card: three designs</title>
+<style>
+:root{--line:#dcd9ce;--muted:#666a75;--text:#1c1d22;--ok:#157a52;--warn:#a35200;--bad:#b3362c;--wise:#4a45c4;--soft:#f6f5f0}
+*{box-sizing:border-box}body{margin:0;background:var(--soft);color:var(--text);font:14px/1.45 "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column}
+header{flex:none;display:flex;align-items:center;gap:8px;padding:10px 20px;background:#fff;border-bottom:1px solid var(--line)}header b{margin-right:8px}header small{margin-left:auto}
+button{font:600 13px "Segoe UI",sans-serif;padding:7px 13px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);cursor:pointer}button:hover:enabled{border-color:#8b8a83}button.main{background:var(--text);border-color:var(--text);color:#fff}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{border-color:var(--text);box-shadow:0 0 0 1px var(--text)}button:focus-visible{outline:2px solid var(--wise);outline-offset:2px}
+small{color:var(--muted);font-size:12.5px}p{margin:0}h3{margin:0 0 6px;font-size:12.5px;color:var(--muted)}#app{flex:1;min-height:0}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.wise{color:var(--wise);font-weight:700}.add{color:var(--ok)}.del{color:var(--bad)}
+.file{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:baseline;width:100%;text-align:left;font-weight:400;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 4px;background:none}.file:hover:enabled{background:var(--soft)}.file b{font-weight:600}.file small{display:block}.file[aria-pressed=true]{background:#efeefc;box-shadow:none}.num{font:12px Consolas,monospace;white-space:nowrap}
+.diff{margin:0;padding:8px 0;font:12.5px/1.6 Consolas,monospace;background:#fbfaf7;border:1px solid var(--line);border-radius:8px;overflow:auto}.diff div{padding:0 12px;white-space:pre}.diff .a{background:#e3f4ea}.diff .d{background:#fae6e3}.diff .h{color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.note{padding:8px 11px;border-radius:8px;background:#fff3e2}.note.good{background:#e6f4ec}.note.wis{background:#efeefc}
+textarea{width:100%;font:14px "Segoe UI",sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;resize:vertical}canvas{image-rendering:pixelated}
+/* A */
+.a3{display:grid;grid-template-columns:1fr minmax(0,1.25fr) 1fr;gap:14px;padding:14px 20px;height:100%}.col{background:#fff;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}.col>header{border-radius:0;padding:10px 14px}.feed{flex:1;overflow:auto;padding:14px;display:grid;gap:12px;align-content:start}.you{justify-self:end;max-width:85%;padding:8px 12px;border-radius:12px;background:#ecebe4}.dimmed{opacity:.55}
+.rev{border:2px solid var(--text);border-radius:14px;padding:14px;display:grid;gap:12px}.rev .t{font-size:16px;font-weight:700}
+/* B */
+.b3{display:grid;grid-template-columns:290px minmax(0,1fr) 330px;height:100%}.b3>div{padding:16px;overflow:auto;background:#fff;border-right:1px solid var(--line)}.b3 .mid{background:var(--soft)}.due{width:100%;text-align:left;display:block;margin-bottom:8px;padding:10px 12px;font-weight:400}.due b,.due small{display:block}.side{display:grid;gap:18px;align-content:start}
+/* C */
+.c1{display:grid;grid-template-columns:minmax(0,1fr) 430px;height:100%}.field{position:relative;background:linear-gradient(#1f2b4a 0 64%,#3f7a52 64% 65%,#6a4f38 65%);overflow:hidden}.gh{position:absolute;bottom:14%;transform:translateX(-50%);text-align:center;color:#fff;font:700 12px Consolas,monospace}.gh i{display:block;font-style:normal;margin:-6px auto 0;background:#1c1530;padding:1px 6px;width:max-content}.scroll{position:absolute;left:50%;top:-18px;transform:translateX(-50%);width:max-content;font:700 13px "Segoe UI",sans-serif;color:#3b2a14;background:#f3e4c4;border:2px solid #7a5a34;padding:5px 10px;border-radius:4px;cursor:pointer}
+.step{background:#fff;border-left:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:14px;overflow:auto}.dots{display:flex;gap:6px}.dots i{flex:1;height:5px;border-radius:3px;background:#e2e0d6}.dots i.on{background:var(--text)}.step h2{margin:0;font-size:20px;line-height:1.3}.step .grow{flex:1}
+@media(max-width:1000px){.a3,.b3,.c1{grid-template-columns:1fr;height:auto}.field{height:260px}body{height:auto}}
+</style>
+<header><b>Review card</b><span class="row" id="tabs"></span><small>Invented session. The buttons work.</small><button id="again">Start again</button></header><div id="app"></div>
+<script src="idle-tiers-art.js"></script><script>
+const { classHero } = Hunt, $ = (i) => document.getElementById(i);
+const el = (t, c, ...k) => { const e = document.createElement(t); if (c) e.className = c; e.append(...k.filter((x) => x != null)); return e; };
+const btn = (t, f, c = '') => { const b = el('button', c, t); b.onclick = f; return b; };
+const FILES = [
+  { f: 'src/upload.ts', a: 48, d: 12, why: 'The heart of it: 3 other files use this one', top: true, diff: [['h', '@@ sendFile'], ['', ' async function sendFile(file) {'], ['d', '-  return await post(file);'], ['a', '+  for (let n = 0; ; n++) {'], ['a', '+    try { return await post(file); }'], ['a', '+    catch (e) {'], ['a', '+      if (n === 3 || !isNetwork(e)) throw e;'], ['a', '+      await wait(2000 * 2 ** n);'], ['a', '+    }'], ['a', '+  }'], ['', ' }']] },
+  { f: 'src/queue.ts', a: 21, d: 3, why: 'Changed after the last check ran', late: true, diff: [['h', '@@ next'], ['', ' function next() {'], ['d', '-  if (busy) return;'], ['a', '+  if (busy || paused) return;'], ['a', '+  // A file that waits for another try does not block the others'], ['', '   const file = waiting.shift();']] },
+  { f: 'src/config.ts', a: 2, d: 1, why: 'Radar’s session changed this file too', both: true, diff: [['h', '@@ limits'], ['d', '-  tries: 1,'], ['a', '+  tries: 3,'], ['a', '+  firstWait: 2000,']] },
+  { f: 'test/upload.test.ts', a: 60, d: 0, why: '4 new tests', diff: [['h', '@@ new tests'], ['a', '+ it("tries again after 2, 4 and 8 seconds")'], ['a', '+ it("stops after the third time")'], ['a', '+ it("does not try again when the file is too large")'], ['a', '+ it("lets other files pass")']] }];
+const fresh = () => ({ seen: new Set(), at: null, ran: '', answer: '', asking: false, step: 0, said: '' }); let s = fresh(), tab = 'A';
+const seen = () => s.seen.has(FILES[0].f), open = (f) => { s.at = s.at === f && tab !== 'B' ? null : f; s.seen.add(f); draw(); };
+const diff = (f) => el('div', 'diff', ...f.diff.map(([c, t]) => el('div', c, t)));
+const fileRow = (f) => { const b = btn('', () => open(f.f), 'file'); b.append(el('span', s.seen.has(f.f) ? 'ok' : '', s.seen.has(f.f) ? '✓' : '○'), el('span', '', el('b', '', f.f), el('small', f.late || f.both ? 'warn' : '', f.why)), el('span', 'num', el('span', 'add', `+${f.a} `), el('span', 'del', `−${f.d}`))); b.setAttribute('aria-pressed', String(s.at === f.f)); return b; };
+const run = () => { s.ran = 'runs'; draw(); setTimeout(() => { if (s.ran === 'runs') { s.ran = 'ok'; draw(); } }, 1200); };
+const checks = () => s.ran === 'ok' ? el('div', 'note good', el('b', 'ok', 'All 18 checks pass'), ' with the code as it is now.') : el('div', 'note', el('b', 'warn', 'The checks are out of date.'), ' 18 passed at 10:42, then it changed queue.ts again. ', el('div', 'row', (() => { const b = btn(s.ran ? 'Running…' : 'Run the checks now', run); b.disabled = !!s.ran; b.style.marginTop = '8px'; return b; })()));
+const openQ = () => el('div', '', el('h3', '', 'It says it did not do'), el('p', '', 'Test what happens when the connection is lost for longer than 14 seconds.'));
+const need = () => el('div', '', el('h3', '', 'What you asked for'), el('p', '', 'R7 Uploads survive a short break'), el('small', '', '2 of 3 checks have a test'));
+function decide() {
+  if (s.answer) return el('div', 'note wis', el('b', '', { ok: 'You approved it.', commit: 'Approved and committed.', fix: 'Sent. It goes on working, and comes back for another review.' }[s.answer]), ' ', el('span', 'wise', '+1 Wisdom'));
+  if (s.asking) { const t = el('textarea'); t.rows = 3; t.placeholder = 'What should it do differently?'; t.value = s.said; t.oninput = () => { s.said = t.value; go.disabled = !t.value.trim(); }; const go = btn('Send to the session', () => { s.answer = 'fix'; draw(); }, 'main'); go.disabled = !s.said.trim();
+    return el('div', '', t, el('div', 'row', ...['Test the long break too', 'Explain queue.ts first'].map((x) => btn(x, () => { s.said = x; draw(); }))), el('div', 'row', go, btn('Back', () => { s.asking = false; draw(); }))); }
+  const a = btn('Looks good', () => { s.answer = 'ok'; draw(); }, 'main'), c = btn('Approve and commit', () => { s.answer = 'commit'; draw(); }); a.disabled = c.disabled = !seen();
+  return el('div', '', el('div', 'row', a, c, btn('Ask for a fix', () => { s.asking = true; draw(); })), seen() ? null : el('small', '', 'Look at upload.ts first, the file that matters most.'));
+}
+const SAID = 'Uploads that fail now try again three times, after 2, 4 and 8 seconds.';
+const SHOW = {
+  A() {
+    const list = el('div', '', ...FILES.flatMap((f) => [fileRow(f), ...(s.at === f.f ? [diff(f)] : [])]));
+    const card = el('div', 'rev', el('div', '', el('div', 't', 'Finished: retry failed uploads'), el('p', '', SAID)), checks(), el('div', '', el('h3', '', '4 files changed, the important one first'), list), openQ(), need(), decide());
+    const col = (n, ...k) => el('div', 'col', el('header', '', el('b', '', n)), el('div', 'feed', ...k)), other = (n, y, t) => { const c = col(n, el('div', 'you', y), el('p', '', t)); c.classList.add('dimmed'); return c; };
+    return el('div', 'a3', other('Radar', 'Use the cache we have in store.ts', 'Working: reading store.ts'), col('OmniFlow', el('div', 'you', 'Uploads fail when the network drops. Let it try again.'), card), other('KIRO', 'Write the notes for 0.3.4', 'Working: reading the last commits')); },
+  B() {
+    s.at ??= FILES[0].f; if (!s.seen.has(s.at)) s.seen.add(s.at); const f = FILES.find((x) => x.f === s.at), due = (n, t, w, on) => { const b = btn('', () => {}, 'due'); b.append(el('b', '', t), el('small', '', `${n} · ${w}`)); b.setAttribute('aria-pressed', String(on)); return b; };
+    return el('div', 'b3', el('div', '', el('h3', '', '3 wait for your review'), due('OmniFlow', 'Retry failed uploads', '4 files, 8 min ago', true), due('KIRO', 'Notes for 0.3.4', '1 file, 25 min ago', false), due('Radar', 'Faster start', '11 files, 1 h ago', false), el('h3', '', 'Files'), ...FILES.map(fileRow)),
+      el('div', 'mid', el('h3', '', f.f), el('p', f.late || f.both ? 'warn' : '', f.why), el('div', '', '\u00a0'), diff(f)),
+      el('div', 'side', el('div', '', el('h3', '', 'What it says'), el('p', '', SAID)), checks(), openQ(), need(), decide())); },
+  C() {
+    const field = el('div', 'field'); [['fighter', 'sword', 'lantern', 'KIRO', 18], ['mage', 'staff', 'scholar', 'OmniFlow', 50], ['ranger', 'long', 'rider', 'Radar', 82]].forEach(([c, a, l, n, x]) => { const p = document.createElement('canvas'); p.width = 204; p.height = 150; p.getContext('2d').drawImage(classHero(l, c, a, { w: 3, h: 3, a: 3 }, 'plain', -1, 0.4), 0, 0); const g = el('div', 'gh', p, el('i', '', n)); g.style.left = `${x}%`; if (n === 'OmniFlow' && !s.answer) { const b = el('button', 'scroll', 'Done! Look at this'); b.onclick = () => { s.step ||= 1; draw(); }; g.append(b); } field.append(g); });
+    if (!s.step) return el('div', 'c1', field, el('div', 'step', el('h2', '', 'OmniFlow has finished'), el('p', '', 'Click its scroll, or start here. It takes about a minute.'), el('div', '', btn('Start the review', () => { s.step = 1; draw(); }, 'main'))));
+    const steps = [
+      ['What did it do?', el('p', '', SAID), need()],
+      ['The file that matters most', fileRow(FILES[0]), diff(FILES[0]), el('small', '', 'And three more'), ...FILES.slice(1).flatMap((f) => [fileRow(f), ...(s.at === f.f ? [diff(f)] : [])])],
+      ['Is it proven?', checks(), openQ()],
+      ['Your answer', el('p', '', s.ran === 'ok' ? 'All checks pass with the code as it is now.' : 'The checks were not run again after its last change.'), decide()]], [title, ...rest] = steps[s.step - 1];
+    if (s.step === 2) s.seen.add(FILES[0].f);
+    return el('div', 'c1', field, el('div', 'step', el('div', 'dots', ...steps.map((_, i) => el('i', i < s.step ? 'on' : ''))), el('small', '', `OmniFlow · step ${s.step} of 4`), el('h2', '', title), ...rest, el('div', 'grow'), el('div', 'row', s.step > 1 ? btn('Back', () => { s.step--; draw(); }) : null, s.step < 4 ? btn('Next', () => { s.step++; draw(); }, 'main') : null))); } };
+const NAMES = { A: 'A · Card in the chat', B: 'B · Review desk', C: 'C · One minute, four steps' };
+function draw() { const top = [...document.querySelectorAll('.feed')].map((x) => x.scrollTop); $('tabs').replaceChildren(...Object.keys(NAMES).map((k) => { const b = btn(NAMES[k], () => { tab = k; s = fresh(); draw(); }); b.setAttribute('aria-pressed', String(k === tab)); return b; })); $('app').replaceChildren(SHOW[tab]()); document.querySelectorAll('.feed').forEach((x, i) => { x.scrollTop = top[i] ?? 0; }); }
+$('again').onclick = () => { s = fresh(); draw(); }; draw();
+</script></html>

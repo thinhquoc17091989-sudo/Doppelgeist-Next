@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Commit Strike, Rally, Quest and Trophy Hall</title>
+<style>
+  :root { --bg: #f7f6f2; --panel: #fff; --line: #e3e1d8; --text: #1b1c20; --muted: #6b6d76; --hot: #b4480d; --good: #157a52; --common: #7a7d87; --rare: #2f6fc4; --epic: #7d46c9; --legendary: #b86a00; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+  button:hover { border-color: #b9b6aa; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.main { background: var(--text); color: #fff; border-color: var(--text); }
+  button[aria-pressed="true"], button[aria-selected="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+  h1 { font-size: 15px; margin: 0 8px 0 0; } h2 { font-size: 16px; margin: 0 0 8px; } h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); }
+  small { color: var(--muted); }
+  canvas { image-rendering: pixelated; display: block; }
+  .top, .try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; }
+  .try { padding: 0 16px 10px; } .try span { color: var(--muted); } .gap { flex: 1; }
+  /* a plain editor window around the strip */
+  .ide { margin: 0 16px; height: calc(100vh - 116px); min-height: 520px; display: grid; grid-template: 1fr auto 26px / 46px 1fr 400px; border: 1px solid #cfd0d6; border-radius: 8px; overflow: hidden; background: #fff; }
+  .act { grid-row: 1 / 3; background: #eceef2; border-right: 1px solid #dcdfe5; display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 14px; } .act i { width: 20px; height: 20px; border: 2px solid #9aa0ad; border-radius: 5px; }
+  .code { overflow: hidden; min-width: 0; } .code .tab { background: #f3f4f7; border-bottom: 1px solid #dcdfe5; padding: 7px 14px; font-size: 13px; }
+  .code pre { margin: 0; padding: 12px 18px; font: 13px/1.6 Consolas, monospace; color: #3b3f4a; } .code pre b { color: #7b3fb5; font-weight: 400; } .code pre em { color: #28794f; font-style: normal; }
+  .chat { grid-column: 3; grid-row: 1 / 3; border-left: 1px solid #dcdfe5; display: flex; flex-direction: column; min-height: 0; background: #fafbfc; }
+  .chat header { padding: 7px 14px; border-bottom: 1px solid #dcdfe5; font-size: 13px; font-weight: 600; }
+  .talk { flex: 1; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; } .talk p { margin: 0; } .talk .me { align-self: flex-end; background: #e8ebf1; border-radius: 10px; padding: 6px 11px; max-width: 85%; } .talk .did { color: var(--muted); font: 12px Consolas, monospace; } .talk .ask { border: 1px solid #f0b27a; background: #fff6ec; border-radius: 10px; padding: 9px 11px; } .talk .ask div { display: flex; gap: 6px; margin-top: 7px; }
+  .prompt { margin: 0 12px 12px; padding: 9px 12px; border: 1px solid #cfd3dc; border-radius: 9px; color: #9a9da7; background: #fff; }
+  .strip { background: #fff; border-top: 1px solid #dcdfe5; } .strip .cap { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 0; background: #f3f4f7; padding: 4px 12px; font-size: 12px; font-weight: 600; text-align: left; } .strip .cap small { font-weight: 400; } .strip canvas { width: 100%; }
+  #under { grid-column: 2; grid-row: 2; min-width: 0; }
+  .status { grid-column: 1 / 4; grid-row: 3; background: #2f5fb3; color: #fff; font-size: 12px; display: flex; align-items: center; gap: 16px; padding: 0 12px; white-space: nowrap; overflow: hidden; } .status .hunt { padding: 3px 9px; } .status .hunt.hot { background: #ffd36b; color: #2a2240; font-weight: 700; }
+  /* the quest */
+  .quest { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 14px; padding: 0 16px 20px; align-items: start; } .quest > canvas { width: 100%; border-radius: 12px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; } .box p { margin: 6px 0; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); } .row span { flex: 1; min-width: 0; } .row small { display: block; }
+  .line { display: flex; gap: 8px; } .line input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; } .sizes { display: flex; gap: 6px; margin: 8px 0; } .sizes button { flex: 1; padding: 5px 4px; font-size: 13px; }
+  .hp { height: 12px; background: #ecebe4; border-radius: 6px; overflow: hidden; margin: 8px 0; } .hp i { display: block; height: 100%; background: #e0563f; transition: width .4s; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } ol.log { list-style: none; margin: 8px 0 0; padding: 0; font: 12px/1.8 Consolas, monospace; color: var(--muted); }
+  .charm { text-align: center; border: 2px solid var(--c); border-radius: 12px; padding: 14px; margin-top: 8px; } .charm img { width: 96px; height: 96px; image-rendering: pixelated; } .charm b { display: block; font-size: 16px; } .rank { color: var(--c); font-weight: 700; font-size: 12px; }
+  .r0 { --c: var(--common); } .r1 { --c: var(--rare); } .r2 { --c: var(--epic); } .r3 { --c: var(--legendary); }
+  /* the hall */
+  .hall { padding: 0 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+  .wall { background: #4a3550; border-radius: 12px; padding: 16px 18px 20px; color: #f6ecdf; } .wall h2 small { color: #cdb9cf; font-weight: 400; }
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .frame { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; border: 4px solid #c08a3a; border-radius: 6px; background: #2b2440; color: #f6ecdf; font-size: 13px; line-height: 1.25; } .frame:hover { border-color: #e8b860; } .frame[aria-pressed="true"] { border-color: #ffe08a; box-shadow: 0 0 0 2px #ffe08a; } .frame img { height: 82px; image-rendering: pixelated; } .frame small { color: #cdb9cf; }
+  .beasts { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; } .beast { text-align: center; font-size: 11px; line-height: 1.2; } .beast img { width: 100%; max-width: 78px; image-rendering: auto; } .beast.no img { filter: brightness(0) opacity(.45); } .beast.no { color: #a18fa8; }
+  .charms { display: flex; flex-wrap: wrap; gap: 8px; } .charms span { width: 58px; height: 58px; border-radius: 10px; border: 2px solid var(--c, #6b5672); background: #35294a; display: grid; place-items: center; } .charms img { width: 48px; height: 48px; image-rendering: pixelated; } .charms .no { border-style: dashed; } .charms .no img { filter: brightness(0) opacity(.4); }
+  @media (max-width: 1000px) { .quest, .hall { grid-template-columns: minmax(0, 1fr); } .ide { grid-template-columns: 46px 1fr 320px; } .beasts { grid-template-columns: repeat(6, 1fr); } }
+</style>
+</head>
+<body>
+<div class="top" role="tablist"><h1>Hunt ideas</h1>
+  <button role="tab" data-tab="code">1 · In VS Code</button><button role="tab" data-tab="quest">2 · Quest and loot</button><button role="tab" data-tab="hall">3 · Trophy Hall</button>
+</div>
+
+<section id="code">
+  <div class="try"><span>Make it happen:</span><button id="commit" class="main">Session commits</button><button id="pass">Check passes</button><button id="fail">Check fails</button><button id="ask">Session asks you</button>
+    <span class="gap"></span><span>Hunt sits:</span><button data-at="side">Under the chat</button><button data-at="under">Under the code</button><button data-at="none">Status bar only</button></div>
+  <div class="ide">
+    <div class="act"><i></i><i></i><i></i><i></i></div>
+    <div class="code"><div class="tab">login.ts</div><pre><b>export async function</b> login(name, secret) {
+  <b>const</b> user = <b>await</b> users.find(name);
+  <b>if</b> (!user) <b>return</b> refuse(<em>'unknown name'</em>);
+
+  <b>const</b> ok = <b>await</b> check(secret, user.hash);
+  <b>if</b> (!ok) <b>return</b> refuse(<em>'wrong password'</em>);
+
+  <b>return</b> open(user, { hours: 8 });
+}</pre></div>
+    <div class="strip" id="under"></div>
+    <div class="chat"><header>Fix the login timeout</header><div class="talk" id="talk"></div><div class="prompt">Ask your session…</div><div class="strip" id="side"></div></div>
+    <div class="status"><span>main</span><span>0 errors</span><span class="gap"></span><span class="hunt" id="status" role="status"></span></div>
+  </div>
+</section>
+
+<section id="quest" hidden><div class="quest"><canvas id="field" width="640" height="360" role="img" aria-label="The quest boss behind the monster of the day"></canvas><div class="box" id="card"></div></div></section>
+<section id="hall" hidden><div class="hall"><div class="wall" id="wall"></div><div class="box" id="plaque"></div></div></section>
+
+<script src="idle-quest-art.js"></script>
+<script>
+const $ = (s) => document.querySelector(s), INK = Hunt.INKLINE, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const make = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.filter((k) => k != null)); return n; };
+const btn = (text, on, cls) => { const b = make('button', cls, text); b.type = 'button'; b.onclick = on; return b; };
+const any = (l) => l[Math.floor(Math.random() * l.length)];
+
+// ---------- one small stage, used for the strip and for the quest ----------
+function Stage(canvas, o) {
+  const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height, floor = o.floor;
+  const s = { hp: 1, clock: 0, floats: [], queue: [], move: null, shake: 0, ask: 0, rally: 0, shield: 0, laugh: 0, next: 2, who: 0, boss: null, fall: 0 };
+  const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const write = (t, x, y, c, size = 11) => { g.font = `bold ${size}px Consolas, monospace`; g.textAlign = 'center'; const half = g.measureText(t).width / 2 + 3; x = Math.max(half, Math.min(W - half, x)); g.fillStyle = INK; for (const [a, b] of [[1, 1], [-1, 0], [1, 0], [0, -1]]) g.fillText(t, x + a, y + b); g.fillStyle = c; g.fillText(t, x, y); };
+  const float = (text, x, y, c, size = 12, t = 1.5) => s.floats.push({ text, x, y, c, size, t, all: t });
+  const foeY = o.foe.y, mid = foeY - 20 * o.foe.s;
+  /** What a session did, shown one after another. */
+  const act = (kind, text = '') => { s.queue.push({ kind, text, t: 0 }); };
+  function scene() {
+    rect(0, 0, W, H, '#1f2b4a'); for (let i = 0; i < W / 11; i++) rect((i * i * 41 + i * 97) % W, (i * 53) % (floor * .7), 1, 1, i % 9 === Math.floor(s.clock * 3) % 9 ? '#fff' : '#8a84b8');
+    const k = H / 360; Hunt.ell(g, W * .9, 46 * k + 8, 22 * Math.max(.5, k), 22 * Math.max(.5, k), '#f6ecc4');
+    for (let i = 0; i * 100 * k < W + 80; i++) Hunt.ell(g, i * 100 * k, floor, 80 * k, (60 + (i * 37) % 40) * k, '#2f5a52');
+    for (let i = 0; i * 74 * k < W + 40; i++) { const x = i * 74 * k + 20, h = (60 + (i * 29) % 50) * k; for (let j = 0; j < 3; j++) for (let n = 0; n < h / 3; n++) rect(x - n * (.6 + j * .25), floor - h + j * h * .24 + n, n * (1.2 + j * .5) + 2, 1, '#3f7a52'); }
+    rect(0, floor, W, H - floor, '#6a4f38'); rect(0, floor, W, 4, '#6cc256'); for (let i = 0; i < W / 5; i++) rect((i * i * 31 + i * 83) % W, floor + 7 + (i * 47) % (H - floor), 3, 2, 'rgba(0,0,0,.18)');
+  }
+  function step(dt) {
+    s.clock += dt; s.shake = Math.max(0, s.shake - dt); s.shield = Math.max(0, s.shield - dt); s.laugh = Math.max(0, s.laugh - dt); s.rally = Math.max(0, s.rally - dt); if (s.fall) s.fall += dt;
+    for (const f of s.floats) f.t -= dt; s.floats = s.floats.filter((f) => f.t > 0);
+    if (s.ask) { s.ask = Math.max(0, s.ask - dt); if (!s.ask) { o.late?.(); } }
+    if (!s.move && s.queue.length) s.move = s.queue.shift();
+    const m = s.move;
+    if (m) {
+      const was = m.t; m.t += dt; const at = (t) => was < t && m.t >= t, me = o.ghosts[0];
+      if (m.kind === 'commit') {
+        if (at(.8)) { s.shake = .35; const big = s.rally ? 2 : 1; const q = s.boss && !s.fall; float(q ? '-10' : `-${148 * big}`, q ? s.boss.x : o.foe.x, mid - (o.big ? 14 : 44), '#ffd36b', o.big ? 30 : 20, 2); hurt(.3 * big); o.hit?.('commit', m.text, 148 * big); }
+        if (m.t > 2.4) s.move = null;
+      } else if (m.kind === 'pass') { if (at(.01)) { s.shield = 1.5; float('CHECK PASSED', me.x, me.y - 78, '#a5e4ff', o.big ? 14 : 11); } if (at(.5)) { const q = s.boss && !s.fall; float(q ? '-3' : '-44', q ? s.boss.x : o.foe.x, mid - (o.big ? 0 : 44), '#fff', 15); hurt(.09); o.hit?.('pass', m.text, 44); } if (m.t > 1.3) s.move = null; }
+      else if (m.kind === 'fail') { if (at(.01)) { s.laugh = 1.8; o.hit?.('fail', m.text, 0); } if (m.t > 1.8) s.move = null; }
+    } else if ((s.next -= dt * (s.rally ? 1.6 : 1)) < 0) { s.next = 2.6; do s.who = (s.who + 1) % o.ghosts.length; while (s.ask && s.who === 0 && o.ghosts.length > 1); s.swing = s.clock; if (!(s.ask && s.who === 0)) { const d = (9 + Math.floor(Math.random() * 8)) * (s.rally && !s.who ? 2 : 1); float(`-${d}`, o.foe.x, mid + 10, '#fff', 12); hurtFoe(.03); } }
+  }
+  const hurtFoe = (n) => { s.hp -= n; if (s.hp <= 0) { s.hp = 1; float('+gold', o.foe.x, mid - 26, '#ffd36b', 12); o.kill?.(); } };
+  const hurt = (n) => { if (!s.boss) hurtFoe(n); };
+  function draw() {
+    g.save(); if (s.shake && !calm) g.translate(Math.round(Math.sin(s.clock * 90) * 4 * s.shake * 2), 0);
+    scene(); const f = o.foe, frame = Math.floor(s.clock * 2.5) % 2, m = s.move?.kind === 'commit' ? s.move : null;
+    if (s.boss) {
+      const b = s.boss, img = Hunt.monster(b.art, frame, b.s), down = s.fall ? Math.min(1, s.fall / 1.2) : 0;
+      if (!s.fall) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8 + s.clock * .6; rect(b.x + Math.cos(a) * 118, b.y - 95 + Math.sin(a) * 95, 4, 4, k % 2 ? '#ffd36b' : '#fff3c4'); }
+      Hunt.ell(g, b.x, b.y - 4, (s.fall > 1 ? 8 : 20) * b.s, 3 * b.s, 'rgba(0,0,0,.3)'); g.globalAlpha = 1 - down; g.filter = `hue-rotate(${b.hue}deg)`; g.drawImage(img, Math.round(b.x - img.width / 2), Math.round(b.y - img.height + down * 40)); g.filter = 'none'; g.globalAlpha = 1;
+      if (s.fall > 1) { const x = b.x, y = b.y, open = s.open; rect(x - 30, y - 34, 60, 36, INK); rect(x - 27, y - 18, 54, 17, '#a9743a'); rect(x - 27, y - 31, 54, 12, open ? '#2b1a10' : '#c08a4a'); rect(x - 27, y - 20, 54, 3, '#ffd36b'); rect(x - 5, y - 23, 10, 10, '#ffd36b'); if (open) { rect(x - 30, y - 50, 60, 16, INK); rect(x - 27, y - 47, 54, 11, '#c08a4a'); for (let k = 0; k < 9; k++) rect(x - 24 + k * 6, y - 60 - ((s.clock * 40 + k * 13) % 50), 3, 3, '#ffe9a0'); } }
+    }
+    const img = Hunt.monster(f.art, frame, f.s), jump = s.laugh ? Math.abs(Math.sin(s.clock * 14)) * 7 : 0; Hunt.ell(g, f.x, f.y - 4, 17 * f.s, 3 * f.s, 'rgba(0,0,0,.3)'); g.filter = `hue-rotate(${f.hue || 0}deg)`; g.drawImage(img, Math.round(f.x - img.width / 2), Math.round(f.y - img.height - jump)); g.filter = 'none';
+    if (s.laugh) { write('HA HA!', f.x, f.y - 42 * f.s - 2, '#ffb0a8', o.big ? 18 : 14); }
+    const bw = f.s * 34, by = f.y + 5; rect(f.x - bw / 2, by, bw, 7, INK); rect(f.x - bw / 2 + 1, by + 1, (bw - 2) * s.hp, 5, '#4fd79a');
+    o.ghosts.map((w, i) => [w, i]).sort((a, b) => a[0].y - b[0].y).forEach(([w, i]) => {
+      let x = w.x, y = w.y + Math.sin(s.clock * 3 + w.x) * 2, swung = s.who === i && s.clock - (s.swing ?? -9) < .4 && !(s.ask && !i); if (swung) x += 14;
+      if (m && !i) { const to = (s.boss && !s.fall ? s.boss.x - 110 : f.x - f.s * 24 - 16), q = m.t < .55 ? 0 : m.t < .8 ? (m.t - .55) / .25 : m.t < 1.4 ? 1 : Math.max(0, 1 - (m.t - 1.4) / .4); x += (to - w.x) * q; y -= Math.sin(q * Math.PI) * 24; swung = m.t > .7 && m.t < 1.4; if (m.t < .75) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6 + s.clock * 4, r = 60 * (1 - m.t / .8) + 14; rect(x + Math.cos(a) * r, y - 26 + Math.sin(a) * r * .8, 3, 3, k % 2 ? '#ffd36b' : '#fff'); } }
+      Hunt.ell(g, x, w.y, 19, 4, 'rgba(0,0,0,.3)');
+      if (s.rally && !i) for (let k = 0; k < 14; k++) { const h = (s.clock * 60 + k * 17) % 56; rect(x - 28 + k * 4.2, y - h, 4, 6, h < 22 ? '#ffd36b' : h < 40 ? '#ff9a3c' : '#e0563f'); }
+      const sit = s.ask && !i ? 5 : 0, art = Hunt.hero(w.look, w.gear, sit ? 'needs' : 'plain', swung); g.drawImage(art, Math.round(x + 9 - art.width / 2), Math.round(y - 2 - art.height + sit));
+      if (s.shield && !i) { g.strokeStyle = `rgba(140,215,255,${Math.min(1, s.shield)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(x + 2, y - 26, 38, 36, 0, 0, 7); g.stroke(); }
+      if (sit) { const bx = x + 38, top = y - 80; rect(bx - 13, top, 28, 24, INK); rect(bx - 11, top + 2, 24, 20, '#fff'); rect(bx - 9, top + 24, 6, 5, INK); g.font = 'bold 17px Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = '#c2570f'; g.fillText('?', bx + 1, top + 18); rect(x - 24, w.y + 20, 48, 5, INK); rect(x - 23, w.y + 21, 46 * (s.ask / o.wait), 3, '#ff9a3c'); }
+      if (s.rally && !i) { write('RALLY ×2', x, y - 98, '#ffb04a', o.big ? 15 : 12); rect(x - 24, w.y + 20, 48, 5, INK); rect(x - 23, w.y + 21, 46 * (s.rally / o.rallies), 3, '#ffb04a'); }
+      g.font = 'bold 10px Consolas, monospace'; const n = g.measureText(w.name).width + 8; rect(x - n / 2, w.y + 5, n, 13, INK); write(w.name, x, w.y + 15, '#fff', 10);
+    });
+    if (m && m.t > .75) {
+      const tx = s.boss && !s.fall ? s.boss.x : f.x, k = Math.min(1, (m.t - .75) / .25); if (m.t < 1.25) for (let n = 0; n < 34 * k; n++) { const a = -2.4 + n * .085, r = o.big ? 88 : 42; Hunt.ell(g, tx + Math.cos(a) * r * .8, mid + 6 + Math.sin(a) * r * .8, 1 + n / 9, 1 + n / 9, n > 24 ? '#fff' : '#ffd36b'); }
+      if (m.t < .85 && !calm) rect(0, 0, W, H, 'rgba(255,236,170,.3)');
+      write('COMMIT STRIKE!', W / 2, o.big ? 92 : 22, '#ffd36b', o.big ? 32 : 21); if (m.text) write(`“${m.text}”`, W / 2, o.big ? 114 : 37, '#fff', o.big ? 14 : 11);
+    }
+    if (s.boss && !s.fall) { const b = s.boss, bw2 = W - 60; rect(30, 26, bw2, 16, INK); rect(32, 28, (bw2 - 4) * b.hp, 12, b.hp <= .051 ? '#ffb02e' : '#e0563f'); write(`QUEST · ${b.name.length > 52 ? `${b.name.slice(0, 51)}…` : b.name}`, W / 2, 20, '#ffe08a', 14); if (b.hp <= .051) write('Only you can finish it', W / 2, 38, '#fff', 12); }
+    for (const x of s.floats) write(x.text, x.x, x.y - (x.all - x.t) * 14, x.c, x.size);
+    if (o.replay?.()) write(`Replay: ${s.queue.length + (s.move ? 1 : 0)} left`, W / 2, H - 8, '#cdd7ff', 11);
+    g.restore();
+  }
+  return { s, act, step, draw };
+}
+
+// ---------- 1: inside VS Code ----------
+const COMMITS = ['Fix the login timeout', 'Test the session length', 'Refuse an empty password', 'Tidy the error texts'];
+const KIRO = { look: 'tinker', gear: { w: 3, h: 3, a: 1 }, name: 'KIRO' }, OMNI = { look: 'lantern-b', gear: { w: 1, h: 1, a: 0 }, name: 'OmniFlow' };
+let at = 'side', shut = false, strip = null, waiting = [], hot = 0, foeHp = 1, committed = 0, open = null, rallyLeft = 0;
+const say = (text, cls) => { const p = make(cls === 'ask' ? 'div' : 'p', cls, text); $('#talk').append(p); $('#talk').scrollTop = 1e6; return p; };
+const status = (text, seconds = 10) => { const n = $('#status'); n.textContent = text; n.className = 'hunt hot'; hot = seconds; };
+const inSight = () => at !== 'none' && !shut;
+/** The strip is drawn anew for its place; what happened out of sight is played when it is back. */
+function place() {
+  for (const id of ['side', 'under']) $(`#${id}`).replaceChildren(); const old = strip?.s; strip = null;
+  document.querySelectorAll('[data-at]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.at === at));
+  if (at === 'none') return;
+  const cap = btn('', () => { shut = !shut; place(); }, 'cap'); cap.append(`${shut ? '▸' : '▾'} Hunt`, make('small', '', shut ? (waiting.length ? `${waiting.length} to replay` : 'closed') : 'click to close')); cap.setAttribute('aria-expanded', String(!shut)); $(`#${at}`).append(cap); if (shut) return;
+  const wide = at === 'under', c = make('canvas'); c.width = wide ? 760 : 398; c.height = wide ? 150 : 180; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'KIRO and OmniFlow fight a Moss Golem'); $(`#${at}`).append(c);
+  const base = c.height - 28; let replay = waiting.length > 0;
+  strip = Stage(c, { floor: c.height - 62, ghosts: wide ? [{ ...KIRO, x: 210, y: base }, { ...OMNI, x: 90, y: base - 8 }] : [{ ...KIRO, x: 142, y: base }, { ...OMNI, x: 48, y: base - 10 }], foe: { art: 4, s: 2, x: wide ? 560 : 320, y: base }, wait: 20, rallies: 20,
+    late: () => { if (open) status('KIRO still waits for your answer. No bonus this time.'); }, hit: (kind, text, n) => { if (kind === 'commit') status(`KIRO: Commit Strike! ${n} damage, Moss Golem ${Math.max(1, Math.round(strip.s.hp * 100))}%`); if (kind === 'pass') status('KIRO: check passed, 44 damage', 5); if (kind === 'fail') status('Check failed. The Moss Golem laughs.', 5); }, replay: () => replay && (replay = strip.s.queue.length > 0 || !!strip.s.move) });
+  if (old) { strip.s.hp = old.hp; strip.s.ask = open ? old.ask : 0; strip.s.rally = old.rally; }
+  for (const w of waiting) strip.act(w.kind, w.text); waiting = [];
+}
+function event(kind) {
+  const text = kind === 'commit' ? COMMITS[committed++ % COMMITS.length] : '';
+  say(kind === 'commit' ? `● git commit -m "${text}"` : kind === 'pass' ? '● npm test: 48 passed' : '● npm test: 1 failed', 'did');
+  if (strip) { strip.act(kind, text); return; }
+  waiting.push({ kind, text }); if (shut) place(); status(kind === 'commit' ? `KIRO: Commit Strike! “${text}” 148 damage` : kind === 'pass' ? 'KIRO: check passed, 44 damage' : 'Check failed. The Moss Golem laughs.', kind === 'commit' ? 10 : 5);
+}
+$('#commit').onclick = () => event('commit'); $('#pass').onclick = () => event('pass'); $('#fail').onclick = () => event('fail');
+$('#ask').onclick = () => {
+  if (open) return; $('#ask').disabled = true; const box = say('How long should a login last?', 'ask'), row = make('div'); open = { until: performance.now() + 20000 };
+  const reply = (t) => { const quick = performance.now() < open.until; row.remove(); say(t, 'me'); open = null; $('#ask').disabled = false; if (strip) { strip.s.ask = 0; if (quick) strip.s.rally = 20; } status(quick ? 'KIRO rallies! Double damage for 5 minutes' : 'KIRO is back in the fight', 8); say('Thanks, I go on with that.'); };
+  row.append(btn('8 hours', () => reply('8 hours')), btn('Until the browser closes', () => reply('Until the browser closes'))); box.append(row); $('#talk').scrollTop = 1e6; if (strip) strip.s.ask = 20; status('KIRO sits down: it needs your answer. Quick answer = Rally', 8);
+};
+document.querySelectorAll('[data-at]').forEach((b) => (b.onclick = () => { at = b.dataset.at; shut = false; place(); }));
+say('Logins stop after a minute. Can you fix it?', 'me'); say('The session was opened without a length, so it used the short default. I will set it and add a test.'); say('● Edited login.ts', 'did');
+
+// ---------- charms ----------
+const RANKS = ['Common', 'Rare', 'Epic', 'Legendary'];
+const CHARMS = [
+  { name: 'Night Shift Lantern', what: (r) => `+${[10, 20, 35, 60][r]}% damage while its sessions wait`, draw: (b) => { b.line([5.6, 4.4], [10.4, 4.4], 1, '#8f6212'); b.shape([[4.6, 5.6], [11.4, 5.6], [12, 13], [4, 13]], '#c08a3a'); b.oval(8, 9.4, 2.4, 2.9, '#ffe680'); b.oval(8, 9.8, 1.2, 1.6, '#fff'); } },
+  { name: 'Golden Quill', what: (r) => `Commit Strike hits ${[20, 40, 70, 100][r]}% harder`, draw: (b) => { b.shape([[3, 13.4], [6, 8], [11, 3], [13.4, 2.6], [12.6, 6], [8, 10.6]], '#ffd36b'); b.line([3, 13.4], [12, 4], .6, '#8f6212'); } },
+  { name: 'Hourglass of Rally', what: (r) => `Rally lasts ${[1, 2, 3, 5][r]} minutes longer`, draw: (b) => { b.shape([[4, 3], [12, 3], [8.6, 8], [12, 13], [4, 13], [7.4, 8]], '#d5f0ff'); b.poly([[5.6, 4.6], [10.4, 4.6], [8, 7.6]], '#e8a94a'); b.poly([[5, 12.6], [11, 12.6], [8, 9.6]], '#e8a94a'); b.box(3.4, 2, 9.2, 1.2, '#8f6212'); b.box(3.4, 12.8, 9.2, 1.2, '#8f6212'); } },
+  { name: 'Dragon Tooth', what: (r) => `+${[15, 30, 50, 80][r]}% damage to bosses`, draw: (b) => { b.shape([[4.6, 3.6], [11, 3], [11.6, 7], [8.6, 13.6], [6, 9]], '#fff3dc'); b.line([6.4, 5], [8.4, 11], .6, '#d8c39a'); b.box(4.4, 2.6, 7, 1.8, '#a82c33'); } },
+  { name: 'Lucky Coin', what: (r) => `+${[10, 20, 35, 60][r]}% gold`, draw: (b) => { b.ball(8, 8, 5.2, 5.2, '#b8860f', '#f2bb35', '#fff3c4'); b.poly([[8, 5], [10.4, 8], [8, 11], [5.6, 8]], '#8f6212'); } },
+  { name: 'Smith’s Anvil', what: (r) => `Forging costs ${[3, 6, 10, 15][r]}% less`, draw: (b) => { b.shape([[2.6, 5], [13.4, 5], [11, 8], [9.6, 8.4], [10.6, 12.6], [5.4, 12.6], [6.4, 8.4], [4.6, 8]], '#8693ad'); b.box(3.6, 5.2, 8.6, .8, '#e8eefc'); } },
+  { name: 'Skeleton Key', what: (r) => `${[5, 10, 15, 25][r]}% better odds for the next chest`, draw: (b) => { b.line([8, 7], [8, 13.4], 1.4, '#ece8f4'); b.line([8, 11], [10.6, 11], 1.2, '#ece8f4'); b.line([8, 13], [10.6, 13], 1.2, '#ece8f4'); b.ball(8, 5, 2.8, 2.6, '#b9b2cc', '#ece8f4', '#fff'); b.box(6.6, 4.4, 1, 1.2, INK); b.box(8.6, 4.4, 1, 1.2, INK); } },
+  { name: 'Clear Crystal', what: (r) => `+${[5, 10, 15, 25][r]}% XP from passed checks`, draw: (b) => { b.shape([[8, 1.8], [11.6, 6], [10.4, 12], [8, 14.2], [5.6, 12], [4.4, 6]], '#7fd0f5'); b.poly([[8, 1.8], [8, 14.2], [5.6, 12], [4.4, 6]], '#c4ecff'); b.line([7, 5], [6.6, 10], .6, '#fff'); } },
+];
+const signs = new Map(), sign = (k) => { if (!signs.has(k)) { const c = make('canvas'); c.width = c.height = 48; CHARMS[k].draw(Hunt.brush(c.getContext('2d'), 3)); signs.set(k, c.toDataURL()); } return signs.get(k); };
+const pic = (src) => { const i = new Image(); i.src = src; i.alt = ''; return i; };
+const beast = (art, hue, s = 3) => { const m = Hunt.monster(art, 0, s), c = make('canvas'); c.width = m.width; c.height = m.height; const x = c.getContext('2d'); x.filter = `hue-rotate(${hue}deg)`; x.drawImage(m, 0, 0); return c.toDataURL(); };
+
+// ---------- 2: the quest ----------
+const SIZES = [['An hour or two', 30, [60, 32, 8, 0]], ['About a day', 80, [20, 50, 25, 5]], ['Several days', 200, [0, 35, 45, 20]]];
+const BACKLOG = [['Users can reset their own password', 'task'], ['Import fails on empty rows', 'bug'], ['Dark mode', 'idea']];
+const Q = { step: 'none', name: '', size: 1, hp: 0, max: 0, commits: 0, checks: 0, log: [], loot: null, look: [5, 260] };
+const HALL = [
+  { name: 'Release version 2.0', art: 5, hue: 0, when: '12 Dec', days: 4, commits: 23, checks: 41, size: 2, charm: 3, rank: 3 },
+  { name: 'Move the reports to the new server', art: 4, hue: 200, when: '16 Dec', days: 2, commits: 9, checks: 14, size: 1, charm: 5, rank: 1 },
+  { name: 'Search finds part of a word', art: 1, hue: 90, when: '19 Dec', days: 1, commits: 4, checks: 9, size: 0, charm: 4, rank: 0 },
+  { name: 'Demo for the customer', art: 3, hue: 0, when: '22 Dec', days: 3, commits: 15, checks: 22, size: 2, charm: 0, rank: 2 },
+];
+const arena = Stage($('#field'), { floor: 232, big: true, wait: 20, rallies: 20, ghosts: [{ ...KIRO, x: 175, y: 318 }, { ...OMNI, x: 66, y: 282 }], foe: { art: 0, s: 2, x: 318, y: 330 },
+  hit: (kind, text) => { if (Q.step !== 'fight' || kind === 'fail') return; const n = kind === 'commit' ? 10 : 3; Q.hp = Math.max(Q.max * .05, Q.hp - n); Q[kind === 'commit' ? 'commits' : 'checks']++; Q.log.unshift(kind === 'commit' ? `commit “${text}” −10` : 'check passed −3'); Q.log.length = Math.min(5, Q.log.length); arena.s.boss.hp = Q.hp / Q.max; card(); } });
+function hunt(name) { if (!name.trim()) return; const h = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7); Q.look = [[5, 4, 3, 1, 2][h % 5], [0, 90, 190, 260][(h >> 4) % 4]]; Object.assign(Q, { step: 'fight', name: name.trim(), max: SIZES[Q.size][1], hp: SIZES[Q.size][1], commits: 0, checks: 0, log: [], loot: null }); arena.s.boss = { art: Q.look[0], hue: Q.look[1], s: 5, x: 510, y: 316, name: Q.name, hp: 1 }; arena.s.fall = 0; arena.s.open = false; card(); }
+function drop() { Q.step = 'none'; arena.s.boss = null; arena.s.fall = 0; arena.s.open = false; card(); }
+function openChest() { let n = Math.random() * 100, rank = 0; const odds = SIZES[Q.size][2]; while (rank < 3 && (n -= odds[rank]) >= 0) rank++; Q.loot = { charm: Math.floor(Math.random() * CHARMS.length), rank }; Q.step = 'loot'; arena.s.open = true; HALL.push({ name: Q.name, art: Q.look[0], hue: Q.look[1], when: 'today', days: 1, commits: Q.commits, checks: Q.checks, size: Q.size, ...Q.loot }); card(); }
+function card() {
+  const box = $('#card'), p = (t) => make('p', '', t);
+  if (Q.step === 'none') {
+    const input = make('input'); input.placeholder = 'Finish the release'; input.setAttribute('aria-label', 'What do you want to finish?'); input.maxLength = 80; input.onkeydown = (e) => { if (e.key === 'Enter') hunt(input.value); };
+    box.replaceChildren(make('h2', '', 'What do you want to finish?'), p('It becomes KIRO’s quest boss. One at a time; the normal monsters go on.'), make('div', 'line', input, btn('Hunt this', () => hunt(input.value), 'main')),
+      make('h3', '', 'How big is it?'), make('div', 'sizes', ...SIZES.map(([t], i) => { const b = btn(t, () => { const keep = input.value; Q.size = i; card(); $('#card input').value = keep; }); b.setAttribute('aria-pressed', i === Q.size); return b; })),
+      make('h3', '', 'Or take one from KIRO’s backlog'), ...BACKLOG.map(([t, k]) => make('div', 'row', make('span', '', t, make('small', '', k)), btn('Hunt this', () => hunt(t))))); return;
+  }
+  const pct = Math.round((Q.hp / Q.max) * 100), weak = Q.hp <= Q.max * .051;
+  if (Q.step === 'fight') {
+    const bar = make('i'); bar.style.width = `${pct}%`; const done = btn('It is done!', () => { Q.step = 'chest'; arena.s.fall = .01; card(); }, 'main');
+    box.replaceChildren(make('h2', '', Q.name), make('small', '', `${SIZES[Q.size][0]} · ${Q.commits} ${Q.commits === 1 ? 'commit' : 'commits'}, ${Q.checks} passed ${Q.checks === 1 ? 'check' : 'checks'}`), make('div', 'hp', bar), p(weak ? 'Your sessions did their part. When it is really finished, strike the last blow.' : 'Commits take 10 health, passed checks 3. You can finish it at any time.'),
+      make('div', 'acts', done, btn('Drop it', drop)), make('h3', '', 'Try it'), make('div', 'acts', btn('Session commits', () => arena.act('commit', any(COMMITS))), btn('Check passes', () => arena.act('pass')), btn('Check fails', () => arena.act('fail'))), Q.log.length ? make('ol', 'log', ...Q.log.map((l) => make('li', '', l))) : null ?? ''); return;
+  }
+  if (Q.step === 'chest') { box.replaceChildren(make('h2', '', `“${Q.name}” is finished!`), p('The boss leaves a chest.'), make('div', 'acts', btn('Open the chest', openChest, 'main'))); return; }
+  const l = Q.loot, c = CHARMS[l.charm];
+  box.replaceChildren(make('h2', '', 'You found a charm'), make('div', `charm r${l.rank}`, pic(sign(l.charm)), make('b', '', c.name), make('span', 'rank', RANKS[l.rank]), make('p', '', c.what(l.rank))), p('Each ghost carries one charm. It is a place of its own, so the gear you bought keeps its worth.'),
+    make('div', 'acts', btn('KIRO carries it', () => { arena.act('pass'); drop(); }, 'main'), btn('See the trophy', () => { picked = HALL.length - 1; drop(); show('hall'); }), btn('Next quest', drop)));
+}
+
+// ---------- 3: the hall ----------
+let picked = 0; const BEATEN = [6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1];
+function hall() {
+  const got = new Map(HALL.map((h) => [h.charm, h.rank])), foes = Array.from({ length: 18 }, (_, m) => Hunt.foeAt(m));
+  $('#wall').replaceChildren(make('h2', '', 'What you finished ', make('small', '', `${HALL.length} quests · example data`)), make('div', 'shelf', ...HALL.map((h, i) => { const b = btn('', () => { picked = i; hall(); }, 'frame'); b.append(pic(beast(h.art, h.hue)), make('span', '', h.name), make('small', '', h.when)); b.setAttribute('aria-pressed', i === picked); return b; })),
+    make('h2', '', 'Monsters ', make('small', '', `${BEATEN.length} of 18 met`)), make('div', 'beasts', ...foes.map((f, i) => make('div', `beast${BEATEN[i] ? '' : ' no'}`, pic(beast(f.art, f.hue, 2)), make('div', '', BEATEN[i] ? f.name : '???'), BEATEN[i] ? make('div', '', `×${BEATEN[i]}`) : null))),
+    make('h2', '', 'Charms ', make('small', '', `${got.size} of ${CHARMS.length}`)), make('div', 'charms', ...CHARMS.map((c, i) => { const s = make('span', got.has(i) ? `r${got.get(i)}` : 'no', pic(sign(i))); s.title = got.has(i) ? `${c.name}: ${c.what(got.get(i))}` : 'Not found yet'; return s; })));
+  const h = HALL[picked]; $('#plaque').replaceChildren(make('h2', '', h.name), make('small', '', `Finished ${h.when} by KIRO`), make('div', 'row', make('span', '', 'Took'), `${h.days} ${h.days === 1 ? 'day' : 'days'}`), make('div', 'row', make('span', '', 'Commits'), String(h.commits)), make('div', 'row', make('span', '', 'Passed checks'), String(h.checks)), make('div', 'row', make('span', '', 'Size'), SIZES[h.size][0]), make('h3', '', 'It dropped'), make('div', `charm r${h.rank}`, pic(sign(h.charm)), make('b', '', CHARMS[h.charm].name), make('span', 'rank', RANKS[h.rank]), make('p', '', CHARMS[h.charm].what(h.rank))));
+}
+
+let tab = '';
+function show(t) { tab = t; for (const id of ['code', 'quest', 'hall']) $(`#${id}`).hidden = id !== t; document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t)); if (t === 'hall') hall(); }
+document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => show(b.dataset.tab)));
+place(); card(); show(new URLSearchParams(location.search).get('tab') || 'code');
+let last = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (tab === 'code') { strip?.step(dt); strip?.draw(); if ((hot -= dt) < 0) { const n = $('#status'); n.className = 'hunt'; n.textContent = waiting.length ? `KIRO Lv 7 · ${waiting.length} to replay` : `KIRO Lv 7 · Moss Golem ${Math.max(1, Math.round((strip?.s.hp ?? 1) * 100))}%`; } }
+  if (tab === 'quest') { arena.step(dt); arena.draw(); }
+}, 40);
+</script>
+</body>
+</html>

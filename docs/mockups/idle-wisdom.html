@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>The Hunt: Wisdom</title>
+<style>
+:root{--line:#dcd9ce;--muted:#666a75;--text:#1c1d22;--gold:#b0480c;--wise:#4a45c4}
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:var(--text);font:14px/1.45 "Segoe UI",sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 390px;gap:20px;padding:18px 24px;max-width:1500px;margin:auto}
+header{padding:18px 24px 0;max-width:1500px;margin:auto}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}p{margin:0}small{color:var(--muted);font-size:12.5px;display:block}
+section{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+button{font:600 13px "Segoe UI",sans-serif;padding:7px 13px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);cursor:pointer}button:hover:enabled{border-color:#8b8a83}button.main{background:var(--text);border-color:var(--text);color:#fff}button:disabled{color:#9a9a94;cursor:default}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}.card.done{background:#f3f2fd;border-color:#c9c6f2}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.plus{color:var(--wise);font-weight:700;white-space:nowrap}
+.do{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}ul{margin:6px 0 0;padding-left:18px}
+.stage{height:176px;border-radius:12px;background:linear-gradient(#1f2b4a 0 78%,#58b050 78% 80%,#6a4f38 80%);position:relative;overflow:hidden;margin-bottom:12px}.stage canvas{position:absolute;left:50%;bottom:0;margin-left:-102px;image-rendering:pixelated}
+.fly{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);color:#cfcaff;font:700 17px Consolas,monospace;text-shadow:1px 1px #120f30;white-space:nowrap;animation:up 1.8s forwards}@keyframes up{0%{opacity:0;bottom:90px}20%{opacity:1}100%{opacity:0;bottom:148px}}
+.purse{display:flex;gap:18px;font-size:16px;font-weight:700;margin:2px 0 12px}.gold{color:var(--gold)}.wise{color:var(--wise)}.ico{width:16px;height:16px;image-rendering:pixelated;vertical-align:-3px;margin-right:5px}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:8px 0}.tile{border:1px solid var(--line);border-radius:9px;height:52px;padding:0;display:grid;place-items:center;position:relative;background:#efede6}.tile img{max-width:40px;max-height:42px;image-rendering:pixelated}.tile.on{border:2px solid var(--text);background:#fff}.tile.at{border:2px dashed #f28a3c;background:#fff8f1}.tile.no img{filter:brightness(0);opacity:.22}
+.tile.w::after{content:"";position:absolute;right:3px;top:3px;width:12px;height:12px;background:var(--spark) center/contain;image-rendering:pixelated}
+.offer{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.price{display:flex;gap:12px;align-items:center;margin:4px 0 8px;font-weight:700}.short{opacity:.55}.offer button{width:100%}.hint{margin-top:8px;padding:8px 10px;border-radius:8px;background:#f3f2fd}
+.bar{height:9px;border-radius:5px;background:#ecebe4;overflow:hidden;margin:6px 0 12px}.bar i{display:block;height:100%;background:var(--wise);transition:width .4s}
+.led{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.fly{animation-duration:.01s;animation-delay:1.8s}}
+</style>
+<header><h1>Wisdom: what you earn by guiding your sessions well</h1><small>Mockup with invented sessions. Click the buttons on the left, then buy the ice blade on the right.</small></header>
+<main>
+<section><h2>1. Where you earn it</h2><div id="jobs"></div></section>
+<section><h2>2. What you see</h2><div class="stage" id="stage"></div>
+<div class="top"><b>Today</b><span class="wise" id="today"></span></div><div class="bar"><i id="bar"></i></div><div id="ledger"></div>
+<small style="margin-top:12px">Each thing counts once. After 10 in a day you can go on, but it earns no more until tomorrow. You never lose Wisdom.</small></section>
+<section><h2>3. What it buys: the Character tab</h2><div class="purse"><span class="gold" id="gold"></span><span class="wise" id="wise"></span></div><b id="has"></b><small id="hasmore"></small><div class="tiles" id="tiles"></div><div class="offer" id="offer"></div></section>
+</main>
+<script src="idle-tiers-art.js"></script><script>
+const { classHero, classPiece } = Hunt, $ = (id) => document.getElementById(id);
+const el = (t, c, ...k) => { const e = document.createElement(t); if (c) e.className = c; e.append(...k); return e; };
+// The sign of Wisdom: a small star with an eye in it
+const spark = (() => { const m = ['....a....', '....a....', '...aba...', '..abcba..', 'aabcdcbaa', '..abcba..', '...aba...', '....a....', '....a....'], c = document.createElement('canvas'), x = c.getContext('2d'), k = { a: '#4a45c4', b: '#8f88ff', c: '#ffffff', d: '#1f1a55' }; c.width = c.height = 9; m.forEach((r, j) => [...r].forEach((p, i) => { if (k[p]) { x.fillStyle = k[p]; x.fillRect(i, j, 1, 1); } })); return c.toDataURL(); })();
+document.documentElement.style.setProperty('--spark', `url(${spark})`);
+const icon = () => { const i = new Image(); i.src = spark; i.alt = ''; i.className = 'ico'; return i; };
+const PRICE = [20, 120, 700, 4000, 25000, 160000], WISE = [0, 0, 0, 5, 15, 40], NEED = [0, 3, 6, 10, 15, 22], LEVEL = 16, MOST = 10, fmt = (n) => n.toLocaleString('en');
+let gold = 31500, wisdom = 2, own = 3, today = 1, ledger = [['Agreed to “Export as PDF”', 1]];
+const jobs = [
+  { title: 'Review its work', who: 'OmniFlow · “Retry failed uploads” is finished', give: 1, body: ['6 files changed, upload.ts the most', '14 checks passed, none for a lost connection', 'Left open: how often to retry'], acts: [['Looks good', 'Reviewed “Retry failed uploads”'], ['Ask for a fix', 'Asked for a fix in “Retry failed uploads”']], need: true },
+  { title: 'Give a hint that helps', who: 'Radar · you wrote “use the cache we have in store.ts”', give: 2, body: ['It dropped its own cache and changed 2 files after your message'], acts: [['See the change', 'Your hint to Radar helped']] },
+  { title: 'Agree to a requirement', who: 'KIRO · “A lost choice is saved again”', give: 1, body: ['Written by a session, waits for your word'], acts: [['Agree', 'Agreed to “A lost choice is saved again”']] },
+  { title: 'Approve the architecture', who: 'KIRO · 2 parts changed since the last approval', give: 3, body: ['New part: Save queue', 'Changed: Hunt page'], acts: [['Approve', 'Approved the architecture of KIRO']] }];
+const stage = $('stage'), face = document.createElement('canvas'), pen = face.getContext('2d'); face.width = 204; face.height = 150; stage.append(face);
+const doll = () => { pen.clearRect(0, 0, 204, 150); pen.drawImage(classHero('lantern', 'fighter', 'sword', { w: own, h: Math.min(5, own), a: Math.min(5, own) }, 'plain', -1, 0.4), 0, 0); };
+function earn(text, n) { const got = Math.min(n, MOST - today); wisdom += got; today += got; ledger.unshift([text, got]); const f = el('div', 'fly', got ? `+${got} Wisdom` : 'Enough for today'); stage.append(f); setTimeout(() => f.remove(), 1800); draw(); }
+function buy() { gold -= PRICE[own]; wisdom -= WISE[own]; own++; const f = el('div', 'fly', `${Hunt.ARMS.sword.names[own - 1]}!`); stage.append(f); setTimeout(() => f.remove(), 1800); draw(); }
+function draw() {
+  $('jobs').replaceChildren(...jobs.map((j) => {
+    const c = el('div', j.done ? 'card done' : 'card', el('div', 'top', el('b', '', j.title), el('span', 'plus', j.done ? 'Earned' : `+${j.give} Wisdom`)), el('small', '', j.who), el('ul', '', ...j.body.map((b) => el('li', '', b))));
+    if (j.need && !j.done && !j.open) { const b = el('button', 'main', 'Open the changes'); b.onclick = () => { j.open = true; draw(); }; c.append(el('div', 'do', b), el('small', '', 'The answer buttons come once you have opened them.')); }
+    else if (!j.done) c.append(el('div', 'do', ...j.acts.map(([t, said], i) => { const b = el('button', i ? '' : 'main', t); b.onclick = () => { j.done = true; earn(said, j.give); }; return b; })));
+    return c;
+  }));
+  $('today').textContent = `${today} of ${MOST}`; $('bar').style.width = `${today * 10}%`;
+  $('ledger').replaceChildren(...ledger.map(([t, n]) => el('div', 'led', el('span', '', t), el('span', 'plus', `+${n}`))));
+  $('gold').textContent = `${fmt(gold)} gold`; $('wise').replaceChildren(icon(), `${wisdom} Wisdom`);
+  const names = Hunt.ARMS.sword.names; $('has').textContent = names[own - 1]; $('hasmore').textContent = `Tier ${own} of 6. The star marks tiers that need Wisdom.`;
+  $('tiles').replaceChildren(...names.map((n, i) => { const m = new Image(); m.src = classPiece('fighter', 'sword', 'w', i + 1); m.alt = n; const d = el('div', `tile${i + 1 === own ? ' on' : i === own ? ' at' : i > own ? ' no' : ''}${WISE[i] ? ' w' : ''}`, m); d.title = n; return d; }));
+  const o = $('offer'); if (own > 5) { o.replaceChildren(el('b', '', 'You own every tier.')); doll(); return; }
+  const g = PRICE[own], w = WISE[own], b = el('button', 'main', 'Buy'), low = NEED[own] > LEVEL, lacks = Math.max(0, w - wisdom); b.disabled = low || gold < g || !!lacks; b.onclick = buy;
+  const left = jobs.filter((j) => !j.done), tip = low ? `Needs level ${NEED[own]}.` : lacks ? `${lacks} more Wisdom needed. ${left.length ? `Waiting for you: ${left.map((j) => `${j.title.toLowerCase()} (+${j.give})`).join(', ')}.` : 'Nothing waits for you now.'}` : gold < g ? 'Not enough gold yet.' : '';
+  o.replaceChildren(el('b', '', names[own]), el('div', 'price', el('span', gold < g ? 'gold short' : 'gold', `${fmt(g)} gold`), el('span', lacks ? 'wise short' : 'wise', icon(), `${w} Wisdom`)), b, ...(tip ? [el('div', 'hint', tip)] : [])); doll();
+}
+draw();
+</script></html>

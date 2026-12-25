@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { addItem, readBacklog, readItem } from './backlog.mjs';
 import { standing } from './board.mjs';
 import { say } from './chat.mjs';
+import { earnWisdom } from './hunt.mjs';
 import { inside } from './outputs.mjs';
 import { addReq, agreeTo, DIR, edit, fileOf, forget, line, prepareFile, readAll, readMine, saveMine } from './requirements.mjs';
 
@@ -26,9 +27,9 @@ const ASK = {
 };
 
 /** Answers POST /api/ghosts/reqs/<what>: { hint } when it did not work, else what the page needs to know. */
-export async function reqAct(what, b, { tools, dir = DIR(), backlog, claude, openFile }) {
+export async function reqAct(what, b, { tools, dir = DIR(), backlog, claude, openFile, hunt }) {
   const t = tools.find((x) => x.key === b.key), id = String(b.id ?? ''), o = claude ? { claude } : {}; if (!t) return { hint: 'That tool is gone.' }; const { folder } = t; if (!existsSync(folder)) return { hint: `${folder} is gone.` };
-  const all = readAll(folder, { dir, keep: true }), r = all.items.find((x) => x.id === id), mine = all.mine, file = () => fileOf(folder).rel, runs = (h) => !!h && standing({ lane: 'run', sessions: [h] }, t.sessions).lane === 'run', ask = (text) => say({ folder, text, mode: b.mode }, o);
+  const all = readAll(folder, { dir, keep: true }), r = all.items.find((x) => x.id === id), mine = all.mine, file = () => fileOf(folder).rel, wiser = (way, words) => earnWisdom({ key: t.key, what: way, about: `${id} ${words}`, text: r.title }, hunt), runs = (h) => !!h && standing({ lane: 'run', sessions: [h] }, t.sessions).lane === 'run', ask = (text) => say({ folder, text, mode: b.mode }, o);
   if (what === 'draft') { if (runs(mine.drafting)) return { hint: 'A session is writing them already.' }; const hint = prepareFile(folder); if (hint) return { hint }; const a = ask(DRAFT(file())); if (a.hint) return a; saveMine({ ...readMine(folder, dir), drafting: { id: a.id, at: Date.now() } }, dir); return { id: a.id }; }
   if (what === 'add') {
     const i = b.item ? readItem(b.item, backlog) : null; if (b.item && i?.key !== t.key) return { hint: 'That item is gone.' }; const words = line(i ? i.want || i.title : b.words); if (!words) return { hint: 'Write what it must do first.' };
@@ -38,12 +39,12 @@ export async function reqAct(what, b, { tools, dir = DIR(), backlog, claude, ope
   if (!r) return { hint: 'That requirement is gone.' };
   if (what === 'agree') {
     if (r.change) { // Only to what the person has seen
-      if (String(b.now ?? '') !== r.change.now) return { hint: 'It changed again just now. Look once more.' }; if (r.change.gone) { forget(folder, id, dir); return {}; }
-      edit(folder, id, (x) => ({ ...x, words: line(r.change.now), proposed: '', because: '', checks: x.checks.map((c) => ({ ...c, ok: false })) })); agreeTo(folder, id, dir); return {};
+      if (String(b.now ?? '') !== r.change.now) return { hint: 'It changed again just now. Look once more.' }; if (r.change.gone) { forget(folder, id, dir); wiser('decide', ''); return {}; }
+      edit(folder, id, (x) => ({ ...x, words: line(r.change.now), proposed: '', because: '', checks: x.checks.map((c) => ({ ...c, ok: false })) })); agreeTo(folder, id, dir); wiser('decide', line(r.change.now)); return {};
     }
-    if (!r.draft) return {}; if (String(b.now ?? '') !== r.words) return { hint: 'It changed again just now. Look once more.' }; if (!r.words) return { hint: 'Write what it must do first.' }; if (r.open.length) return { hint: 'A question is still open. Answer it first.' }; edit(folder, id, (x) => ({ ...x, state: '' })); agreeTo(folder, id, dir); return {};
+    if (!r.draft) return {}; if (String(b.now ?? '') !== r.words) return { hint: 'It changed again just now. Look once more.' }; if (!r.words) return { hint: 'Write what it must do first.' }; if (r.open.length) return { hint: 'A question is still open. Answer it first.' }; edit(folder, id, (x) => ({ ...x, state: '' })); agreeTo(folder, id, dir); wiser('agree', r.words); return {};
   }
-  if (what === 'keep') { if (!r.change) return {}; if (r.change.gone) { const a = mine.agreed[id]; addReq(folder, { id, feature: a.feature }, { dir, raw: a.raw }); return {}; } edit(folder, id, (x) => ({ ...x, words: r.change.was, proposed: '', because: '' })); return {}; }
+  if (what === 'keep') { if (!r.change) return {}; wiser('decide', `not ${r.change.now}`); if (r.change.gone) { const a = mine.agreed[id]; addReq(folder, { id, feature: a.feature }, { dir, raw: a.raw }); return {}; } edit(folder, id, (x) => ({ ...x, words: r.change.was, proposed: '', because: '' })); return {}; }
   if (what === 'delete') { if (runs(mine.sessions[id])) return { hint: 'A session is working on it. Stop it first, or wait until it has finished.' }; edit(folder, id, () => null); forget(folder, id, dir); return {}; }
   if (what === 'backlog') { const n = addItem({ kind: 'task', title: r.title, want: r.words, decided: r.decided, open: r.open, files: r.code, done_when: r.checks.map((c) => c.text).join('\n'), why: `Requirement ${id} in ${file()}` }, { folder, lane: 'next', ...(backlog ? { dir: backlog } : {}) }); return n ? {} : { hint: 'It could not be put there.' }; }
   if (what === 'code') { const f = r.code.includes(b.file) && inside(folder, b.file); return f ? { hint: await openFile(folder, f.full) ?? undefined } : { hint: 'That file is not there any more.' }; }

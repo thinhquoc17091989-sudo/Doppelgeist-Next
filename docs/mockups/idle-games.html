@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppelgeist idle games, 3 concepts</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: #f4f2f7; color: #1c1b22; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #e2dfe8; }
+  button { font: inherit; border: 1px solid #d5d1dd; background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; color: inherit; }
+  button.on { background: #1c1b22; border-color: #1c1b22; color: #fff; }
+  .gap { flex: 1; }
+  main { max-width: 1240px; margin: 0 auto; padding: 14px 16px; }
+  #idea { margin: 0 0 10px; color: #5d596b; }
+  .stage { position: relative; }
+  canvas#game { width: 100%; display: block; border-radius: 12px; image-rendering: pixelated; cursor: pointer; }
+  #need { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: none; gap: 12px; align-items: center; background: #fff3e6; border: 2px solid #ff9a4a; border-radius: 10px; padding: 8px 12px; white-space: nowrap; }
+  #side { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .card { background: #fff; border: 1px solid #e2dfe8; border-radius: 10px; padding: 8px 12px; }
+  .card b { display: block; }
+  .card small { color: #6b6779; }
+  .card canvas { display: block; image-rendering: pixelated; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Idle games</b>
+  <button data-tab="camp">1 · Ghost Camp</button>
+  <button data-tab="road">2 · Lantern Road</button>
+  <button data-tab="loom">3 · Ghost Loom</button>
+  <span class="gap"></span>
+  <small>Demo AI:</small>
+  <button id="fast">Speed ×1</button>
+  <button id="finish">Finish a turn</button>
+  <button id="ask">Make one need you</button>
+</header>
+<main>
+  <p id="idea"></p>
+  <div class="stage">
+    <canvas id="game" width="1200" height="600"></canvas>
+    <div id="need"><span></span><button id="answer" class="on">Open session</button></div>
+  </div>
+  <div id="side"></div>
+</main>
+<script>
+// The ghosts, as in src/ghosts/sprite.ts.
+const COLOUR = { 'lantern-b': { a: '#d9a520', d: '#8a6410', t: '#ffe79a' }, tinker: { a: '#3f92dc', d: '#1d5891', t: '#abd5fb' }, 'scholar-b': { a: '#1fa3a8', d: '#0f6569', t: '#9fe3e5' }, rider: { a: '#2fae7e', d: '#14694a', t: '#a6e8cb' }, 'rider-b': { a: '#d9534a', d: '#8f2b25', t: '#ffb9b3' } };
+const INK = '#2a2142', LINE = '#2b2438', GOLD = '#ffd36b', WOOD = '#7a5233', STEEL = '#aebad0', GREEN = '#4fd79a';
+const BODY = ['....######....', '..##########..', '.############.', '.############.', ...Array(7).fill('##############'), '####.####.####', '.##...##...##.'];
+function cells(look, st, f) {
+  const c = COLOUR[look], m = new Map(), on = (x, y, col) => m.set(`${x},${y}`, col);
+  const map = (x0, y0, rows, col) => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') on(x0 + i, y0 + j, col); }));
+  map(0, 0, BODY, c.t); BODY.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#' && (i > 11 || j > 10)) on(i, j, c.a); }));
+  switch (look.split('-')[0]) {
+    case 'scholar': map(2, -1, ['##########', '##########'], c.d); map(-1, -3, ['....########....', '################'], c.a); map(14, -1, ['#', '#', '#'], GOLD); break;
+    case 'rider': map(0, -1, ['...########...', '..##########..', '.############.', '##############'], c.a); map(4, -1, ['#....#', '#....#', '#....#'], c.d); break;
+    case 'tinker': map(0, 1, ['##############'], WOOD); map(2, -1, ['####..####', '#..#..#..#', '#..#..#..#', '####..####'], WOOD); map(3, 0, ['##....##', '##....##'], '#8fe0f5'); break;
+    default: map(5, -2, ['..#.', '.##.'], c.a); map(-5, 5, ['.##.', '####'], WOOD); map(-5, 7, ['####', '####', '####'], GOLD); map(-4, 8, ['##'], '#ff8a2a'); map(-5, 10, ['####'], WOOD);
+  }
+  if (st === 'rest') map(2, 6, ['###....###'], INK); else { map(3, 4, ['##....##', '##....##', '##....##'], INK); on(3, 4, '#fff'); on(9, 4, '#fff'); }
+  on(2, 8, '#ff8fa3'); on(11, 8, '#ff8fa3'); if (st === 'needs') map(6, 8, ['##', '##'], INK); else if (st !== 'read') map(6, 8, ['##'], INK);
+  if (st === 'read') { map(1, 8, ['#####..#####', '############', '############', '############'], '#fff'); map(6, 9, ['#', '#', '#', '#'], c.d); map(2, 9 + f, ['###..###'], '#c9c4d6'); map(1, 12, ['############'], c.d); }
+  if (st === 'build') { const y = f ? 1 : -1; map(14, y + 3, ['.#', '.#', '#.', '#.', '#.'], WOOD); map(13, y, ['#####', '#####', '#####'], STEEL); }
+  if (st === 'test') { map(14, 3, ['.##.', '.##.'], '#fff'); map(14, 5, ['.##.', '####', '####', '####'], GREEN); on(f ? 15 : 16, 6, '#fff'); }
+  if (st === 'needs') map(14, f ? 1 : 3, ['.##', '.##', '##.', '##.'], c.t);
+  if (st === 'rest') map(15, f ? -5 : -4, ['####', '..#.', '.#..', '####'], c.t);
+  for (const key of [...m.keys()]) { const [x, y] = key.split(',').map(Number); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!m.has(`${x + a},${y + b}`)) on(x + a, y + b, LINE); }
+  return m;
+}
+const sheets = new Map();
+function picture(look, st, f, u) {
+  const key = [look, st, f, u].join(); if (sheets.has(key)) return sheets.get(key);
+  const cv = document.createElement('canvas'); cv.width = 28 * u; cv.height = 24 * u; const x = cv.getContext('2d');
+  for (const [p, col] of cells(look, st, f)) { const [a, b] = p.split(',').map(Number); x.fillStyle = col; x.fillRect((a + 7) * u, (b + 7) * u, u, u); }
+  sheets.set(key, cv); return cv;
+}
+
+const cv = document.getElementById('game'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+const W = 1200, H = 600;
+const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+const text = (s, x, y, c = '#fff', size = 14, align = 'center') => { g.fillStyle = c; g.font = `600 ${size}px "Segoe UI", sans-serif`; g.textAlign = align; g.fillText(s, x, y); };
+const tag = (s, x, y, bg = '#1c1b22', c = '#fff') => { g.font = '600 13px "Segoe UI", sans-serif'; const w = g.measureText(s).width + 16; rect(x - w / 2, y - 14, w, 20, bg); text(s, x, y, c, 13); };
+/** x,y is the middle of the ghost's feet. */
+const ghost = (a, x, y, st = a.state, u = 4) => g.drawImage(picture(a.look, st, frame, u), Math.round(x - 14 * u), Math.round(y - 20 * u));
+const glow = (x, y, r, c) => { const q = g.createRadialGradient(x, y, 2, x, y, r); q.addColorStop(0, c); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+
+// The demo sessions. A turn reads, builds, tests, then finishes and rests.
+const STEPS = ['read', 'build', 'test'];
+const agents = [['KIRO', 'tinker', 0.1, 46], ['OmniFlowExe', 'lantern-b', 0.55, 60], ['RIAPS', 'scholar-b', 0.3, 38], ['Atlassian', 'rider', -0.3, 52], ['Vesti-F', 'rider-b', -0.8, 42]]
+  .map(([name, look, p, len], i) => ({ name, look, p, len, i, state: 'rest', turns: 0, x: 0, y: 0 }));
+let speed = 1, frame = 0, clock = 0, tab = 'camp';
+function tick(dt) {
+  clock += dt; frame = Math.floor(clock * 2) % 2;
+  for (const a of agents) {
+    if (a.state === 'needs') continue;
+    a.p += dt / a.len;
+    if (a.p >= 1) finish(a);
+    a.state = a.p < 0 ? 'rest' : STEPS[Math.min(2, Math.floor(a.p * 3))];
+  }
+  for (const s of Object.values(scenes)) s.tick(dt);
+}
+function finish(a) { a.turns++; for (const s of Object.values(scenes)) s.done(a); a.p = -(0.25 + (a.i % 3) * 0.15); a.state = 'rest'; }
+const walk = (o, tx, ty, v) => { const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy); if (d <= v) { o.x = tx; o.y = ty; return true; } o.x += dx / d * v; o.y += dy / d * v; return false; };
+
+// 1. Ghost Camp
+const FINDS = { read: ['Old book', '#8b68e0'], build: ['Brass gear', '#d9a520'], test: ['Silver fish', '#8fe0f5'] };
+const PLACE = { read: [180, 260], build: [600, 170], test: [1000, 290] };
+const HOME = [[430, 450], [515, 520], [690, 520], [775, 450], [600, 560]];
+const camp = {
+  idea: 'Collect. While a session works, its ghost goes on a trip: reading to the library, building to the workshop, testing to the lake. It comes back with a souvenir. Click the parcel to unpack it.',
+  shelf: { 'Old book': 3, 'Brass gear': 1, 'Silver fish': 2, 'Moth visitor': 0 }, parcels: [], visitor: 0,
+  start() { agents.forEach((a) => { [a.x, a.y] = HOME[a.i]; }); },
+  tick(dt) {
+    for (const a of agents) { const [x, y] = a.state === 'rest' || a.state === 'needs' ? (a.state === 'needs' ? [600, 440] : HOME[a.i]) : [PLACE[a.state][0] + (a.i - 2) * 66, PLACE[a.state][1] + (a.i % 2) * 52]; walk(a, x, y, 190 * dt); }
+    this.visitor = Math.max(0, this.visitor - dt);
+  },
+  done(a) {
+    if (this.parcels.length < 6) this.parcels.push({ from: a.name, kind: STEPS[(a.turns + a.i) % 3], x: HOME[a.i][0] + 46, y: HOME[a.i][1] - 8 });
+    if (a.turns % 2 === 0) { this.visitor = 14; this.shelf['Moth visitor']++; }
+  },
+  click(x, y) { const i = this.parcels.findIndex((p) => Math.hypot(p.x - x, p.y - y) < 34); if (i >= 0) this.shelf[FINDS[this.parcels.splice(i, 1)[0].kind][0]]++; },
+  draw() {
+    rect(0, 0, W, H, '#1d2342'); for (let i = 0; i < 70; i++) rect((i * i * 37 + i * 173) % W, (i * i * 53 + i * 11) % 180, 3, 3, i % 7 === frame ? '#fff' : '#7d86b8');
+    rect(1060, 40, 44, 44, '#fbeab0'); rect(1048, 32, 36, 36, '#1d2342');
+    rect(0, 190, W, 410, '#2e4a47'); for (let i = 0; i < 160; i++) rect((i * 211) % W, 200 + (i * 89) % 390, 6, 3, '#3a5c55');
+    // library
+    rect(100, 130, 160, 100, '#4c3596'); rect(86, 108, 188, 26, '#8b68e0'); for (let i = 0; i < 4; i++) rect(116 + i * 36, 148, 18, 26, '#ffd36b'); tag('Library · reading', 180, 98);
+    // workshop
+    rect(520, 60, 160, 80, '#7a5233'); rect(506, 40, 188, 24, '#d9a520'); rect(650, 14, 20, 30, '#5a3b26'); rect(580, 90, 40, 50, '#ffcf7a'); tag('Workshop · building', 600, 32);
+    // lake
+    rect(900, 190, 220, 80, '#2b6f9e'); rect(930, 178, 160, 104, '#2b6f9e'); for (let i = 0; i < 6; i++) rect(920 + i * 32, 200 + ((i + frame) % 3) * 22, 18, 3, '#7fc4e8'); rect(1010, 270, 12, 46, WOOD); tag('Lake · testing', 1010, 164);
+    // camp
+    glow(600, 470, 210, 'rgba(255,170,70,.42)');
+    for (const [x, c] of [[330, '#d9534a'], [870, '#3f92dc']]) for (let i = 0; i < 10; i++) rect(x - i * 7, 400 + i * 8, i * 14 + 6, 8, c);
+    rect(575, 478, 50, 10, WOOD); rect(586, 446 + frame * 4, 28, 34 - frame * 4, '#ff8a2a'); rect(594, 458, 12, 22, GOLD);
+    for (const a of agents.filter((b) => b.state !== 'needs')) { ghost(a, a.x, a.y); tag(a.name, a.x, a.y + 18); }
+    for (const p of this.parcels) { const b = frame * 4; glow(p.x, p.y, 36, 'rgba(255,230,140,.6)'); rect(p.x - 16, p.y - 14 - b, 32, 28, '#c98a4a'); rect(p.x - 3, p.y - 14 - b, 6, 28, '#e0473f'); rect(p.x - 16, p.y - 3 - b, 32, 6, '#e0473f'); tag('Unpack', p.x, p.y - 24 - b, '#ffd36b', '#2a2142'); }
+    if (this.visitor) { const x = 260 + Math.sin(clock) * 30, y = 440 + Math.sin(clock * 3) * 10; rect(x - 6, y, 12, 22, '#6b4425'); rect(x - 30, y - 4 + frame * 5, 24, 18, '#e3c3a5'); rect(x + 6, y - 4 + frame * 5, 24, 18, '#e3c3a5'); tag('Rare visitor: a moth', x, y - 18, '#fff', '#2a2142'); }
+  },
+  side() { return Object.entries(this.shelf).map(([k, n]) => `<div class="card"><b>${n ? k : '???'}</b><small>${n ? `× ${n} in camp` : 'not met yet'}</small></div>`).join(''); },
+};
+
+// 2. Lantern Road
+const road = {
+  idea: 'A strip at the bottom of the screen. Busy ghosts carry lanterns along the road and light the houses. A finished turn rings the bell and lights one more house for good.',
+  lit: 3, pos: agents.map((a) => ({ x: 120 + a.i * 190, dir: a.i % 2 ? -1 : 1 })), bells: [], next: 'Bakery', built: ['Hut', 'Hut', 'Well'],
+  start() {},
+  tick(dt) {
+    agents.forEach((a, i) => { const p = this.pos[i]; if (a.state === 'rest' || a.state === 'needs') return; p.x += p.dir * 40 * dt; if (p.x > 1140) p.dir = -1; if (p.x < 60) p.dir = 1; });
+    this.bells = this.bells.filter((b) => (b.t -= dt) > 0);
+  },
+  done(a) { this.bells.push({ x: this.pos[a.i].x, t: 5, who: a.name }); this.lit++; if (this.lit <= 9) this.built.push(this.next); },
+  click(x, y) { if (y < 330) for (const [name, at] of [['Bakery', 470], ['Bell tower', 600], ['Lake pier', 730]]) if (Math.abs(x - at) < 60 && y > 250) this.next = name; },
+  draw() {
+    // the person's own work, above the strip
+    rect(0, 0, W, H, '#cfd3e2'); rect(60, 30, 1080, 320, '#1e1f29'); rect(60, 30, 1080, 30, '#2c2e3b'); text('Your editor (the game stays out of the way)', 600, 50, '#aeb2c4', 13);
+    for (let i = 0; i < 9; i++) { rect(100 + (i % 3) * 30, 84 + i * 16, 120 + (i * 67) % 320, 6, ['#6f8fd8', '#7ac29a', '#b48ad6'][i % 3]); }
+    text('Next building, if you care to choose:', 600, 262, '#fff', 14);
+    for (const [name, at] of [['Bakery', 470], ['Bell tower', 600], ['Lake pier', 730]]) tag(name, at, 298, this.next === name ? '#ffd36b' : '#3a3d4e', this.next === name ? '#2a2142' : '#fff');
+    // the strip
+    const top = 380; rect(0, top, W, 220, '#232a4d'); for (let i = 0; i < 40; i++) rect((i * 157) % W, top + 6 + (i * 31) % 60, 3, 3, '#8a93c4');
+    rect(0, 530, W, 70, '#3c3f52'); for (let x = 20; x < W; x += 80) rect(x, 562, 34, 5, '#6c708a');
+    for (let i = 0; i < 9; i++) {
+      const x = 70 + i * 128, on = i < this.lit, h = 56 + (i % 3) * 12;
+      if (on) glow(x, 500, 80, 'rgba(255,200,90,.35)');
+      rect(x - 34, 530 - h, 68, h, on ? '#8f5f4a' : '#3b3f66'); for (let j = 0; j < 5; j++) rect(x - 42 + j * 8, 530 - h - 6 - j * 6, 84 - j * 16, 6, on ? '#d9534a' : '#4a4f7d');
+      rect(x - 20, 530 - h + 14, 14, 16, on ? GOLD : '#22264a'); rect(x + 6, 530 - h + 14, 14, 16, on ? GOLD : '#22264a'); rect(x - 7, 508, 14, 22, '#2a2142');
+      if (on) text(this.built[i] || 'Hut', x, 530 - h - 42, '#aeb2c4', 12);
+    }
+    agents.forEach((a, i) => { const x = this.pos[i].x, resting = a.state === 'rest'; if (!resting) glow(x, 540, 56, 'rgba(255,190,80,.5)'); if (a.state !== 'needs') { ghost(a, x, 570, a.state, 3); tag(a.name, x, 586); } });
+    agents.filter((a) => a.state === 'needs').forEach((a) => { ghost(a, 600, 500, 'needs', 6); tag(a.name, 600, 524, '#ff9a4a', '#2a2142'); });
+    for (const b of this.bells) { const s = frame * 6 - 3; rect(b.x - 10 + s, 420, 20, 18, GOLD); rect(b.x - 14 + s, 438, 28, 6, GOLD); tag(`${b.who} is done`, b.x, 408, '#fff', '#2a2142'); }
+  },
+  side() { return `<div class="card"><b>Village of ${Math.min(this.lit, 9)} houses</b><small>one for each finished turn</small></div><div class="card"><b>Next: ${this.next}</b><small>your only choice, and it is optional</small></div>`; },
+};
+
+// 3. Ghost Loom
+const COLS = 40, ROWS = 30;
+// Each picture says which of three layers a cell is in: 0 sky, 1 land, 2 the subject.
+const ART = [
+  ['Moon over hills', (x, y) => ((x - 29) ** 2 + (y - 7) ** 2 < 22 ? 2 : y > 19 + 3 * Math.sin(x / 5) ? 1 : 0)],
+  ['The little ghost', (x, y) => { const dx = x - 20; if (((y >= 9 && y < 23) && Math.abs(dx) < 9 && !(y > 20 && x % 4 < 2)) || (y < 9 && dx * dx + (y - 10) ** 2 < 68)) return Math.abs(Math.abs(dx) - 3.5) < 1.6 && y > 10 && y < 15 ? 0 : 2; return y > 24 ? 1 : 0; }],
+  ['Lone pine', (x, y) => ((y > 4 && y < 23 && Math.abs(x - 20) < (y - 4) % 7 + (y - 4) / 3) || (Math.abs(x - 20) < 2 && y >= 23 && y < 26) ? 2 : y > 25 ? 1 : 0)],
+  ['Night boat', (x, y) => ((y > 18 && y < 23 && Math.abs(x - 20) < 13 - (y - 18) * 1.5) || (x > 20 && x - 20 < (y - 3) * 0.6 && y > 3 && y < 18) || (x === 20 && y > 2 && y < 19) ? 2 : y > 22 ? 1 : 0)],
+];
+const THREAD = { read: ['#2a2f5c', '#4c3596', '#cdbcff'], build: ['#4a2a2a', '#a9501a', '#ffd36b'], test: ['#123f43', '#14694a', '#a6e8cb'] };
+function weave(ctx, x0, y0, u, art, rows, threads) {
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const done = y >= ROWS - rows; ctx.fillStyle = done ? ART[art][1](x, y) ? THREAD[threads(y)][ART[art][1](x, y)] : '#1d2342' : x % 2 ? '#e9e0cc' : '#d9cfb8';
+    ctx.fillRect(x0 + x * u, y0 + y * u, done ? u : u / 3, u);
+    if (done && (x + y) % 2) { ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(x0 + x * u, y0 + y * u, u, u); }
+  }
+}
+const thirds = (i) => (y) => STEPS[Math.min(2, Math.floor((ROWS - 1 - y) / ROWS * 3))];
+const loom = {
+  idea: 'Just watch. No coins or levels. The AI weaves a picture, one row per step, in a thread colour for reading, building or testing. You do not know the picture until the last rows. Click a ghost to watch its loom.',
+  pick: 0, gallery: [[1, 'KIRO', 'yesterday'], [2, 'RIAPS', 'yesterday'], [3, 'Atlassian', 'Monday']], reveal: null,
+  start() {}, tick(dt) { if (this.reveal && (this.reveal.t -= dt) <= 0) this.reveal = null; },
+  done(a) { const art = (a.i + a.turns - 1) % ART.length; this.gallery.unshift([art, a.name, 'just now']); this.gallery.length = Math.min(this.gallery.length, 6); if (a.i === this.pick) this.reveal = { art, t: 6 }; },
+  click(x, y) { if (x < 260) { const i = Math.floor((y - 40) / 108); if (agents[i]) { this.pick = i; this.reveal = null; } } },
+  draw() {
+    const a = agents[this.pick], art = this.reveal ? this.reveal.art : (a.i + a.turns) % ART.length, rows = this.reveal ? ROWS : a.p < 0 ? 0 : Math.floor(a.p * ROWS);
+    rect(0, 0, W, H, '#2b2233'); for (let y = 0; y < H; y += 40) rect(0, y, W, 2, '#352a3f'); glow(620, 290, 430, 'rgba(255,214,150,.2)');
+    agents.forEach((b, i) => { rect(20, 40 + i * 108, 220, 96, i === this.pick ? '#4a3d57' : '#352c40'); ghost(b, 70, 122 + i * 108, b.state, 3); text(b.name, 130, 80 + i * 108, '#fff', 14, 'left'); text(b.state === 'rest' ? 'resting' : b.state === 'needs' ? 'needs you' : `row ${Math.max(0, Math.floor(b.p * ROWS))} of ${ROWS}`, 130, 100 + i * 108, b.state === 'needs' ? '#ff9a4a' : '#bdb4cb', 12, 'left'); });
+    const u = 13, x0 = 360, y0 = 80;
+    rect(x0 - 40, y0 - 34, COLS * u + 80, 24, WOOD); rect(x0 - 40, y0 + ROWS * u + 10, COLS * u + 80, 24, WOOD); rect(x0 - 26, y0 - 34, 16, ROWS * u + 100, '#5a3b26'); rect(x0 + COLS * u + 10, y0 - 34, 16, ROWS * u + 100, '#5a3b26');
+    weave(g, x0, y0, u, art, rows, thirds(a.i));
+    if (!this.reveal && a.p >= 0) { const y = y0 + (ROWS - rows) * u - 6, sx = x0 + ((clock * 260) % (COLS * u)); rect(sx - 22, y, 44, 9, GOLD); }
+    ghost(a, 1030, 460 + Math.sin(clock * 2) * 6, a.state, 7); tag(a.name, 1030, 492);
+    text(this.reveal ? `“${ART[art][0]}” is finished` : a.p < 0 ? 'The loom is waiting for the next turn' : a.state === 'needs' ? 'The loom has stopped. It needs you.' : `${{ read: 'Reading', build: 'Building', test: 'Testing' }[a.state]} thread`, 1030, 200, '#fff', 16);
+  },
+  side() {
+    return this.gallery.map(([art, who, when], i) => `<div class="card"><canvas data-art="${art}" data-i="${i}" width="160" height="120"></canvas><b>${ART[art][0]}</b><small>${who} · ${when}</small></div>`).join('');
+  },
+  after() { document.querySelectorAll('canvas[data-art]').forEach((c) => weave(c.getContext('2d'), 0, 0, 4, +c.dataset.art, ROWS, thirds(+c.dataset.i))); },
+};
+
+const scenes = { camp, road, loom };
+const side = document.getElementById('side'), need = document.getElementById('need');
+let shown = '';
+function paint() {
+  const s = scenes[tab], waiting = agents.find((a) => a.state === 'needs');
+  s.draw();
+  if (waiting) { // the game steps back: dim it and bring the ghost to the front
+    g.fillStyle = 'rgba(10,8,20,.55)'; g.fillRect(0, 0, W, H); glow(600, 340, 190, 'rgba(255,154,74,.55)'); ghost(waiting, 600, 410, 'needs', 9); tag(waiting.name, 600, 444, '#ff9a4a', '#2a2142');
+  }
+  need.style.display = waiting ? 'flex' : 'none';
+  if (waiting) need.firstElementChild.textContent = `${waiting.name} needs you`;
+  const html = s.side(); if (html !== shown) { side.innerHTML = shown = html; s.after?.(); }
+}
+function show(t) { tab = t; shown = ''; document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); document.getElementById('idea').textContent = scenes[t].idea; paint(); }
+document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => show(b.dataset.tab)));
+const fast = document.getElementById('fast');
+fast.onclick = () => { speed = speed === 1 ? 6 : 1; fast.textContent = `Speed ×${speed}`; };
+document.getElementById('finish').onclick = () => { const a = tab === 'loom' ? agents[loom.pick] : [...agents].sort((x, y) => y.p - x.p)[0]; if (a.state !== 'needs') finish(a); };
+const ask = () => { if (agents.some((a) => a.state === 'needs')) return; const a = agents.find((b) => b.state !== 'rest') || agents[1]; a.was = a.p; a.state = 'needs'; };
+document.getElementById('ask').onclick = ask;
+document.getElementById('answer').onclick = () => { const a = agents.find((b) => b.state === 'needs'); if (a) { a.state = 'read'; a.p = Math.max(0, a.p); } };
+cv.onclick = (e) => { const r = cv.getBoundingClientRect(); scenes[tab].click((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height); };
+
+camp.start();
+// ?tab=road&skip=40&need=1 opens a given moment.
+const q = new URLSearchParams(location.search);
+for (let i = 0; i < Number(q.get('skip') || 20) * 10; i++) tick(0.1);
+if (q.get('need')) ask();
+show(scenes[q.get('tab')] ? q.get('tab') : 'camp');
+let last = performance.now();
+setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; tick(dt * speed); paint(); }, 66);
+</script>
+</body>
+</html>

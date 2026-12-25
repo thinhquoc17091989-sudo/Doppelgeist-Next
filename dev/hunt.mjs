@@ -12,6 +12,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { kindOf } from './sessions.mjs';
+import { DAY_MOST, dayOf, give, proven, readWise } from './wisdom.mjs';
 
 export const XP = { edit: 1, test: 3, commit: 10 };
 /** What the Clear Crystal adds to a passed check, in percent, by its rank (src/ghosts/hunt/quest.ts, the same). */
@@ -25,7 +26,7 @@ const COMMIT = /\bgit\b[^\n;&|]*?\scommit\b/;
 const some = (l) => (Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []);
 export function readHunt(file = FILE()) {
   let s = {}; try { s = plain(JSON.parse(readFileSync(file, 'utf8'))); } catch { /* not there yet */ }
-  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), game: plain(s.game), log: some(s.log), made: some(s.made), owner: s.owner ? plain(s.owner) : null };
+  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), game: plain(s.game), log: some(s.log), made: some(s.made), wise: readWise(s.wise), owner: s.owner ? plain(s.owner) : null };
 }
 const rest = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /** Runs `work` while no other window's server writes the file; null when it stays busy. */
@@ -134,12 +135,12 @@ function leads(s, me, rank, now) {
  * Reads what the known sessions did since the last time and adds it to their tool. Returns the new events, or with
  * `after` every one in the log that is newer than that.
  */
-export function countWork({ tools, home = join(homedir(), '.claude'), file = FILE(), now = Date.now(), me = '', rank = 0, after }) {
-  const answer = (s, lead, events) => ({ xp: s.xp, game: s.game, lead, events: (after === undefined ? events : s.log.filter((e) => e.n > after)) });
+export function countWork({ tools, home = join(homedir(), '.claude'), file = FILE(), now = Date.now(), me = '', rank = 0, after, reqs }) {
+  const answer = (s, lead, events) => ({ xp: s.xp, game: s.game, lead, wise: { all: s.wise.all, today: s.wise.day === dayOf(now) ? s.wise.today : 0, most: DAY_MOST, last: s.wise.last }, events: (after === undefined ? events : s.log.filter((e) => e.n > after)) });
   const busy = () => { const s = readHunt(file); return answer(s, !!me && s.owner?.id === me, []); };
-  try { return alone(file, 0, () => count({ tools, home, file, now, me, rank, answer })) ?? busy(); } catch { return busy(); } // Another window counts right now
+  try { return alone(file, 0, () => count({ tools, home, file, now, me, rank, answer, reqs })) ?? busy(); } catch { return busy(); } // Another window counts right now
 }
-function count({ tools, home, file, now, me, rank, answer }) {
+function count({ tools, home, file, now, me, rank, answer, reqs }) {
   const s = readHunt(file), tool = new Map(tools.flatMap((t) => t.sessions.map((x) => [x.id, { key: t.key, title: x.title }]))), events = [];
   let changed = !s.since; s.since ||= now;
   const [lead, asked] = leads(s, me, rank, now); changed ||= asked;
@@ -183,9 +184,15 @@ function count({ tools, home, file, now, me, rank, answer }) {
     } catch { /* no commit yet */ }
   }
   for (const path of Object.keys(s.repos)) if (!seen.has(path)) { delete s.repos[path]; changed = true; }
+  const wiser = proven(s, tools, { dir: reqs, now }); if (wiser) { changed = true; events.push(...wiser); }
   s.log = s.log.filter((e, i, l) => e.what !== 'edit' || i >= l.length - 40).slice(-200); // Commits and checks wear a quest down, even those made while no page was open
   if (changed) try { save(s, file); } catch { return answer(readHunt(file), lead, []); } // Counted again next time, so nothing of it is told now: a commit would strike twice
   return answer(s, lead, events);
+}
+
+/** Counts something the person decided. Never stands in the way of the decision itself: when the file stays busy it is lost. */
+export function earnWisdom(o, { file = FILE(), now = Date.now() } = {}) {
+  try { return alone(file, 1000, () => { const s = readHunt(file), e = give(s, o, now); if (e) { s.log = s.log.slice(-200); save(s, file); } return e; }); } catch { return null; }
 }
 
 /** Why a page may not save: any other reason passes by itself. */

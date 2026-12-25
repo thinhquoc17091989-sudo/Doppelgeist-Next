@@ -55,6 +55,8 @@ const INCLUDE = [
   'dev/projects.mjs',           // architecture for any tool, from the ghosts page
   'extension/map-architecture.md', // the guide a session follows to draw the first map
   'dev/requirements.mjs',       // what a project must do: its requirements.md
+  'dev/review.mjs',             // the review card: what a session changed since your last message, and whether it was tested
+  'dev/wisdom.mjs',             // Wisdom in the Hunt: what the person's own good decisions earn
   'dev/req-page.mjs',           // the requirements page, and giving one to a session
   'dev/names.mjs',              // the names people give their sessions
   'dev/ghosts.mjs',             // the ghosts page: its tools, looks and jumps
@@ -175,6 +177,12 @@ try {
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
+
+// A file left out of the list above stops the whole extension when it starts, and nothing here noticed: every import
+// of a file of our own has to be found in the package. A path in a comment, or made while it runs, is not one.
+const scripts = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name === 'dist' ? [] : e.isDirectory() ? scripts(join(d, e.name)) : /\.m?js$/.test(e.name) ? [join(d, e.name)] : []));
+const lost = scripts(OUT).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/^(?:import|export)\b[^'"\n;]*?['"](\.{1,2}\/[^'"]+\.m?js)['"]/gm), ...readFileSync(f, 'utf8').matchAll(/\bimport\(\s*['"](\.{1,2}\/[^'"]+\.m?js)['"]\s*\)/g)].filter((m) => !existsSync(resolve(dirname(f), m[1]))).map((m) => `${f.slice(OUT.length + 1)} needs ${m[1]}`));
+if (lost.length) { console.error(`\nMissing in the package:\n  ${lost.join('\n  ')}\nAdd them to the list at the top of extension/build.mjs.`); process.exit(1); }
 
 console.log(`Packed ${files} file(s) into extension/doppel/`);
 

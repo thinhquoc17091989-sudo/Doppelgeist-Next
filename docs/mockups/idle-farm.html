@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Moonberry Farm</title></head>
+<body>
+<script src="idle-ghost.js"></script>
+<script src="idle-px.js"></script>
+<script>
+// ---- plants: four growth stages each, drawn once ----
+const leaf = (x, cx, cy, rx, ry) => { ell(cx, cy, rx, ry, '#3f8f45', x); ell(cx - 1, cy - 1, Math.max(1, rx - 1), Math.max(1, ry - 1), '#6cc256', x); };
+const stem = (x, cx, top, h) => rect(cx, top, 2, h, '#3f8f45', x);
+const ball = (x, cx, cy, r, dark, mid, light) => { ell(cx, cy, r, r, dark, x); ell(cx - 1, cy - 1, r - 1, r - 1, mid, x); if (r > 2) rect(cx - r / 2, cy - r / 2, 2, 2, light, x); };
+const CROPS = [
+  { name: 'Wheat', good: 'wheat', time: 8, sell: 3, cost: 0, draw: (x, k) => { for (const [dx, o] of [[-9, 2], [-3, 0], [3, 3], [9, 1]]) { const h = 4 + k * 5 + o; rect(16 + dx, 36 - h, 1, h, k === 3 ? '#c99a2e' : '#6cc256', x); if (k > 1) for (let j = 0; j < 4; j++) { rect(15 + dx, 36 - h + j * 2, 1, 2, k === 3 ? '#ffd95a' : '#a8d86a', x); rect(17 + dx, 37 - h + j * 2, 1, 2, k === 3 ? '#f0b93a' : '#8cc85a', x); } } } },
+  { name: 'Carrot', good: 'carrot', time: 14, sell: 7, cost: 60, draw: (x, k) => { for (const dx of [-8, 3]) { for (let j = 0; j <= k; j++) { leaf(x, 18 + dx - j * 2, 32 - j * 3, 2, 3); leaf(x, 18 + dx + j * 2, 31 - j * 3, 2, 3); } leaf(x, 18 + dx, 30 - k * 3, 2, 4); if (k === 3) { ell(18 + dx, 34, 4, 3, '#e86a1f', x); ell(17 + dx, 33, 3, 2, '#ff9a3c', x); } } } },
+  { name: 'Strawberry', good: 'berry', time: 22, sell: 14, cost: 400, draw: (x, k) => { for (const [dx, dy] of [[-7, 0], [6, 1], [0, -3]].slice(0, k + 1)) leaf(x, 16 + dx, 32 + dy - k, 3 + k, 2 + k / 2); if (k === 2) for (const [a, b] of [[9, 29], [20, 27], [16, 33]]) { rect(a, b, 3, 3, '#fff', x); rect(a + 1, b + 1, 1, 1, '#ffd95a', x); } if (k === 3) for (const [a, b] of [[8, 31], [21, 30], [15, 34], [17, 26]]) { ball(x, a, b, 3, '#a81f3a', '#f0435a', '#ffb0bb'); rect(a - 1, b - 4, 3, 1, '#3f8f45', x); } } },
+  { name: 'Tomato', good: 'tomato', time: 32, sell: 26, cost: 1800, draw: (x, k) => { rect(16, 8, 2, 28, '#8a5a34', x); for (let j = 0; j <= k; j++) { leaf(x, 11 + (j % 2) * 2, 31 - j * 7, 4, 3); leaf(x, 22 - (j % 2) * 2, 29 - j * 7, 4, 3); } if (k >= 2) for (const [a, b] of [[12, 26], [22, 20], [13, 14]]) ball(x, a, b, k === 3 ? 4 : 2, k === 3 ? '#9c2323' : '#4e8a2e', k === 3 ? '#ef4b3c' : '#8cc85a', '#ffd0c4'); } },
+  { name: 'Corn', good: 'corn', time: 45, sell: 46, cost: 7000, draw: (x, k) => { for (const [dx, o] of [[-7, 0], [6, 3]]) { const h = 6 + k * 8 - o; stem(x, 16 + dx, 36 - h, h); for (let j = 1; j <= k; j++) { leaf(x, 13 + dx, 36 - j * 7 + o, 4, 1); leaf(x, 21 + dx, 33 - j * 7 + o, 4, 1); } if (k === 3) { ell(20 + dx, 18 + o, 3, 6, '#d99a1f', x); ell(19 + dx, 17 + o, 2, 5, '#ffd95a', x); for (let j = 13; j < 23; j += 2) rect(19 + dx, j + o, 1, 1, '#c98a14', x); rect(15 + dx, 36 - h - 3, 4, 3, '#e3c56a', x); } } } },
+  { name: 'Pumpkin', good: 'pumpkin', time: 65, sell: 90, cost: 25000, draw: (x, k) => { leaf(x, 8, 31, 3 + k, 2 + k / 2); leaf(x, 24, 30, 2 + k, 2 + k / 2); if (k === 2) ball(x, 16, 31, 5, '#4e8a2e', '#8cc85a', '#d5f0a0'); if (k === 3) { ell(16, 27, 12, 9, '#c2581a', x); for (const [dx, rx] of [[-6, 5], [6, 5], [0, 6]]) { ell(16 + dx, 27, rx, 8, '#f08a2a', x); ell(16 + dx - 1, 25, rx - 3, 4, '#ffad4a', x); } rect(15, 15, 3, 5, '#5a7a2a', x); leaf(x, 23, 17, 4, 2); } } },
+  { name: 'Moonberry', good: 'moon', time: 100, sell: 220, cost: 120000, draw: (x, k) => { rect(16, 34 - k * 8, 2, 2 + k * 8, '#4a4f8a', x); for (let j = 0; j <= k; j++) { ell(10 + j, 32 - j * 6, 4, 2, '#3f7f8f', x); ell(23 - j, 30 - j * 6, 4, 2, '#5fb0b8', x); } if (k === 3) for (const [a, b, r] of [[16, 8, 5], [9, 17, 3], [24, 14, 3]]) ball(x, a, b, r, '#5b3fb8', '#a98bff', '#fff'); else if (k === 2) ball(x, 16, 16, 3, '#5b3fb8', '#c9b5ff', '#fff'); } },
+];
+const plant = (c, k) => make(`p${c}-${k}`, 34, 40, (x) => CROPS[c].draw(x, k));
+
+// ---- animals: a baby and a grown one each ----
+const eye = (x, a, b) => { rect(a, b, 2, 2, '#241d3c', x); rect(a, b, 1, 1, '#fff', x); };
+const BEASTS = [
+  { name: 'Chicken', good: 'egg', time: 14, cost: 100, plots: 4, draw: (x, f) => { rect(13, 24, 2, 4 - f, '#f0a02e', x); rect(19, 24, 2, 3 + f, '#f0a02e', x); ell(15, 19, 9, 7, '#d9d3e8', x); ell(15, 18, 8, 6, '#fff', x); ell(10, 19, 4, 3, '#e7e1f4', x); ell(22, 11, 5, 5, '#fff', x); rect(20, 4, 3, 3, '#e8414f', x); rect(23, 5, 2, 2, '#e8414f', x); rect(27, 11, 3, 2, '#ffb02e', x); rect(25, 15, 2, 3, '#e8414f', x); eye(x, 23, 9); ell(6, 14, 3, 4, '#fff', x); } },
+  { name: 'Rabbit', good: 'fluff', time: 22, cost: 700, plots: 6, draw: (x, f) => { ell(13, 21 - f, 8, 6, '#b98a63', x); ell(12, 20 - f, 7, 5, '#d9ac82', x); ell(5, 20 - f, 3, 3, '#fff', x); ell(21, 15 - f, 6, 5, '#d9ac82', x); for (const a of [18, 22]) { ell(a, 6 - f, 2, 6, '#d9ac82', x); rect(a, 3 - f, 1, 6, '#ffb0bb', x); } eye(x, 23, 13 - f); rect(27, 16 - f, 2, 1, '#e8617a', x); ell(10, 26, 4, 2, '#b98a63', x); ell(20, 26, 3, 2, '#b98a63', x); } },
+  { name: 'Sheep', good: 'wool', time: 30, cost: 3500, plots: 8, draw: (x, f) => { for (const [a, h] of [[9, f], [14, 1 - f], [20, f], [24, 1 - f]]) rect(a, 23, 3, 5 - h, '#4a3f55', x); for (const [a, b, r] of [[10, 18, 6], [16, 14, 7], [23, 17, 6], [15, 21, 7], [21, 21, 5]]) ell(a, b, r, r - 1, '#ded8ee', x); for (const [a, b, r] of [[10, 17, 4], [16, 13, 5], [22, 16, 4]]) ell(a, b, r, r - 1, '#fbf9ff', x); ell(30, 15, 5, 6, '#5a4a68', x); ell(29, 9, 4, 3, '#fbf9ff', x); ell(24, 12, 3, 2, '#5a4a68', x); eye(x, 31, 13); } },
+  { name: 'Pig', good: 'truffle', time: 45, cost: 16000, plots: 12, draw: (x, f) => { for (const [a, h] of [[9, f], [14, 1 - f], [21, f], [25, 1 - f]]) rect(a, 23, 3, 5 - h, '#d96a87', x); ell(17, 19, 12, 8, '#e8829c', x); ell(16, 17, 11, 7, '#ffadc0', x); ell(27, 15, 7, 6, '#ffadc0', x); ell(32, 17, 3, 3, '#e8829c', x); rect(31, 16, 1, 2, '#8f3550', x); rect(34, 16, 1, 2, '#8f3550', x); rect(22, 7, 4, 4, '#e8829c', x); rect(29, 7, 4, 4, '#e8829c', x); eye(x, 27, 13); rect(4, 14, 2, 2, '#e8829c', x); rect(3, 12, 2, 2, '#e8829c', x); } },
+  { name: 'Cow', good: 'milk', time: 40, cost: 60000, plots: 16, draw: (x, f) => { for (const [a, h] of [[8, f], [13, 1 - f], [23, f], [28, 1 - f]]) { rect(a, 24, 4, 7 - h, '#fff', x); rect(a, 30 - h, 4, 2, '#4a3f55', x); } ell(19, 19, 15, 9, '#e3deef', x); ell(18, 17, 14, 8, '#fff', x); ell(12, 15, 5, 4, '#41374f', x); ell(23, 21, 5, 4, '#41374f', x); ell(19, 28, 4, 2, '#ffadc0', x); ell(33, 13, 7, 7, '#fff', x); ell(34, 17, 6, 3, '#ffadc0', x); rect(32, 17, 1, 2, '#8f3550', x); rect(37, 17, 1, 2, '#8f3550', x); rect(28, 3, 3, 4, '#e3c56a', x); rect(37, 3, 3, 4, '#e3c56a', x); ell(28, 9, 3, 2, '#41374f', x); eye(x, 31, 11); eye(x, 37, 11); } },
+];
+const beast = (i, f) => make(`a${i}-${f}`, 44, 36, (x) => BEASTS[i].draw(x, f));
+// goods: what they are worth raw, and what the kitchen can make from them
+const GOODS = { wheat: ['Wheat', 3, '#ffd95a'], carrot: ['Carrot', 7, '#ff9a3c'], berry: ['Berry', 14, '#f0435a'], tomato: ['Tomato', 26, '#ef4b3c'], corn: ['Corn', 46, '#ffe066'], pumpkin: ['Pumpkin', 90, '#f08a2a'], moon: ['Moonberry', 220, '#a98bff'], egg: ['Egg', 12, '#fff3d6'], fluff: ['Fluff', 40, '#f4e1cf'], wool: ['Wool', 120, '#fbf9ff'], truffle: ['Truffle', 450, '#a9744a'], milk: ['Milk', 500, '#e8f4ff'] };
+const RECIPES = [
+  { name: 'Bread', needs: { wheat: 3 }, sell: 40, cost: 250 },
+  { name: 'Omelette', needs: { egg: 2, carrot: 1 }, sell: 130, cost: 1500 },
+  { name: 'Berry jam', needs: { berry: 4 }, sell: 260, cost: 5000 },
+  { name: 'Warm scarf', needs: { wool: 2, fluff: 2 }, sell: 1300, cost: 30000 },
+  { name: 'Pumpkin pie', needs: { pumpkin: 1, egg: 2, wheat: 4 }, sell: 700, cost: 80000 },
+  { name: 'Moon cake', needs: { moon: 1, milk: 1, wheat: 4 }, sell: 3500, cost: 400000 },
+];
+const COLS = 6, TW = 52, TH = 26, OX = 194, OY = 132;
+/** The middle of tile n. Land opens ring by ring from the top corner. */
+const ORDER = [...Array(36).keys()].map((n) => [n % COLS, Math.floor(n / COLS)]).sort((a, b) => Math.max(...a) - Math.max(...b) || a[1] - b[1] || a[0] - b[0]);
+const spot = (n) => { const [c, r] = ORDER[n]; return [OX + (c - r) * TW / 2, OY + (c + r) * TH / 2]; };
+function tile(cx, cy, top, side, dark, d = 6) { for (let j = 0; j <= TH; j++) { const half = Math.round((TW / 2) * (1 - Math.abs(j - TH / 2) / (TH / 2))); rect(cx - half, cy - TH / 2 + j, half * 2, 1, top); if (j >= TH / 2 && half) { rect(cx - half, cy - TH / 2 + j + 1, 2, d, side); rect(cx + half - 2, cy - TH / 2 + j + 1, 2, d, dark); } } }
+const NAMES = ['Mochi', 'Pip', 'Biscuit', 'Clover', 'Nori', 'Pudding', 'Fig', 'Butter', 'Hazel', 'Tofu', 'Maple', 'Dumpling'];
+const newBeast = (kind, n) => ({ kind, name: NAMES[n % NAMES.length], age: 0, love: 0, t: 0, gold: Math.random() < 0.06, ...((x, y) => ({ x, y, tx: x, ty: y }))(410 + (n % 4) * 56, 170 + (Math.floor(n / 4) % 5) * 40) });
+
+const cfg = {
+  key: 'farm', unit: 'coins',
+  fresh: () => ({ money: 20, seed: 0, known: 1, plots: [{ c: 0, t: 0 }, { c: 0, t: 3 }, { c: 0, t: 5 }, { c: 0, t: 1 }], beasts: [], stock: {}, kitchen: [], market: 0, cook: 0, earned: 0 }),
+  tick(s, dt) {
+    const add = (k, n) => { s.stock[k] = (s.stock[k] || 0) + n; };
+    s.plots.forEach((p, i) => { p.t += dt * boost(); const c = CROPS[p.c]; if (p.t >= c.time) { p.t = 0; add(c.good, 2); const [x, y] = spot(i); float(`+2 ${GOODS[c.good][0]}`, x, y - 20, GOODS[c.good][2]); } });
+    for (const b of s.beasts) {
+      b.age = Math.min(60, b.age + dt * boost()); b.love = Math.min(5, b.love + dt / 90);
+      if (b.age >= 60) { b.t += dt * boost(); const k = BEASTS[b.kind]; if (b.t >= k.time) { b.t = 0; add(k.good, (1 + Math.floor(b.love / 2)) * (b.gold ? 3 : 1)); float(GOODS[k.good][0], b.x, b.y - 34, GOODS[k.good][2]); } }
+      const dx = b.tx - b.x, dy = b.ty - b.y, d = Math.hypot(dx, dy); if (d < 2) { if (Math.random() < dt / 3) { b.tx = 400 + Math.random() * 200; b.ty = 150 + Math.random() * 190; } } else { b.x += dx / d * 14 * dt; b.y += dy / d * 14 * dt; }
+    }
+    if ((s.cook += dt * boost()) > 4) { s.cook = 0; for (const n of s.kitchen) { const r = RECIPES[n]; if (Object.entries(r.needs).every(([k, v]) => (s.stock[k] || 0) >= v)) { for (const [k, v] of Object.entries(r.needs)) s.stock[k] -= v; add(`r${n}`, 1); } } }
+    if ((s.market += dt) > 6) { s.market = 0; let got = 0;
+      for (const [k, n] of Object.entries(s.stock)) { if (!n) continue; if (k[0] === 'r') { got += RECIPES[+k.slice(1)].sell * n; s.stock[k] = 0; continue; } const keep = Math.max(0, ...s.kitchen.map((i) => (RECIPES[i].needs[k] || 0) * 2)); if (n > keep) { got += GOODS[k][1] * (n - keep); s.stock[k] = keep; } }
+      if (got) { s.money += got; s.earned += got; float(`+${fmt(got)}`, 560, 60); }
+    }
+  },
+  turn(s, quiet) { for (const p of s.plots) p.t = CROPS[p.c].time; for (const b of s.beasts) b.t = BEASTS[b.kind].time; if (!quiet) toast('AI turn done: rain! Everything is ready to harvest.'); },
+  info: (s) => `AI boost ×${boost()} · market cart leaves in ${Math.ceil(6 - s.market)}s · ${s.beasts.length} animals`,
+  items(s) {
+    const list = [{ head: 'Land and seeds' }], n = s.plots.length;
+    if (n < 36) list.push({ id: 'land', name: `New field (${n}/36)`, sub: `sown with ${CROPS[s.seed].name}`, cost: 30 * 1.28 ** (n - 4), buy: () => s.plots.push({ c: s.seed, t: 0 }) });
+    const c = CROPS[s.known]; if (c) list.push({ id: `seed${s.known}`, name: `${c.name} seeds`, sub: `ripe in ${c.time}s, sells ${fmt(c.sell)}`, cost: c.cost, icon: plant(s.known, 3).toDataURL(), buy: () => { s.seed = s.known++; toast(`${c.name} unlocked. Press "Sow all" to plant it.`); } });
+    list.push({ head: 'Animals (they arrive as babies)' });
+    BEASTS.forEach((k, i) => { const have = s.beasts.filter((b) => b.kind === i).length; if (n >= k.plots) list.push({ id: `a${i}`, name: `${k.name} (${have}/4)`, sub: have < 4 ? `gives ${GOODS[k.good][0]}` : 'the pen is full', cost: k.cost * 2.2 ** have, blocked: have >= 4, icon: beast(i, 0).toDataURL(), buy: () => { const b = newBeast(i, s.beasts.length); s.beasts.push(b); toast(b.gold ? `A rare golden ${k.name}! ${b.name} gives ×3` : `${b.name} the ${k.name} arrived`); } }); });
+    const nx = BEASTS.find((k) => n < k.plots); if (nx) list.push({ id: 'lockA', name: '??? a new animal', sub: `needs ${nx.plots} fields`, label: '🔒', blocked: true });
+    list.push({ head: 'Kitchen (crafted goods sell for much more)' });
+    const next = s.kitchen.length; RECIPES.slice(0, next + 1).forEach((r, i) => { const need = Object.entries(r.needs).map(([k, v]) => `${v} ${GOODS[k][0]}`).join(' + '); list.push(i < next ? { id: `k${i}`, name: `${r.name} ✓`, sub: `${need} → ${fmt(r.sell)}`, label: `×${s.stock[`r${i}`] || 0}`, blocked: true } : { id: `k${i}`, name: `Learn ${r.name}`, sub: `${need} → ${fmt(r.sell)}`, cost: r.cost, buy: () => s.kitchen.push(i) }); });
+    return list;
+  },
+  under: (s) => [...CROPS.slice(0, s.known).map((c, i) => ({ name: c.name, on: s.seed === i, run: () => { s.seed = i; } })), { name: `Sow all with ${CROPS[s.seed].name}`, run: () => s.plots.forEach((p) => { if (p.c !== s.seed) { p.c = s.seed; p.t = 0; } }) }],
+  click(s, x, y) {
+    const b = s.beasts.find((a) => Math.abs(a.x - x) < 22 && y > a.y - 34 && y < a.y + 4);
+    if (b) { b.love = Math.min(5, b.love + 0.5); b.age = Math.min(60, b.age + 5); float('♥', b.x, b.y - 34, '#ff7b9c'); return; }
+    const i = s.plots.findIndex((_, n) => { const [a, c] = spot(n); return Math.abs(a - x) / (TW / 2) + Math.abs(c - y) / (TH / 2) <= 1; });
+    if (i < 0) return; const p = s.plots[i]; if (p.c !== s.seed) { p.c = s.seed; p.t = 0; } else { p.t += CROPS[p.c].time * 0.2; float('water', x, y - 8, '#7fd0ff'); }
+  },
+  walkers: [],
+  draw(s) {
+    const t = kit.clock;
+    ['#7ec9f0', '#93d4f2', '#abdff2', '#c6e9ee'].forEach((c, i) => rect(0, i * 16, W, 16, c));
+    ell(596, 24, 13, 13, '#ffe680');
+    for (let i = 0; i < 4; i++) { const x = (i * 190 + t * 6) % 760 - 60, y = 14 + (i % 2) * 18; ell(x, y, 22, 7, '#fff'); ell(x + 12, y - 5, 14, 8, '#fff'); ell(x - 10, y - 2, 11, 6, '#fff'); }
+    for (let i = 0; i < 7; i++) ell(i * 110 + 20, 82, 80, 30 + (i % 3) * 6, '#8fcf8a');
+    for (let i = 0; i < 6; i++) ell(i * 130 + 70, 92, 90, 26, '#79c072');
+    rect(0, 88, W, H - 88, '#85c866');
+    for (let i = 0; i < 220; i++) { const x = (i * i * 31 + i * 83) % W, y = 96 + (i * 47) % 262; rect(x, y, 2, 1, '#74b758'); rect(x + 1, y - 2, 1, 2, '#9bda78'); if (i % 17 === 0) { rect(x, y - 3, 3, 3, ['#fff', '#ffd95a', '#ff9ec4'][i % 3]); rect(x + 1, y - 2, 1, 1, '#f0a02e'); } }
+    // barn, windmill, trees, pond
+    put(make('barn', 90, 72, (x) => { rect(12, 34, 66, 36, '#c4473d', x); for (let j = 14; j < 76; j += 8) rect(j, 34, 1, 36, '#a5342e', x); for (let j = 0; j < 26; j++) rect(44 - j * 1.7, 8 + j, j * 3.4 + 2, 1, j % 5 === 4 ? '#6f2a3a' : '#8f3848', x); rect(34, 46, 22, 24, '#f3ead8', x); rect(36, 48, 18, 22, '#7a4a30', x); for (let j = 0; j < 18; j++) { rect(36 + j, 48 + j * 1.2, 2, 2, '#f3ead8', x); rect(52 - j, 48 + j * 1.2, 2, 2, '#f3ead8', x); } rect(39, 22, 12, 9, '#ffd95a', x); }), 66, 112);
+    put(make('mill', 40, 70, (x) => { for (let j = 0; j < 52; j++) rect(20 - 7 - j / 8, 18 + j, 14 + j / 4, 1, j % 9 === 8 ? '#c9b99a' : '#e8dcc2', x); ell(20, 17, 10, 8, '#8f3848', x); rect(16, 56, 8, 14, '#7a4a30', x); rect(17, 34, 6, 6, '#ffd95a', x); }), 352, 100);
+    for (let k = 0; k < 4; k++) { const a = t * 0.8 * boost() + k * Math.PI / 2; for (let r = 4; r < 28; r += 2) rect(352 + Math.cos(a) * r - 2, 48 + Math.sin(a) * r - 2, r > 10 ? 5 : 2, r > 10 ? 5 : 2, r % 6 < 4 ? '#fbf4e4' : '#c9a06a'); }
+    for (const [x, y] of [[22, 190], [34, 300], [620, 116], [132, 92]]) put(make('tree', 44, 56, (c) => { rect(19, 34, 6, 22, '#7a4a30', c); for (const [a, b, r] of [[14, 28, 11], [30, 28, 11], [22, 15, 14]]) { ell(a, b, r, r - 1, '#3f8f45', c); ell(a - 2, b - 2, r - 3, r - 4, '#5cb356', c); } for (const [a, b] of [[12, 22], [28, 14], [31, 30], [18, 32]]) ball(c, a, b, 2, '#a81f3a', '#f0435a', '#fff'); }), x + Math.sin(t + x) * 0.5, y);
+    ell(92, 322, 52, 22, '#c9b27a'); ell(92, 322, 48, 19, '#4fa8d8'); ell(86, 318, 34, 11, '#6fc0e8'); for (let i = 0; i < 3; i++) rect(66 + i * 22 + Math.sin(t * 2 + i) * 4, 318 + i * 5, 10, 1, '#d5f2ff'); ell(116, 326, 7, 4, '#4e9a4a'); rect(115, 322, 3, 3, '#ff9ec4');
+    // fields, back to front
+    const order = [...Array(36).keys()].sort((a, b) => spot(a)[1] - spot(b)[1]);
+    for (const n of order) { const [x, y] = spot(n), p = s.plots[n];
+      if (!p) { if (n === s.plots.length) { tile(x, y, '#a5d97e', '#b0925f', '#8a7048'); rect(x - 5, y - 1, 11, 3, '#fff'); rect(x - 1, y - 5, 3, 11, '#fff'); } else tile(x, y, '#7dc05f', '#9a8055', '#776040', 4); continue; }
+      tile(x, y, '#96603c', '#7a4a30', '#5c3624'); for (let i = -1; i <= 1; i++) for (let j = 0; j < 14; j++) rect(x - 14 + j + i * 6, y - 1 + i * 4 - 4 + j * 0.5, 2, 1, '#7c4c30');
+      const k = Math.min(3, Math.floor(p.t / CROPS[p.c].time * 4)); put(plant(p.c, k), x + (k > 0 ? Math.round(Math.sin(t * 1.5 + n)) : 0), y + 9);
+    }
+    // the pen
+    const fence = (x, y) => { rect(x, y - 12, 4, 14, '#c9925a'); rect(x, y - 12, 4, 2, '#e8bd84'); };
+    rect(384, 128, 240, 2, '#b07c48'); for (let x = 384; x <= 624; x += 20) fence(x, 134);
+    rect(384, 128, 2, 218, '#b07c48'); rect(622, 128, 2, 218, '#b07c48');
+    put(make('coop', 52, 44, (x) => { rect(8, 20, 36, 22, '#d9a268', x); for (let j = 0; j < 16; j++) rect(26 - j * 1.6, 5 + j, j * 3.2 + 2, 1, '#4a6fc4', x); rect(20, 28, 12, 14, '#5a3424', x); }), 594, 154);
+    ell(420, 330, 18, 6, '#8a6a4a'); ell(420, 328, 15, 4, '#7fd0ff');
+    for (const b of [...s.beasts].sort((a, c) => a.y - c.y)) {
+      const grown = b.age >= 60, sc = grown ? 1 : 0.6, moving = Math.hypot(b.tx - b.x, b.ty - b.y) > 2;
+      ell(b.x, b.y, 14 * sc, 4 * sc, 'rgba(40,60,30,.3)');
+      if (b.gold) g.filter = 'sepia(1) saturate(4) hue-rotate(-10deg)';
+      put(beast(b.kind, moving ? Math.floor(t * 5) % 2 : 0), b.x, b.y + 1 + 5 * sc, sc, b.tx < b.x); g.filter = 'none';
+      for (let i = 0; i < Math.floor(b.love); i++) rect(b.x - 12 + i * 5, b.y + 4, 3, 3, '#ff7b9c');
+      if (!grown) rect(b.x - 10, b.y - 26, 20 * b.age / 60, 2, '#fff');
+    }
+    for (let x = 384; x <= 624; x += 20) fence(x, 352); rect(384, 344, 240, 2, '#b07c48');
+    // ghost farmers, one for each working session
+    const looks = ['tinker', 'lantern-b', 'scholar-b', 'rider', 'rider-b'];
+    for (let i = 0; i < Math.max(1, kit.sessions); i++) { const [x, y] = spot((Math.floor(t / 4 + i * 0.3) * 7 + i * 3) % s.plots.length), w = this.walkers[i] ??= { x, y }; w.x += (x - 14 - w.x) * 0.04; w.y += (y - w.y) * 0.04; ell(w.x, w.y + 2, 8, 2, 'rgba(40,30,20,.3)'); put(picture(looks[i % 5], kit.sessions ? 'build' : 'rest', kit.frame, 1), w.x, w.y + 8 + Math.sin(t * 3 + i) * 2); }
+    // storage sign
+    const have = Object.entries(s.stock).filter(([k, n]) => n && k[0] !== 'r');
+    have.slice(0, 7).forEach(([k, n], i) => { rect(150 + i * 46, 4, 42, 16, '#f3e4c4'); rect(153 + i * 46, 8, 8, 8, GOODS[k][2]); rect(153 + i * 46, 8, 8, 1, INKLINE); g.fillStyle = INKLINE; g.font = 'bold 11px Consolas'; g.textAlign = 'left'; g.fillText(n, 165 + i * 46, 16); });
+  },
+};
+start(cfg);
+</script>
+</body>
+</html>

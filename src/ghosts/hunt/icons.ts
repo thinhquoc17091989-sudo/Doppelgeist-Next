@@ -30,3 +30,11 @@ export function sign(key: FeatKey): string {
   b.oval(8, 8, 7.6, 7.6, INKLINE); b.oval(8, 8, 7, 7, bg); b.oval(6.4, 5.6, 3, 2, 'rgba(255,255,255,.22)'); draw(b);
   const url = c.toDataURL(); cache.set(key, url); return url;
 }
+
+let wit = '';
+/** The sign of Wisdom: a small star with an eye in it. */
+export function wiseSign(): string {
+  if (wit) return wit; const c = document.createElement('canvas'), x = c.getContext('2d')!, of: Record<string, string> = { a: '#4a45c4', b: '#8f88ff', c: '#ffffff', d: '#1f1a55' }; c.width = c.height = 9;
+  ['....a....', '....a....', '...aba...', '..abcba..', 'aabcdcbaa', '..abcba..', '...aba...', '....a....', '....a....'].forEach((r, j) => [...r].forEach((p, i) => { if (of[p]) { x.fillStyle = of[p]; x.fillRect(i, j, 1, 1); } }));
+  return (wit = c.toDataURL());
+}

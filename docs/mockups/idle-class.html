@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: a class for each tool</title>
+<style>
+  :root { --bg: #f7f6f2; --panel: #fff; --line: #e3e1d8; --text: #1b1c20; --muted: #65676f; --hot: #e8590c; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: #b9b6aa; }
+  button:focus-visible { outline: 2px solid #2f6fc4; outline-offset: 2px; }
+  button.main { background: var(--text); color: #fff; border-color: var(--text); font-weight: 600; }
+  [aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+  small { color: var(--muted); font-size: 12px; }
+  h2 { font-size: 18px; margin: 0; } h3 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); }
+  canvas, img { image-rendering: pixelated; }
+  .top { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .top b { margin-right: 10px; }
+  .page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  .field { display: flex; align-items: flex-end; min-height: 0; background: #1f2b4a; } .field canvas { width: 100%; height: 100%; object-fit: contain; object-position: bottom; display: block; }
+  .side { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 0 18px 24px; }
+  .tool { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; background: none; }
+  .tool canvas { width: 66px; height: 56px; object-fit: cover; flex: none; } .tool span { flex: 1; } .tool b, .tool small { display: block; } .tool em { font-style: normal; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 20px; background: #fff1e6; color: #a63c00; }
+  .tool:hover b { text-decoration: underline; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 14px 0 4px; } .head button { border: 0; padding: 4px 8px; font-size: 16px; }
+  .cards { display: grid; gap: 10px; margin-top: 12px; }
+  .card { display: grid; grid-template-columns: 128px 1fr; gap: 0 14px; align-items: center; padding: 0; overflow: hidden; border-radius: 14px; text-align: left; }
+  .card canvas { width: 128px; height: 118px; background: linear-gradient(#24325a 0 78%, #58b050 78% 81%, #6a4f38 81%); }
+  .card b { display: block; font-size: 17px; } .card p { margin: 1px 12px 5px 0; } .card small { display: block; margin-right: 12px; }
+  .doll { height: 200px; display: grid; place-items: center; overflow: hidden; margin-top: 12px; border-radius: 14px; background: linear-gradient(#24325a 0 78%, #58b050 78% 80%, #6a4f38 80%); } .doll canvas { width: 344px; height: 200px; }
+  .now { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; } .now b { font-size: 17px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tiles button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding: 10px 4px 8px; line-height: 1.2; font-size: 13px; } .tiles img { height: 62px; max-width: 80px; object-fit: contain; }
+  .feel { min-height: 42px; margin: 8px 0 0; } .feel b, .feel small { display: block; }
+  .worn { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); } .worn img { width: 60px; height: 44px; object-fit: contain; }
+  .does { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .all { flex: 1; overflow: auto; padding: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-content: start; }
+  .all h2 { grid-column: 1 / -1; margin-top: 6px; } .all h2 small { font-weight: 400; margin-left: 8px; font-size: 14px; }
+  .shot { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; } .shot canvas { width: 100%; display: block; } .shot div { padding: 8px 12px 10px; } .shot b, .shot small { display: block; }
+  @media (max-width: 900px) { body { height: auto; } .page { grid-template-columns: 1fr; } .field canvas { height: auto; } .side { border-left: 0; } .all { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="top"><b>Mockup: a class for each tool</b><button id="v0" aria-pressed="true">Choose a class</button><button id="v1" aria-pressed="false">All nine attacks</button></div>
+<main class="page" id="page"><div class="field"><canvas id="field" width="640" height="400" role="img" aria-label="Three ghosts fight a monster"></canvas></div><aside class="side" id="side"></aside></main>
+<main class="all" id="all" hidden></main>
+<script src="idle-class-art.js"></script>
+<script>
+const { hero, sign, WEAPONS, OUTFITS, FOOT, MID, monster, drawWave, reaches, SLAM, slam, SLAMMED, thrown, ell, INKLINE, tick } = Hunt;
+const $ = (id) => document.getElementById(id), el = (tag, cls = '', ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+const button = (text, f, cls = '') => { const b = el('button', cls, text); b.onclick = f; return b; };
+const canvasOf = (w, h) => { const c = el('canvas'); c.width = w; c.height = h; return c; };
+const CLASSES = {
+  fighter: { say: 'Stands where others fall', gain: '+40% health, +2 armor class', arms: 'Swords, axes, hammers' },
+  ranger: { say: 'Rarely misses', gain: '+2 to hit', arms: 'Short bows, long bows, crossbows' },
+  mage: { say: 'Hits the hardest', gain: '+25% damage, 20% less health', arms: 'Wands, staffs, spheres' } };
+const TOOLS = [{ name: 'KIRO', look: 'lantern', level: 9 }, { name: 'OmniFlow', look: 'scholar', level: 3 }, { name: 'Radar', look: 'rider', level: 0 }].map((t) => ({ ...t, cls: null, weapon: null }));
+let open = null, trying = null, changing = false, view = 0; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const armsOf = (cls) => WEAPONS.filter((w) => w.cls === cls);
+
+// ---- the side panel ----
+const live = []; // pictures that move, drawn every frame
+const put = (g, look, cls, weapon, t, x, y, s = 1) => { const img = hero(look, cls, weapon, t); g.imageSmoothingEnabled = false; g.drawImage(img, Math.round(x - MID * s), Math.round(y - FOOT * s), img.width * s, img.height * s); };
+function preview(c, tool, cls, weapon, scale) { live.push((now) => {
+  const g = c.getContext('2d'), w = weapon?.() ?? armsOf(cls)[Math.floor(now / 2.6) % 3], t = calm ? -1 : (now % 2.6) - 0.6, p = w && t >= 0 && t < w.time ? w.pose(t) : { far: 0, up: 0 }; g.clearRect(0, 0, c.width, c.height);
+  put(g, tool.look, cls, w, t < (w?.time ?? 0) ? t : -1, c.width / 2 - 16 + p.far * 14, c.height * 0.86 - p.up * 0.35 + Math.sin(now * 3) * 2, scale); }); return c; }
+function draw() {
+  live.length = 0; const s = $('side');
+  if (!open) { s.replaceChildren(el('div', 'head', el('h2', '', 'Tools')), ...TOOLS.map((t) => { const c = canvasOf(150, 126), b = button('', () => { open = t; trying = null; changing = false; draw(); }, 'tool'); live.push((now) => { const g = c.getContext('2d'); g.clearRect(0, 0, 150, 126); put(g, t.look, t.cls, t.weapon, -1, 68, 116 + Math.sin(now * 3) * 2); }); b.append(c, el('span', '', el('b', '', t.name), el('small', '', t.cls ? `Level ${t.level} ${OUTFITS[t.cls].name}` : `Level ${t.level}`)), ...(t.cls ? [] : [el('em', '', 'Choose a class')])); return b; })); return; }
+  const t = open, head = el('div', 'head', button('‹', () => { open = null; draw(); }), el('h2', '', t.name)); head.firstChild.ariaLabel = 'All tools';
+  if (!t.cls || changing) {
+    const pick = trying && el('div', 'does', button(`Make ${t.name} a ${OUTFITS[trying].name}`, () => { if (t.cls !== trying) { t.cls = trying; t.weapon = armsOf(trying)[0]; } changing = false; trying = null; draw(); }, 'main'), ...(changing ? [button('Keep it as it is', () => { changing = false; trying = null; draw(); })] : []));
+    s.replaceChildren(head, el('div', '', el('b', '', `What is ${t.name}?`), el('br'), el('small', '', 'Its class decides its weapons and gear. You can change it later: level, feats, gold and gear tiers stay.')), el('div', 'cards', ...Object.entries(CLASSES).map(([k, c]) => { const b = button('', () => { trying = k; draw(); s.querySelector(`[data-k=${k}]`).focus(); }, 'card'); b.dataset.k = k; b.ariaPressed = String(trying === k); b.append(preview(canvasOf(192, 177), t, k, null, 1.35), el('span', '', el('b', '', OUTFITS[k].name), el('p', '', c.say), el('small', '', c.gain), el('small', '', c.arms))); return b; })), ...(pick ? [pick] : [])); return;
+  }
+  const o = OUTFITS[t.cls], tiles = armsOf(t.cls).map((w) => { const i = new Image(); i.src = sign(w); i.alt = ''; const b = button('', () => { t.weapon = w; again(t); draw(); }); b.ariaPressed = String(t.weapon === w); b.append(i, w.kind); return b; });
+  const row = (img, title, about) => { const i = new Image(); i.src = img; i.alt = ''; return el('div', 'worn', i, el('span', '', el('b', '', title), el('br'), el('small', '', about))); };
+  s.replaceChildren(head, el('div', 'doll', preview(canvasOf(344, 200), t, t.cls, () => t.weapon, 1.3)), el('div', 'now', el('b', '', `Level ${t.level} ${o.name}`), button('Change class', () => { changing = true; trying = t.cls; draw(); })), el('small', '', CLASSES[t.cls].gain),
+    el('h3', '', 'Weapon'), el('div', 'tiles', ...tiles), el('div', 'feel', el('b', '', t.weapon.name), el('small', '', `${t.weapon.feel}. All three do the same on average.`)), el('h3', '', 'Gear'), row(sign(t.cls, 'cap'), o.hat, 'Hat'), row(sign(t.cls, 'draw'), o.armor, 'Armor'));
+}
+
+// ---- the field ----
+const SPOTS = [[80, 300], [205, 290], [150, 370]], FX = 500, FY = 330;
+let turn = { who: 0, t: -0.6, hits: 0 }, blow = null, rounds = 0, floats = [], shake = 0;
+/** The chosen weapon is shown at once. */
+const again = (t) => { turn = { who: TOOLS.indexOf(t), t: -0.3, hits: 0 }; };
+const rect = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+const write = (g, text, x, y, c, size = 11) => { g.font = `bold ${size}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = INKLINE; g.fillText(text, x + 1, y + 1); g.fillStyle = c; g.fillText(text, x, y); };
+function scene(g, W, H, F) {
+  rect(g, 0, 0, W, H, '#1f2b4a'); for (let i = 0; i < 60; i++) rect(g, (i * i * 41 + i * 97) % W, (i * 53) % Math.round(F * 0.65), 1, 1, '#8a84b8'); ell(g, W * 0.87, F * 0.22, F / 12, F / 12, '#f6ecc4');
+  for (let i = 0; i < W / 80; i++) ell(g, i * 100, F, 80, (60 + ((i * 37) % 40)) * F / 260, '#2f5a52');
+  for (let i = 0; i < W / 72; i++) { const x = (i * 86 + 20) % W, h = (60 + ((i * 29) % 50)) * F / 260; for (let j = 0; j < 4; j++) for (let k = 0; k < 14; k++) rect(g, x - k * (1 + j * 0.4), F - h + j * 16 * F / 260 + k, k * (2 + j * 0.8) + 2, 1, '#3f7a52'); }
+  rect(g, 0, F, W, H - F, '#6a4f38'); rect(g, 0, F, W, 5, '#6cc256'); for (let i = 0; i < 110; i++) rect(g, (i * i * 31 + i * 83) % W, F + 8 + ((i * 47) % (H - F - 8)), 3, 2, 'rgba(0,0,0,.18)');
+}
+const FIST = { time: 1.1, hits: [0.45], pose: (t) => ({ far: t < 0.45 ? Math.max(0, (t - 0.1) / 0.35) : Math.max(0, 1 - (t - 0.5) / 0.5), up: 0 }), fx: () => {} };
+/** One attack: where the ghost is, and everything that flies. Returns where it stands. */
+const place = (home, foe, p) => [home[0] + (foe - 92 - home[0]) * p.far, home[1] - p.up];
+function step(dt) {
+  floats = floats.filter((f) => (f.t -= dt) > 0); shake = Math.max(0, shake - dt);
+  if (blow) { const was = blow.t; blow.t += dt; if (was < SLAM && blow.t >= SLAM) shake = 0.3; blow.hits.forEach((h) => { if (!h.done && blow.t >= h.at) { h.done = true; h.when = blow.t; const [x, y] = SPOTS[h.i]; floats.push({ text: h.ok ? `-${h.n}` : 'BLOCKED', x, y: y - 100, c: h.ok ? '#ff8a7a' : '#d5dcff', t: 1.2 }); } }); if (blow.t > SLAMMED) blow = null; return; }
+  const t = TOOLS[turn.who], w = t.weapon ?? FIST; turn.t += dt;
+  while (turn.hits < w.hits.length && turn.t >= w.hits[turn.hits]) { const many = w.hits.length, n = Math.max(1, Math.round((t.weapon ? 14 : 2) / many + Math.random() * 6 / many)); floats.push({ text: `-${n}`, x: FX - 84 + turn.hits * 24, y: FY - 92 - turn.hits * 14, c: '#fff', t: 1 }); turn.hits++; shake = Math.max(shake, w.key === 'hammer' || w.key === 'staff' ? 0.22 : 0.08); }
+  if (turn.t > w.time + 0.5) { turn = { who: (turn.who + 1) % 3, t: -0.3, hits: 0 }; if (++rounds % 6 === 0) blow = { t: 0, hits: SPOTS.map((s, i) => ({ i, at: reaches(s[0], FX), ok: Math.random() < (TOOLS[i].cls === 'fighter' ? 0.45 : 0.65), n: 3 + Math.floor(Math.random() * 6) })) }; }
+}
+function paint(now) {
+  const g = $('field').getContext('2d'); g.save(); scene(g, 640, 400, 260); if (shake && !calm) g.translate(Math.round(Math.sin(now * 90) * shake * 14), Math.round(Math.cos(now * 77) * shake * 10));
+  const img = monster(4, Math.floor(now * 2.5) % 2, 3), t = TOOLS[turn.who], w = t.weapon ?? FIST, busy = !blow && turn.t >= 0 && turn.t < w.time, struck = busy && w.hits.some((h) => turn.t >= h && turn.t < h + 0.12), [wide, tall, lift] = blow ? slam(blow.t, img.height) : [1, 1, 0];
+  ell(g, FX, FY - 6, 60, 12, 'rgba(0,0,0,.3)'); if (struck) g.filter = 'brightness(1.6)'; g.drawImage(img, Math.round(FX - img.width * wide / 2 + (struck ? 6 : 0)), Math.round(FY + lift - img.height * tall), Math.round(img.width * wide), Math.round(img.height * tall)); g.filter = 'none'; write(g, 'Moss Golem', FX, FY - img.height - 10, '#fff', 12);
+  if (blow) drawWave(g, blow.t, FX, FY, 290, 372, '#a9825c', false);
+  const foe = [FX - 4, FY - 62]; let shoot = null;
+  for (const i of [0, 1, 2].sort((a, b) => (busy && a === turn.who) - (busy && b === turn.who) || SPOTS[a][1] - SPOTS[b][1])) {
+    const a = TOOLS[i], mine = busy && i === turn.who, p = mine ? w.pose(turn.t) : { far: 0, up: 0 }, [x, y] = place(SPOTS[i], FX, p), hit = blow?.hits[i], up = hit?.done && hit.ok ? thrown(blow.t - hit.when) : 0;
+    ell(g, x, SPOTS[i][1] + (y + p.up - SPOTS[i][1]), 20, 5, 'rgba(0,0,0,.3)'); if (open === a) ell(g, SPOTS[i][0], SPOTS[i][1] + 1, 27, 7, 'rgba(255,211,107,.5)');
+    put(g, a.look, a.cls, a.weapon, mine ? turn.t : -1, x, y - 4 - up + (mine ? 0 : Math.sin(now * 3 + i) * 3));
+    const label = `${a.name} Lv${a.level}`; g.font = 'bold 10px Consolas, monospace'; const long = g.measureText(label).width + 8; rect(g, SPOTS[i][0] - long / 2, SPOTS[i][1] + 9, long, 13, INKLINE); write(g, label, SPOTS[i][0], SPOTS[i][1] + 19, '#fff', 10);
+    if (!a.cls) { const yy = SPOTS[i][1] - 76 + Math.sin(now * 3) * 3; rect(g, SPOTS[i][0] - 8, yy - 13, 16, 18, '#ff9a4a'); write(g, '?', SPOTS[i][0], yy + 1, '#fff', 14); }
+    if (mine && a.weapon) shoot = [x + 38, y - 22];
+  }
+  if (shoot) w.fx(g, turn.t, shoot, foe); for (const f of floats) write(g, f.text, f.x, f.y - (1.2 - f.t) * 18, f.c, 14); g.restore();
+}
+$('field').onclick = (e) => { const c = $('field'), r = c.getBoundingClientRect(), s = Math.min(r.width / 640, r.height / 400), x = (e.clientX - r.left - (r.width - 640 * s) / 2) / s, y = (e.clientY - r.top - (r.height - 400 * s)) / s, i = SPOTS.findIndex(([a, b]) => Math.abs(a - x) < 36 && y > b - 90 && y < b + 22); if (i >= 0) { open = TOOLS[i]; trying = null; changing = false; draw(); } };
+
+// ---- all nine ----
+const shots = [];
+for (const [k, c] of Object.entries(CLASSES)) { $('all').append(el('h2', '', OUTFITS[k].name, el('small', '', `${c.say}. ${c.gain}.`))); armsOf(k).forEach((w, i) => { const v = canvasOf(420, 250); shots.push([v, w, { fighter: 'lantern', ranger: 'rider', mage: 'scholar' }[k], i, { fighter: 4, ranger: 9, mage: 5 }[k]]); $('all').append(el('div', 'shot', v, el('div', '', el('b', '', `${w.kind}: ${w.name}`), el('small', '', w.feel)))); }); }
+function nine(now) { for (const [v, w, look, i, kind] of shots) {
+  const g = v.getContext('2d'), t = calm ? w.hits[0] : ((now + i * 0.7) % 2.8) - 0.4, on = t >= 0 && t < w.time, p = on ? w.pose(t) : { far: 0, up: 0 }, hit = on && w.hits.some((h) => t >= h && t < h + 0.12), foe = 335, feet = 218, img = monster(kind, Math.floor(now * 2.5) % 2, 3); scene(g, 420, 250, 168);
+  ell(g, foe, feet - 5, 58, 11, 'rgba(0,0,0,.3)'); if (hit) g.filter = 'brightness(1.6)'; g.drawImage(img, Math.round(foe - img.width / 2 + (hit ? 6 : 0)), feet - img.height); g.filter = 'none';
+  const [x, y] = place([80, feet], foe, p); ell(g, x, feet, 20, 5, 'rgba(0,0,0,.3)'); put(g, look, w.cls, w, on ? t : -1, x, y - 4 + (on ? 0 : Math.sin(now * 3) * 3)); if (on) w.fx(g, t, [x + 38, y - 22], [foe - 4, feet - 62]);
+} }
+const show = (n) => { view = n; $('page').hidden = n === 1; $('all').hidden = n === 0; $('v0').ariaPressed = String(n === 0); $('v1').ariaPressed = String(n === 1); };
+$('v0').onclick = () => show(0); $('v1').onclick = () => show(1);
+let last = performance.now();
+function frame() { const n = performance.now(), now = n / 1000, dt = Math.min(0.1, (n - last) / 1000); last = n; tick(now); if (view) { nine(now); } else { if (!calm) step(dt); paint(now); for (const f of live) f(now); } requestAnimationFrame(frame); }
+draw(); frame();
+</script>
+</body>
+</html>

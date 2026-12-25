@@ -6,11 +6,12 @@ import { outputAt, withCards, type Output, type Told } from './made';
 import { wordAt, type Doing } from './mood';
 import { rail } from './rail';
 import { pen } from './rename';
+import { reviews, type Lines, type Review } from './review';
 import { portrait } from './sprite';
 import { words } from './words';
 
-type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]> };
-let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string, Chat> = {}, outputs: Record<string, Output[]> = {}, note = '', loaded = false;
+type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]>; reviews?: Record<string, Review | null> };
+let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string, Chat> = {}, outputs: Record<string, Output[]> = {}, reviewed: Record<string, Review | null> = {}, note = '', loaded = false;
 const find = (id: string): [Tool, Session] | undefined => { for (const t of tools) { const s = t.sessions.find((x) => x.id === id); if (s) return [t, s]; } return undefined; };
 
 /** The page in view, and its sessions. Only these are read; the others keep what they last showed, and what you typed. */
@@ -26,12 +27,12 @@ async function load(): Promise<void> {
   const mine = ++asked; let a: Watched;
   try { a = await (await fetch(`api/ghosts/watch?ids=${inView().map(encodeURIComponent).join(',')}`)).json() as Watched; } catch { a = { ok: false, hint: 'Doppelgeist is not running any more. Open it again from VS Code.' }; }
   if (mine !== asked) return; // A newer request is on its way
-  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = { ...feeds, ...a.feeds }; chats = { ...chats, ...a.chats }; outputs = { ...outputs, ...a.outputs }; loaded = true; } draw();
+  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = { ...feeds, ...a.feeds }; chats = { ...chats, ...a.chats }; outputs = { ...outputs, ...a.outputs }; reviewed = { ...reviewed, ...a.reviews }; loaded = true; } draw();
 }
 /** Reads a session of another page once, so that turning to it shows it at once. */
 async function warm(): Promise<void> {
   const id = watched().find((x) => !feeds[x] && find(x)); if (!id) return;
-  try { const a = await (await fetch(`api/ghosts/watch?ids=${encodeURIComponent(id)}`)).json() as Watched; if (a.ok && !feeds[id]) { feeds = { ...a.feeds, ...feeds }; chats = { ...a.chats, ...chats }; outputs = { ...a.outputs, ...outputs }; } } catch { /* it is read when its page is turned to */ }
+  try { const a = await (await fetch(`api/ghosts/watch?ids=${encodeURIComponent(id)}`)).json() as Watched; if (a.ok && !feeds[id]) { feeds = { ...a.feeds, ...feeds }; chats = { ...a.chats, ...chats }; outputs = { ...a.outputs, ...outputs }; reviewed = { ...a.reviews, ...reviewed }; } } catch { /* it is read when its page is turned to */ }
 }
 async function poll(): Promise<void> { if (!document.hidden) { await load(); await warm(); } window.setTimeout(() => void poll(), 2000); }
 /** One request to the server. What went wrong is said at the top. */
@@ -41,6 +42,10 @@ async function ask(path: string, body: object, doing = ''): Promise<Answer> {
   told = a.ok ? '' : a.hint ?? 'That did not work.'; $('sum').textContent = told; void load(); return a;
 }
 let told = '';
+const review = reviews({
+  lines: async (id, file) => { try { const a = await (await fetch('api/ghosts/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, file, what: 'lines' }) })).json() as Answer & Lines; return a.ok ? a : null; } catch { return null; } },
+  test: (id) => void ask('review', { id, what: 'test' }), ok: (id, end) => void ask('review', { id, end, what: 'ok' }), redraw: () => draw(),
+  fix: (id, end) => { void ask('review', { id, end, what: 'fix' }); box.write(id, ''); } });
 /** A new session has no id until its first message: its place in the window then becomes the session's. */
 const box = chatBox(ask, (was, id) => change(watched().map((x) => (x === was ? id : x))));
 
@@ -92,6 +97,7 @@ function column(id: string): HTMLElement {
   }
   const list = el('div', 'feed', ...folded(id, withCards(feed.filter((x) => x !== now), outputs[id] ?? []))); list.dataset.scroll = id; list.tabIndex = 0; if (!feed.length) list.append(el('p', 'step', feeds[id] ? 'Nothing said yet.' : 'Loading…'));
   if (works) list.append(mood(id, t.look, s.thinks ? 'think' : s.state as Doing));
+  const r = reviewed[id]; if (r && !works && !s.question) list.append(review.card(id, r));
   if (s.question && !s.chat) list.append(el('div', 'ask', el('b', '', 'It asks you'), el('p', '', s.question.text), el('ul', '', ...s.question.options.map((o) => el('li', '', o)))));
 out.append(list); return out;
 }
@@ -149,7 +155,7 @@ function draw(): void {
   const low = [...cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')].filter((f) => f.scrollHeight - f.scrollTop - f.clientHeight < 40).map((f) => f.dataset.scroll);
   for (const k of ids) box.update(k, find(k)?.[1], chats[k]); // The message box stays while the rest is built again: what you type is yours
   keys.forEach((k, i) => { // Only a column that says something new is built again: its scrolling and focus stay
-    const is = JSON.stringify(k === 'add' ? [loaded, visible().length > 0] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], outputs[k], loaded, minute]), old = ([...cols.children] as HTMLElement[]).find((c) => c.dataset.id === k);
+    const is = JSON.stringify(k === 'add' ? [loaded, visible().length > 0] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], outputs[k], reviewed[k], review.stamp(k), loaded, minute]), old = ([...cols.children] as HTMLElement[]).find((c) => c.dataset.id === k);
     if (old && shown.get(k) === is) return; shown.set(k, is); const c = k === 'add' ? free() : column(k); c.dataset.id = k;
     const was = old?.querySelector<HTMLElement>('[data-scroll]'), y = was?.scrollTop ?? 0, end = !was || !ends.has(k) || was.scrollHeight - was.scrollTop - was.clientHeight < 40, focus = (document.activeElement as HTMLElement | null)?.dataset.k;
     if (old) { old.className = c.className; old.ariaLabel = c.ariaLabel; for (const x of [...old.children]) if (!x.classList.contains('compose')) x.remove(); old.prepend(...c.childNodes); } else { if (k !== 'add') c.append(box.of(k)); cols.insertBefore(c, cols.children[i] ?? null); }

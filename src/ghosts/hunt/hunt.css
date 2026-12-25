@@ -129,3 +129,17 @@
 .kinds button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 76px; padding: 6px 2px; font-size: 12px; line-height: 1.1; }
 .kinds img { max-width: 52px; max-height: 42px; image-rendering: pixelated; }
 .kinds [aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+/* Wisdom */
+#hunt .wise, .character .wise { color: #4a45c4; white-space: nowrap; }
+#hunt .wise { font-size: 16px; }
+.star { width: 13px; height: 13px; image-rendering: pixelated; vertical-align: -1px; margin-right: 4px; }
+.character .purse { display: flex; gap: 14px; }
+.offer button .wise { margin-left: 8px; }
+.offer button:disabled .wise { color: inherit; }
+.tile.wit { position: relative; }
+.tile.wit .star, .tile.no.wit .star { position: absolute; right: 2px; top: 2px; width: 11px; height: 11px; margin: 0; filter: none; opacity: 1; }
+.wisdom .way { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.wisdom > small { margin-bottom: 6px; }
+.wisdom .waits { display: grid; gap: 4px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #f3f2fd; }
+.wisdom .waits a { color: #4a45c4; font-weight: 600; font-size: 13px; }
+.character .wisdom .lately { margin-top: 14px; }

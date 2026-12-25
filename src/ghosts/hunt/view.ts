@@ -18,17 +18,18 @@ import { charmSign, chest } from './charms';
 import { ARMS, armOf, CLASSES, classOf, namesOf, type ArmKey, type Class } from './classes';
 import { classHero, classPiece, FEET, MID } from './outfits';
 import { adds, begin, belongs, carry, charm, CHARMS, daysOf, NAME_MOST, open as openChest, RANKS, SIZES, TROPHIES_MOST, weak, wear, WEAR as WORN_BY, type CharmKey, type Found, type Quest, type Trophy } from './quest';
-import { sign } from './icons';
-import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, forgeCost, into, LEVEL_GAIN, might, GOLD_PER_DAMAGE, levelOf, MONSTERS, NEED, perAttack, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WEAR, type Hit, type Mood, type Slot } from './rules';
+import { sign, wiseSign } from './icons';
+import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, forgeCost, into, LEVEL_GAIN, might, GOLD_PER_DAMAGE, levelOf, MONSTERS, NEED, perAttack, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WEAR, WISE, type Hit, type Mood, type Slot } from './rules';
 import { DARK, dim, dimmed, drawStrike, GONE, jump, LAND, OVER, squash, type Look } from './strike';
 import { drawWave, light, reaches, SLAM, slam, SLAMMED, stone, thrown } from './slam';
 import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, DOWN, healthAt, mend, REST, wound, type Blow, type Life } from './wounds';
 
 type Gear = Worn & { own: Worn; f?: number; feats?: string[]; stance?: string; epic?: number; charm?: string; /** Its class, and the weapon of that class it chose. */ cls?: string; arm?: string };
 /** `rally` says until when a ghost hits harder; `struck` is the last commit that was dealt with. */
-type Game = { money: number; m: number; hp: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number };
-type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'commit'; xp: number };
-type Answer = { ok: boolean; lead?: boolean; led?: boolean; xp?: Record<string, number>; game?: Partial<Game>; events?: Event[] };
+type Game = { money: number; m: number; hp: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number };
+type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'commit' | 'wise'; xp: number; way?: string; wise?: number };
+type Wise = { all: number; today: number; most: number; last: { at: number; tool: string; way: string; text: string; wise: number }[] };
+type Answer = { ok: boolean; lead?: boolean; led?: boolean; xp?: Record<string, number>; game?: Partial<Game>; events?: Event[]; wise?: Wise };
 /** `small` is the strip in VS Code: the field alone, as wide and high as its place. */
 type Options = { pick: (key: string) => void; dress: (key: string) => void; say: (text: string) => void; changed: () => void; /** Shows a tool's quest. */ quest: (key: string) => void; small?: boolean };
 type Planned = { id: string; key: string; title: string; kind: string; lane: string; arch: boolean };
@@ -47,13 +48,16 @@ const fmt = (n: number): string => { if (n < 1000) return String(Math.floor(n));
 const times = (n: number): string => `×${n < 10 ? Math.round(n * 100) / 100 : fmt(n)}`;
 const wait = (s: number): string => (s < 90 ? `${Math.ceil(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 360) / 10} h` : 'days');
 const signed = (n: number): string => (n < 0 ? `− ${-n}` : `+ ${n}`);
+/** What gives Wisdom, as the person reads it (dev/wisdom.mjs gives it). */
+const WAYS: [string, string, number][] = [['proven', 'A requirement you agreed to passes all its checks', 2], ['approve', 'Approve a changed design, once a week in a project', 2], ['confirm', 'Look at a design again: still right, once a week', 1], ['review', 'Review what a session changed, once a day in a project', 1], ['agree', 'Decide about requirements, once a day in a project', 1]];
+const DID: Record<string, string> = { agree: 'you agreed to', decide: 'you decided about', confirm: 'still right:', proven: 'now proven:', approve: 'you approved', review: 'you reviewed' };
 const WORK = { edit: 'changed files', test: 'passed a check', commit: 'made a commit' };
 
 export function createHunt(stage: HTMLElement, o: Options) {
   const canvas = el('canvas') as HTMLCanvasElement, g = canvas.getContext('2d')!; canvas.width = W; canvas.height = H; canvas.setAttribute('role', 'img');
-  const gold = el('b', 'gold'), info = el('span', 'info'), show = el('input') as HTMLInputElement; show.type = 'checkbox';
+  const gold = el('b', 'gold'), purse = el('b', 'wise'), info = el('span', 'info'), show = el('input') as HTMLInputElement; show.type = 'checkbox';
   const list = el('ol'), log = el('details', 'log', el('summary', '', 'Combat log'), list) as HTMLDetailsElement;
-  const open = button('Gear', () => { const key = tools.some((t) => t.key === selected) ? selected : party()[0]?.key; if (key) o.dress(key); else o.say('There is no ghost to dress yet.'); }), hall = button('Trophies', () => showHall()), bar = el('div', 'bar', gold, info, el('label', '', show, 'Show dice'), hall, open);
+  const open = button('Gear', () => { const key = tools.some((t) => t.key === selected) ? selected : party()[0]?.key; if (key) o.dress(key); else o.say('There is no ghost to dress yet.'); }), hall = button('Trophies', () => showHall()), bar = el('div', 'bar', gold, purse, info, el('label', '', show, 'Show dice'), hall, open);
   const small = !!o.small, calm = matchMedia('(prefers-reduced-motion: reduce)').matches; stage.append(el('div', 'field', canvas), ...(small ? [] : [bar, log]));
 
   const fresh = (): Game => ({ money: 0, m: 0, hp: foeAt(0).hp, train: 0, dice: true, gear: {} });
@@ -72,6 +76,9 @@ export function createHunt(stage: HTMLElement, o: Options) {
   type Strike = { key: string; text: string; ns: number[]; t: number; done: boolean; damage: number; foe: ReturnType<typeof foeAt>; beaten: boolean; /** It goes for the tool's quest, and the monster in front is only hit along with it. */ boss: boolean };
   let strikes: Strike[] = [];
 
+  let wise: Wise = { all: 0, today: 0, most: 10, last: [] };
+  /** The Wisdom that is left to pay with. */
+  const wisdom = (): number => Math.max(0, wise.all - (game.spent ?? 0));
   const worn = (key: string): Gear => (game.gear[key] ??= { w: 0, h: 0, a: 0, own: { w: 0, h: 0, a: 0 } });
   const life = (key: string): Life => ((game.life ??= {})[key] ??= { h: 1 });
   const down = (key: string): boolean => !!game.life?.[key]?.down;
@@ -318,7 +325,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     for (const f of floats) if (f.t <= 1.4) write(f.text, f.x, f.y - (1.4 - f.t) * 16, f.c);
     if (look) drawStrike(g, look);
     if (quested) questBar(quested, !!s && small);
-    if (small && !s) { g.font = 'bold 11px Consolas, monospace'; const text = `${fmt(game.money)} gold`; write(text, 8 + g.measureText(text).width / 2, 15, '#ffd36b'); }
+    if (small && !s) { g.font = 'bold 11px Consolas, monospace'; const text = `${fmt(game.money)} gold`, long = g.measureText(text).width; write(text, 8 + long / 2, 15, '#ffd36b'); if (wise.all) { const more = `${wisdom()} Wisdom`; write(more, 20 + long + g.measureText(more).width / 2, 15, '#cfcaff'); } }
     g.restore();
   }
   // ---- the die: a real twenty-sided solid, thrown from the attacker, bouncing to rest ----
@@ -442,6 +449,15 @@ export function createHunt(stage: HTMLElement, o: Options) {
   }
   function showHall(): void { const d = document.getElementById('hall') as HTMLDialogElement | null; if (!d) return; fillHall(d, { trophies: game.trophies ?? [], found: game.charms ?? {}, m: game.m }); if (!d.open) d.showModal(); }
 
+  // ---- Wisdom ----
+  const star = (): HTMLImageElement => { const i = new Image(); i.src = wiseSign(); i.alt = ''; i.className = 'star'; return i; };
+  /** What gives Wisdom, what waits for the person, and what gave the last of it. It belongs to all ghosts together, like the gold. */
+  function wisdomOf(): HTMLElement {
+    const waits = tools.filter((x) => !x.hidden && x.project?.reqs?.need).slice(0, 4).map((x) => { const n = x.project!.reqs!.need, a = el('a', '', `${x.name}: ${n} ${n === 1 ? 'requirement waits' : 'requirements wait'} for you`) as HTMLAnchorElement; a.href = `requirements.html?tool=${encodeURIComponent(x.key)}`; return a; });
+    return el('section', 'wisdom', el('h3', '', 'Wisdom'), el('b', '', `${wisdom()} to spend · ${wise.today} of ${wise.most} earned today`), el('small', '', 'Your own good decisions earn it, never a session working alone. The top tiers cost it.'),
+      ...WAYS.map(([, text, n]) => el('div', 'way', el('span', '', text), el('b', 'wise', `+${n}`))), ...(waits.length ? [el('div', 'waits', ...waits)] : []),
+      ...(wise.last.length ? [el('h3', 'lately', 'Lately'), ...wise.last.slice(-3).reverse().map((l) => el('div', 'way', el('span', '', `${name(l.tool)}${name(l.tool) ? ': ' : ''}${DID[l.way] ?? ''} ${l.text}`), el('b', 'wise', l.wise ? `+${l.wise}` : 'day full')))] : []));
+  }
   // ---- the class ----
   /** Whether the classes are shown to a ghost that has one already. */
   let changing = false;
@@ -468,31 +484,31 @@ export function createHunt(stage: HTMLElement, o: Options) {
 
   function character(t: Tool): HTMLElement {
     const key = t.key, { level: n, xp: have, next: need } = levelOf(xp[key] ?? 0), w = worn(key), c = cls(key), arm = armIn(key), picking = !c || changing, forged = w.f ?? 0; shelf = [];
-    const spend = (cost: number, get: () => void): void => { if (game.money < cost) return; game.money -= cost; get(); dirty = true; void persist(true); o.changed(); };
+    const spend = (cost: number, get: () => void, wit = 0): void => { if (game.money < cost || wisdom() < wit) return; game.money -= cost; if (wit) game.spent = (game.spent ?? 0) + wit; get(); dirty = true; void persist(true); o.changed(); };
     const soon = (cost: number): string => { const a = rate(); return game.money < cost && a > 0 ? ` · in about ${wait((cost - game.money) / (a * GOLD_PER_DAMAGE))}` : ''; };
     /** A line that sells something: what it is, and its price. `no` says why it cannot be had yet. */
-    const offer = (k: string, title: string, about: string, cost: number, no: string, get: () => void): HTMLElement => {
-      const a = el('small'), b = button(`${fmt(cost)} gold`, () => { if (!no) spend(cost, get); }); b.dataset.k = `buy ${k}`; b.ariaLabel = `${title}, ${fmt(cost)} gold`;
-      shelf.push(() => { a.textContent = about + (no ? ` · ${no}` : soon(cost)); b.disabled = !!no || game.money < cost; }); return el('div', 'offer', el('span', '', el('b', '', title), a), b);
+    const offer = (k: string, title: string, about: string, cost: number, no: string, get: () => void, wit = 0): HTMLElement => {
+      const a = el('small'), b = button(`${fmt(cost)} gold`, () => { if (!no) spend(cost, get, wit); }); if (wit) b.append(el('span', 'wise', star(), String(wit))); b.dataset.k = `buy ${k}`; b.ariaLabel = `${title}, ${fmt(cost)} gold${wit ? ` and ${wit} Wisdom` : ''}`;
+      shelf.push(() => { const short = wit - wisdom(); a.textContent = about + (no ? ` · ${no}` : short > 0 ? ` · ${short} more Wisdom needed` : soon(cost)); b.disabled = !!no || game.money < cost || short > 0; }); return el('div', 'offer', el('span', '', el('b', '', title), a), b);
     };
     const what = (slot: Slot, i: number): string => (slot === 'w' ? `${dice(DICE[i]!, AIM[i]!)} damage, +${AIM[i]! + (c?.aim ?? 0)} to hit (${Math.round(chance(i, foeAt(game.m).ac, c?.aim) * 100)}%)` : `+${WEAR[i]} damage${slot === 'a' ? `, armor class ${guard(key, i)}` : ''}`);
     const rows = picking ? [] : SLOTS.map(([slot, title, , costs]) => {
       const names = namesOf(c, arm, slot);
       const own = w.own[slot], on = w[slot], at = seen[slot] && seen[slot]! > own ? seen[slot]! : own + 1;
       const tiles = names.map((label, k) => {
-        const i = k + 1, img = new Image(), b = button('', () => { if (i > own) { seen[slot] = i; } else { w[slot] = i; dirty = true; void persist(true); } o.changed(); }, i === on ? 'tile on' : i <= own ? 'tile' : i === at ? 'tile at' : 'tile no');
+        const i = k + 1, img = new Image(), b = button('', () => { if (i > own) { seen[slot] = i; } else { w[slot] = i; dirty = true; void persist(true); } o.changed(); }, `${i === on ? 'tile on' : i <= own ? 'tile' : i === at ? 'tile at' : 'tile no'}${i > own && WISE[slot][i] ? ' wit' : ''}`); if (i > own && WISE[slot][i]) b.append(star());
         img.src = classPiece(c!.key, arm, slot, i); img.alt = ''; b.append(img); b.dataset.k = `${slot}${i}`; b.title = `${label}: ${what(slot, i)}`; b.ariaLabel = `${label}, ${i === on ? 'worn' : i <= own ? 'bought, wear it' : 'not bought, see its price'}`; if (i <= own) b.setAttribute('aria-pressed', String(i === on)); return b;
       });
       const name = names[at - 1], none = { w: 'Bare hands', h: 'No hat', a: 'No armor' }[slot];
       return el('section', '', el('h3', '', title), el('b', '', on ? names[on - 1]! + (slot === 'w' && forged ? ` +${forged}` : '') : none), el('small', '', on || slot === 'w' ? what(slot, on) : 'Nothing worn yet'), ...(slot === 'w' ? [kinds(t, c!, arm)] : []), el('div', 'tiles', ...tiles),
-        ...(name ? [offer(slot, name, what(slot, at), costs[at - 1]!, n < NEED[at]! ? `needs level\u00a0${NEED[at]}` : '', () => { w.own[slot] = w[slot] = at; delete seen[slot]; o.say(`${t.name} got ${name}`); })] : []),
-        ...(slot === 'w' && own ? [offer('forge', 'Forge the weapon', `every step ${times(FORGE_GAIN)} damage, without end`, Math.round(forgeCost(forged) * (1 - helps(key, 'anvil') / 100)), !on ? 'hold a weapon first' : canForge(own, n) ? '' : `first buy ${names[own]}`, () => { w.f = forged + 1; o.say(`${t.name}: ${names[on - 1]} is now +${w.f}`); })] : []));
+        ...(name ? [offer(slot, name, what(slot, at), costs[at - 1]!, n < NEED[at]! ? `needs level\u00a0${NEED[at]}` : '', () => { w.own[slot] = w[slot] = at; delete seen[slot]; o.say(`${t.name} got ${name}`); }, WISE[slot][at])] : []),
+        ...(slot === 'w' && own ? [offer('forge', 'Forge the weapon', `every step ${times(FORGE_GAIN)} damage, without end`, Math.round(forgeCost(forged) * (1 - helps(key, 'anvil') / 100)), !on ? 'hold a weapon first' : canForge(own, n, wisdom()) ? '' : `first buy ${names[own]}`, () => { w.f = forged + 1; o.say(`${t.name}: ${names[on - 1]} is now +${w.f}`); })] : []));
     });
     const wears = SLOTS.map(([slot, , names]) => (c ? namesOf(c, arm, slot) : names)[w[slot] - 1]).filter(Boolean).join(', ') || 'nothing yet', doll = c ? alive(t.look, c, () => arm, w) : new Image(), bar = el('i'); if (doll instanceof HTMLImageElement) { doll.src = hero(t.look, w).toDataURL(); doll.alt = `${t.name}, wearing ${wears}`; } else { doll.setAttribute('role', 'img'); doll.ariaLabel = `${t.name}, wearing ${wears}`; } bar.style.width = `${(100 * have) / need}%`; bar.style.background = colourOf(t.look).a;
     const vital = el('small'); shelf.push(() => { const l = life(key), b = blowOf(game.m, foeAt(game.m).boss), full = most(key), ac = guard(key); vital.textContent = l.down ? `Down · back in ${wait(until(key))}${mood(key) === 'works' ? '' : ', sooner with a working session'}` : `Health ${Math.ceil(l.h * full)} of ${full} · armor class ${ac} · ${foeAt(game.m).name} hits it ${Math.round(100 * Math.max(0.05, Math.min(0.95, (21 + b.aim - ac) / 20)))}% of the time`; });
     const change = button('Change class', () => { changing = true; o.changed(); }); change.dataset.k = 'change class';
-    const gold = el('b', 'gold'); shelf.push(() => { gold.textContent = `${fmt(game.money)} gold`; });
-    root = el('div', 'character', el('div', 'doll', doll), el('div', 'level', el('b', '', `Level ${n}${c ? ` ${c.name}` : ''}`), gold), ...(c && !changing ? [el('div', 'of-class', el('small', '', c.gain), change)] : []), vital, el('span', 'xp', bar), el('small', '', `${have} of ${need} XP to level ${n + 1} · ${n ? `damage ${times(1 + LEVEL_GAIN * n)} from its level` : `each level adds ${LEVEL_GAIN * 100}% damage`}`), el('small', '', 'XP: changed files 1, passed check 3, commit 10'), ...(picking ? [choose(t)] : []), tree(t, n), ...rows, charmsOf(t),
+    const gold = el('span', 'purse'); shelf.push(() => { gold.replaceChildren(el('b', 'gold', `${fmt(game.money)} gold`), el('b', 'wise', star(), String(wisdom()))); gold.title = `${wisdom()} Wisdom`; });
+    root = el('div', 'character', el('div', 'doll', doll), el('div', 'level', el('b', '', `Level ${n}${c ? ` ${c.name}` : ''}`), gold), ...(c && !changing ? [el('div', 'of-class', el('small', '', c.gain), change)] : []), vital, el('span', 'xp', bar), el('small', '', `${have} of ${need} XP to level ${n + 1} · ${n ? `damage ${times(1 + LEVEL_GAIN * n)} from its level` : `each level adds ${LEVEL_GAIN * 100}% damage`}`), el('small', '', 'XP: changed files 1, passed check 3, commit 10'), ...(picking ? [choose(t)] : []), tree(t, n), ...rows, charmsOf(t), wisdomOf(),
       el('section', '', el('h3', '', 'All ghosts together'), game.train >= TRAIN_MOST ? el('small', '', `Party training is complete: every hit +${TRAIN_MOST} damage`) : offer('train', 'Party training', `level ${game.train} of ${TRAIN_MOST}, each gives every hit +1 damage`, trainCost(game.train), '', () => { game.train++; })));
     for (const f of shelf) f(); return root;
   }
@@ -514,13 +530,13 @@ export function createHunt(stage: HTMLElement, o: Options) {
         // A page that leads keeps its own game; one that follows, or just took over, has the saved one
         if (at === touched && !unsaved) { if (!loaded || !leads || !a.lead) { const l = game.gear; game = { ...fresh(), ...a.game }; game.gear = into(l, game.gear); show.checked = game.dice; if (!loaded) turn = null; loaded = true; dirty = false; const away = a.lead && game.at ? (Date.now() - game.at) / 1000 : 0; if (away > 30) rest(away); } leads = !!a.lead; }
         const before = Object.fromEntries(Object.keys(a.xp ?? {}).map((k) => [k, level(k)])), had = Object.keys(xp).length > 0;
-        xp = a.xp ?? {};
+        xp = a.xp ?? {}; if (a.wise) wise = a.wise;
         const all = (a.events ?? []).filter((e) => e.n > shown), first = !shown; if (all.length) { shown = all.at(-1)!.n; localStorage.setItem(SHOWN, String(shown)); }
         if (leads) for (const e of all) { const q = quest(e.tool); if (e.what === 'test' && q && belongs(q, e.n) && e.n > (q.tested ?? 0)) { wear(q, 'test'); q.tested = e.n; dirty = true; } }
         const commits = all.filter((e) => e.what === 'commit');
         // A strike that landed while no page could deal it is dealt now
         if (leads) { for (const e of landed.filter((x) => x.n > (game.struck ?? 0))) deal(e.tool, [e.n]); landed = []; } strike(commits.filter((e) => !first || e.n > (game.struck ?? 0)));
-        for (const e of all) { const t = onField().find((x) => x.key === e.tool); if (t) { const [x, y] = spot(t.key); float(`+${e.xp} XP`, x, y - 96, '#c8ffdf'); } note(name(e.tool), e.title ? `“${e.title}” ${WORK[e.what]}` : `you ${WORK[e.what]}`, `+${e.xp} XP`, 'xp'); }
+        for (const e of all) { if (e.what === 'wise') { if (e.wise) { const at = onField().some((x) => x.key === e.tool) ? spot(e.tool) : [FX - 150, FY]; float(`+${e.wise} Wisdom`, at[0]!, at[1]! - 96, '#cfcaff'); if (!small) o.say(`+${e.wise} Wisdom: ${DID[e.way ?? ''] ?? ''} ${e.text ?? ''}`); } note(name(e.tool) || 'You', `${DID[e.way ?? ''] ?? ''} “${e.text ?? ''}”`, e.wise ? `+${e.wise} Wisdom` : 'enough for today', 'xp'); continue; } const t = onField().find((x) => x.key === e.tool); if (t) { const [x, y] = spot(t.key); float(`+${e.xp} XP`, x, y - 96, '#c8ffdf'); } note(name(e.tool), e.title ? `“${e.title}” ${WORK[e.what]}` : `you ${WORK[e.what]}`, `+${e.xp} XP`, 'xp'); }
         if (had) for (const k of Object.keys(xp)) if (level(k) > (before[k] ?? 0) && name(k)) o.say(`${name(k)} reached level ${level(k)}${featSlots(level(k)) > featSlots(before[k] ?? 0) ? ': a feat to pick' : NEED.includes(level(k)) ? ': new gear to buy' : ''}`);
         o.changed();
       }
@@ -551,7 +567,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (saved > 5) { saved = 0; void persist(); }
     if (document.hidden) return;
     paint();
-    const a = rate(); gold.textContent = `${fmt(game.money)} gold`;
+    const a = rate(); gold.textContent = `${fmt(game.money)} gold`; purse.textContent = `${wisdom()} Wisdom`;
     info.textContent = a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}` : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
     canvas.setAttribute('aria-label', `${party().map((t) => `${t.name}, level ${level(t.key)}, ${down(t.key) ? 'down' : { works: 'working', waits: 'waiting for you', hangs: 'barely awake', sleeps: 'asleep' }[mood(t.key)]}`).join('; ')} fighting ${foeAt(game.m).name}`);
     if (filled > 1) { filled = 0; fillShelf(); }
@@ -565,7 +581,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     },
     select(key: string): void { if (key !== selected) { seen = {}; looked = ''; changing = false; } selected = key; },
     /** Says when what `character` shows is out of date. */
-    stamp: (key: string): string => `${xp[key] ?? 0}${JSON.stringify([game.gear[key], changing, game.train, seen, looked, fighters().length, game.quests?.[key], game.charms, Object.values(game.gear).map((g) => g.charm), size, loot, planned?.filter((i) => i.key === key).map((i) => [i.id, i.title, i.lane])])}`,
+    stamp: (key: string): string => `${xp[key] ?? 0}${JSON.stringify([game.gear[key], wise, game.spent, tools.map((t) => t.project?.reqs?.need), changing, game.train, seen, looked, fighters().length, game.quests?.[key], game.charms, Object.values(game.gear).map((g) => g.charm), size, loot, planned?.filter((i) => i.key === key).map((i) => [i.id, i.title, i.lane])])}`,
     level,
     /** How many things a tool's ghost has waiting to be chosen: feats, and its class. */
     toPick: (key: string): number => toPick(game.gear[key] ?? {}, level(key)) + (loaded && !cls(key) ? 1 : 0),

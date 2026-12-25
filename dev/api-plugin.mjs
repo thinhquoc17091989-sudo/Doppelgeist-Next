@@ -24,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { cliTrust, findClisAsync, notReadyHint, sendToRunningCli, setCliTrust, showCli, TRUST_TOOLS } from '../bin/cli-bridge.mjs';
+import { keyOf } from './backlog.mjs';
+import { earnWisdom } from './hunt.mjs';
 import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk, insideNewAsk, settleCommitted } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, uncommittedAll, writtenTimes, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
@@ -951,11 +953,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (!text.trim()) { sendJson(res, 400, { ok: false, error: 'nothing to write' }); return; }
             const abs = join(archDir, ...target.split('/'));
             mkdirSync(dirname(abs), { recursive: true });
+            let old = ''; try { old = readFileSync(abs, 'utf8'); } catch { /* the first one */ }
             writeFileSync(abs, text, 'utf8');
             // Who approved it, kept with the version it approved: Compare shows who signed off each.
             // What is written from the review is the version itself, hand edits included (a parent
             // tidied when its detail diagram is deleted too): the same design again only signs it off.
             try { recordApproved(root, target, text, approverName(root)); } catch { /* history is a convenience */ }
+            if (old.replace(/\s+/g, ' ').trim() !== text.replace(/\s+/g, ' ').trim()) earnWisdom({ key: keyOf(root), what: 'approve', text: target.replace(/\.md$/, '') });
             sendJson(res, 200, { ok: true, path: `architecture/${target}` });
             return;
           }
@@ -1035,6 +1039,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (!edit) return sendJson(res, 200, { ok: false, error: 'That diagram says its approved design: nothing to approve.' });
             const who = edit.commits.map((c) => `${c.hash.slice(0, 7)} ${c.author}`).join(', ');
             recordApproved(root, edit.target, edit.now, approverName(root), { outside: true, why: `Changed outside Doppelgeist${who ? ` (${who})` : ''}, then approved.` });
+            earnWisdom({ key: keyOf(root), what: 'approve', text: edit.target.replace(/\.md$/, '') });
             return sendJson(res, 200, { ok: true, path: `architecture/${edit.target}` });
           }
           if (req.url === '/api/history/restore' && req.method === 'POST') {
@@ -1129,6 +1134,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (body.confirm === true) {
               const kiro = body.kiro && typeof body.kiro === 'object' ? { reason: String(body.kiro.reason ?? '') } : null;
               try { markConfirmed(root, `${String(body.diagram)}.md`, kiro ? 'Kiro' : undefined, kiro); } catch { /* history is a convenience */ }
+              if (!kiro) earnWisdom({ key: keyOf(root), what: 'confirm', text: String(body.diagram) });
             }
             return sendJson(res, 200, { ok: true, at: b.at, files: Object.keys(b.files).length });
           }

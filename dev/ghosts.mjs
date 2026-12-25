@@ -12,7 +12,8 @@ import { pathToFileURL } from 'node:url';
 import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
 import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, yieldTo } from './chat.mjs';
-import { countWork, LED, saveGame } from './hunt.mjs';
+import { countWork, earnWisdom, LED, saveGame } from './hunt.mjs';
+import { answer, fixSent, linesFor, reviewOf, runTests } from './review.mjs';
 import { renameSession, withNames } from './names.mjs';
 import { inside, outputsOf, viewFile } from './outputs.mjs';
 import { mapOf, projectUrl } from './projects.mjs';
@@ -114,6 +115,7 @@ export async function openOutput({ id, file }, { tools, run = start, platform = 
  * its sandbox has the origin "null": it may load the files it is made of, which no page can read back, and nothing else.
  */
 const ours = (req, part) => { const host = String(req.headers.host ?? ''), o = req.headers.origin; return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host) && (!o || o === `http://${host}` || (part && o === 'null')); };
+const REVIEWS = (o) => join(dirname(o.file ?? FILE()), 'reviews.json');
 /** Answers /api/ghosts…; false when the request is not for it. */
 export async function ghostsApi(req, { root, readBody, send, res, options = {} }) {
   const path = (req.url ?? '').split('?')[0]; if (path !== '/api/ghosts' && !path.startsWith('/api/ghosts/')) return false;
@@ -135,13 +137,24 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   const shot = /^\/api\/ghosts\/backlog\/picture\/([\w.-]{1,60})$/.exec(path);
   if (shot && req.method === 'GET') { const p = pictureOf(shot[1], options.backlog?.dir); if (p) { res.writeHead(200, { 'Content-Type': p.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' }); res.end(p.body); } else send(404, { ok: false }); return true; }
   if (path === '/api/ghosts/watch' && req.method === 'GET') { // At most three, and only sessions the page knows
-    const known = new Set(tools.flatMap((t) => t.sessions.map((s) => s.id))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
-    send(200, { ok: true, tools, feeds: Object.fromEntries(ids.map((id) => [id, readFeed(id, options)])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
+    const known = new Map(tools.flatMap((t) => t.sessions.map((s) => [s.id, [t, s]]))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
+    // A card only for one that has finished its turn; one you answered keeps its line
+    const review = (id) => { const [t, s] = known.get(id); if (fixSent(id, { home: options.home, file: REVIEWS(options) })) earnWisdom({ key: t.key, what: 'review', text: s.title }, options.hunt); const r = s.question || !['needs', 'rest'].includes(s.state) ? null : reviewOf(s, t.folder, { home: options.home, file: REVIEWS(options), others: t.sessions.filter((x) => x.id !== id && Date.now() - (x.last || x.since) < 864e5) }); return r && (s.state === 'needs' || r.done) ? r : null; };
+    send(200, { ok: true, tools, reviews: Object.fromEntries(ids.map((id) => [id, review(id)])), feeds: Object.fromEntries(ids.map((id) => [id, readFeed(id, options)])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
   }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
   let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
   if (path === '/api/ghosts/hunt') { let hint; try { hint = saveGame(body.game, { me: String(body.me ?? '').slice(0, 40), force: body.force === true, ...options.hunt }); } catch (e) { hint = `The game could not be saved: ${e.message}`; } send(200, hint ? { ok: false, led: hint === LED, hint } : { ok: true }); return true; }
   if (path === '/api/ghosts/pictures') { let r; try { r = savePictures(body.pictures, options.pictures); } catch (e) { r = { hint: `The picture could not be saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
+  if (path === '/api/ghosts/review') { // Your answer to what a session changed, its lines, or a test of them
+    const id = String(body.id ?? ''), t = tools.find((x) => x.sessions.some((y) => y.id === id)); if (!t) { send(200, { ok: false, hint: 'That session is gone.' }); return true; }
+    if (body.what === 'lines') { let l = null; try { l = linesFor(id, t.folder, String(body.file ?? ''), options); } catch { /* not readable */ } send(200, { ok: !!l, ...l }); return true; }
+    if (body.what === 'test') { const hint = runTests(t.folder, options.tests); send(200, hint ? { ok: false, hint } : { ok: true }); return true; }
+    if (!['ok', 'fix'].includes(body.what)) { send(404, { ok: false }); return true; } const s = t.sessions.find((y) => y.id === id); let hint = null;
+    if (reviewOf(s, t.folder, { home: options.home })?.end !== body.end) hint = 'It has changed more since then. Look once more.';
+    else try { answer(id, body.end, body.what, REVIEWS(options)); if (body.what === 'ok') hint = restSession(id, { ...options, tools }); } catch (e) { hint = `That could not be saved: ${e.message}`; }
+    if (!hint && body.what === 'ok') earnWisdom({ key: t.key, what: 'review', text: s.title }, options.hunt); send(200, hint ? { ok: false, hint } : { ok: true }); return true; // A fix counts when your message has arrived
+  }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);
     const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures, mode: body.mode, model: body.model, effort: body.effort }, options); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;
@@ -152,7 +165,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   }
   if (path.startsWith('/api/ghosts/reqs/')) {
     const openFile = async (folder, file) => { const code = findCode(); if (!code) return `VS Code was not found. Open ${file} yourself.`; await start(code, [folder, '--goto', file]); return null; };
-    let r; try { r = await reqAct(path.slice(17), body, { tools, claude: options.claude, dir: options.backlog?.reqs, backlog: options.backlog?.dir, openFile }); } catch (e) { r = { hint: `That did not work: ${e.message}` }; }
+    let r; try { r = await reqAct(path.slice(17), body, { tools, claude: options.claude, dir: options.backlog?.reqs, backlog: options.backlog?.dir, openFile, hunt: options.hunt }); } catch (e) { r = { hint: `That did not work: ${e.message}` }; }
     if (r) send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, ...r }); else send(404, { ok: false }); return true;
   }
   if (path === '/api/ghosts/project') { // The address of a tool's own architecture page

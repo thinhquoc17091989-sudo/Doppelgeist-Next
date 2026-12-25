@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: choosing a feat</title>
+<style>
+  :root { --bg: #f7f6f2; --panel: #fff; --line: #e3e1d8; --text: #1b1c20; --muted: #6b6d76; --hot: #b4480d; --good: #157a52; --bad: #b3362c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+  button:disabled { cursor: default; opacity: .5; }
+  button.main { background: var(--text); color: #fff; border-color: var(--text); }
+  button[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; }
+  header h1 { font-size: 15px; margin: 0 12px 0 0; }
+  header .gap { flex: 1; }
+  main { width: min(960px, calc(100% - 24px), calc((100vh - 430px) * 16 / 9)); min-width: min(640px, calc(100% - 24px)); margin: 0 auto; }
+  .stage { position: relative; border-radius: 12px 12px 0 0; overflow: hidden; }
+  canvas.field { display: block; width: 100%; image-rendering: pixelated; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 7px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+  .bar .gap { flex: 1; }
+  .bar small { color: var(--muted); }
+  .feats { display: flex; gap: 4px; }
+  .feats canvas { width: 28px; height: 28px; }
+  #ready { background: #ffd36b; border-color: #e0a92e; font-weight: 700; animation: pulse 1.2s infinite alternate; }
+  @keyframes pulse { to { box-shadow: 0 0 0 4px #ffd36b66; } }
+  #choose { margin: 12px 0; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+  .card[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--text); }
+  .card .top { display: flex; align-items: center; gap: 10px; }
+  .card canvas, .detail canvas, .tip canvas { width: 44px; height: 44px; flex: none; }
+  .card b, .detail b, .tip b { font-size: 15px; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 99px; background: #eeece4; color: var(--muted); }
+  .tag.stance { background: #fde9c8; color: #8a5a06; }
+  .vs { font-size: 13px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .up { color: var(--good); font-weight: 700; }
+  .down { color: var(--bad); font-weight: 700; }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .tree { display: grid; grid-template-columns: repeat(5, 1fr) 230px; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .col { display: flex; flex-direction: column; align-items: stretch; }
+  .col h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); text-align: center; }
+  .node { display: flex; align-items: center; gap: 6px; text-align: left; font-size: 12px; line-height: 1.2; padding: 4px 6px; min-height: 40px; }
+  .node canvas { width: 30px; height: 30px; flex: none; }
+  .node.taken { background: #fff4d6; border-color: #e0a92e; }
+  .node.locked { opacity: .45; }
+  .link { width: 2px; height: 10px; margin: 0 auto; background: #c9c6ba; }
+  .link.free { background: none; }
+  .detail { border-left: 1px solid var(--line); padding-left: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .pop { position: absolute; transform: translate(-50%, -50%); width: 52px; height: 52px; padding: 2px; border-radius: 50%; background: #fff; border: 3px solid #e0a92e; animation: bob 1.6s infinite alternate ease-in-out; }
+  .pop canvas { width: 100%; height: 100%; }
+  .pop[aria-pressed="true"] { background: #ffd36b; box-shadow: 0 0 0 4px #ffd36b88; }
+  @keyframes bob { to { margin-top: -6px; } }
+  .tip { position: absolute; left: 10px; top: 10px; width: min(270px, 44%); background: #fffffff5; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 24px #0006; }
+  .note { color: var(--muted); font-size: 13px; margin: 8px 0 24px; }
+  .note p { margin: 2px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Level up: choosing a feat</h1>
+  <button data-v="a">A · Three cards</button>
+  <button data-v="b">B · Feat tree</button>
+  <button data-v="c">C · On the field</button>
+  <span class="gap"></span>
+  <span>Fight:</span>
+  <span id="foes"></span>
+  <button id="replay">Level up again</button>
+</header>
+<main>
+  <div class="stage" id="stage"><canvas class="field" id="field" width="640" height="360"></canvas></div>
+  <div class="bar">
+    <b>KIRO</b> <small id="lv"></small>
+    <span class="feats" id="have"></span>
+    <span id="stances"></span>
+    <span class="gap"></span>
+    <small id="now"></small>
+    <button id="ready">Feat ready</button>
+  </div>
+  <div id="choose"></div>
+  <div class="note">
+    <p><b>When:</b> a feat at levels 1, 3, 6, 9, 12 … (the 3rd edition D&amp;D rule). Nothing stops the fight: the button waits until you press it.</p>
+    <p><b>Stance</b> feats change how the ghost attacks; one stance is on at a time. All other feats are always on.</p>
+    <p>Which is best depends on the monster's armor class: try Power Attack against the slime, then against the dragon.</p>
+  </div>
+</main>
+<script src="idle-feat-art.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const make = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+const btn = (text, on, cls) => { const b = make('button', cls, text); b.type = 'button'; b.onclick = on; return b; };
+
+// ---- the feats ----
+const FEATS = {
+  power:    { name: 'Power Attack', col: 'Power', stance: true, text: '−3 to hit, damage ×1.5.', icon: 'axe' },
+  cleave:   { name: 'Cleave', col: 'Power', needs: 'power', text: 'Damage left over after a kill hits the next monster.', icon: 'arc' },
+  focus:    { name: 'Weapon Focus', col: 'Aim', text: '+1 to hit.', icon: 'target' },
+  crit:     { name: 'Improved Critical', col: 'Aim', needs: 'focus', text: 'A 19 is a critical too, not only a 20.', icon: 'die19' },
+  flurry:   { name: 'Flurry Attack', col: 'Speed', stance: true, text: 'Two attacks a turn, each −2 to hit and 65% damage.', icon: 'blades2' },
+  flurry2:  { name: 'Improved Flurry', col: 'Speed', stance: true, needs: 'flurry', text: 'Three attacks a turn, each −4 to hit and 55% damage.', icon: 'blades3' },
+  lucky:    { name: 'Lucky', col: 'Trick', text: 'A natural 1 is rolled again.', icon: 'clover' },
+  sneak:    { name: 'Sneak Attack', col: 'Trick', needs: 'lucky', text: '+2d6 when another ghost hit just before.', icon: 'dagger' },
+  watch:    { name: 'Night Watch', col: 'Spirit', text: 'While its sessions wait, it hits at 50% instead of 25%.', icon: 'moon' },
+  treasure: { name: 'Treasure Hunter', col: 'Spirit', text: '+30% gold from its hits.', icon: 'coin' },
+  study:    { name: 'Quick Study', col: 'Spirit', text: '+20% XP from the work in its sessions.', icon: 'book' },
+  inspire:  { name: 'Inspire', col: 'Spirit', text: 'Every other ghost gets +1 to hit.', icon: 'star' },
+};
+const COLS = ['Power', 'Aim', 'Speed', 'Trick', 'Spirit'];
+const FOES = [ { name: 'Dust Slime', art: 0, ac: 8 }, { name: 'Moss Golem', art: 4, ac: 10 }, { name: 'Night Stalker', art: 1, ac: 15, hue: 200 }, { name: 'Eclipse Dragon', art: 5, ac: 17, hue: 260 } ];
+// Stackbreaker: 1d12, +3 to hit; with hat, armor and training the flat damage is 8
+const AIM = 3, FLAT = 8, DIE = 12, AVG = 6.5;
+
+const query = new URLSearchParams(location.search);
+const S = { v: query.get('v') || 'a', foe: +(query.get('foe') || 0), level: 6, taken: new Set(['focus', 'power']), ready: true, pick: null, stance: null, offer: ['cleave', 'crit', 'flurry'], all: false };
+const foe = () => FOES[S.foe];
+const isOpen = (k) => !S.taken.has(k) && (!FEATS[k].needs || S.taken.has(FEATS[k].needs));
+
+// ---- what a feat is worth ----
+function perTurn(feats, stance, ac) {
+  const has = (k) => feats.has(k);
+  const [n, hitMod, part] = stance === 'power' ? [1, -3, 1.5] : stance === 'flurry' ? [2, -2, .65] : stance === 'flurry2' ? [3, -4, .55] : [1, 0, 1];
+  const aim = AIM + (has('focus') ? 1 : 0) + hitMod, critFrom = has('crit') ? 19 : 20;
+  let sum = 0;
+  for (let r = 1; r <= 20; r++) {
+    const p = has('lucky') ? (r === 1 ? 1 / 400 : 1 / 20 + 1 / 400) : 1 / 20;
+    const hit = r === 20 || (r > 1 && r + aim >= ac);
+    if (hit) sum += p * (AVG + FLAT + (r >= critFrom ? AVG : 0) + (has('sneak') ? 7 * .6 : 0));
+  }
+  return n * part * sum;
+}
+const stanceNow = () => (S.stance && S.taken.has(S.stance) ? S.stance : null);
+function worth(k) {
+  const f = FEATS[k], ac = foe().ac;
+  const flat = { cleave: 'Saves about half a hit on every kill. Best when monsters fall fast.', watch: 'While waiting: <span class="up">twice</span> the damage.', treasure: '<span class="up">+30%</span> gold from this ghost.', study: 'A commit gives <span class="up">12 XP</span>, not 10.', inspire: 'The other ghosts hit <span class="up">5%</span> more often.' }[k];
+  if (flat) return flat;
+  const feats = new Set(S.taken), before = perTurn(feats, stanceNow(), ac);
+  feats.add(k);
+  const after = perTurn(feats, f.stance ? k : stanceNow(), ac), pct = Math.round((after / before - 1) * 100);
+  return `vs ${foe().name} (AC ${ac}): ${before.toFixed(1)} → <b>${after.toFixed(1)}</b> a turn <span class="${pct < 0 ? 'down' : 'up'}">${pct < 0 ? '' : '+'}${pct}%</span>`;
+}
+
+// ---- icons, on the same brush as the ghosts ----
+const INK = Hunt.INKLINE;
+function icon(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const x = c.getContext('2d'), b = Hunt.brush(x, 3);
+  const bg = { axe: '#c2453c', arc: '#c2453c', target: '#3f7fd0', die19: '#3f7fd0', blades2: '#2fae7e', blades3: '#2fae7e', clover: '#8b68e0', dagger: '#8b68e0', moon: '#2b3a6b', coin: '#a9744a', book: '#a9744a', star: '#d9a520' }[kind];
+  b.oval(8, 8, 7.6, 7.6, INK); b.oval(8, 8, 7, 7, bg); b.oval(6.4, 5.6, 3, 2, 'rgba(255,255,255,.22)');
+  const blade = (a, c2) => { b.line([a, 12], [a + 4, 4], 1.8, INK); b.line([a, 12], [a + 4, 4], 1, c2); b.line([a - .6, 9.6], [a + 2, 11], 1, '#ffd36b'); };
+  if (kind === 'axe') { b.line([5, 13], [10, 4], 1.4, '#e3c3a5'); b.shape([[8, 3], [13.4, 3.6], [13, 9], [10.4, 7]], '#e8eefc'); }
+  if (kind === 'arc') { for (let k = 0; k <= 20; k++) { const a = -2.6 + (k / 20) * 2.9; b.oval(8 + Math.cos(a) * 4.6, 9 + Math.sin(a) * 4.6, .5 + k / 22, .5 + k / 22, k > 15 ? '#fff' : '#ffd9a0'); } b.line([4, 12], [11, 7], 1, '#e8eefc'); }
+  if (kind === 'target') { b.oval(8, 8, 4.8, 4.8, '#fff'); b.oval(8, 8, 3.2, 3.2, '#e0473f'); b.oval(8, 8, 1.4, 1.4, '#fff'); }
+  if (kind === 'die19') { b.shape([[8, 2.6], [13, 5.4], [13, 11], [8, 13.6], [3, 11], [3, 5.4]], '#eef2ff'); x.fillStyle = INK; x.font = 'bold 17px Consolas, monospace'; x.textAlign = 'center'; x.fillText('19', 24, 30); }
+  if (kind === 'blades2') { blade(4, '#e8eefc'); blade(8, '#e8eefc'); }
+  if (kind === 'blades3') { blade(2.6, '#e8eefc'); blade(5.8, '#e8eefc'); blade(9, '#ffd36b'); }
+  if (kind === 'clover') for (const [a, d] of [[8, 5.4], [5.4, 8], [10.6, 8], [8, 10.6]]) b.ball(a, d, 1.9, 1.9, '#2f8a4a', '#5fd07a', '#c8ffd8');
+  if (kind === 'dagger') { b.shape([[7, 10], [11.6, 2.6], [12.4, 3.4], [8.6, 11]], '#e8eefc'); b.line([5.4, 9], [10, 12], 1.2, '#ffd36b'); b.line([7, 11], [5, 13.4], 1.4, '#3a2f55'); }
+  if (kind === 'moon') { b.oval(8, 8, 4.6, 4.6, '#f6ecc4'); b.oval(10.2, 6.6, 3.8, 3.8, bg); for (const [a, d] of [[11.6, 10.6], [12.6, 4]]) b.box(a, d, .8, .8, '#fff'); }
+  if (kind === 'coin') { b.ball(8, 8, 4.6, 4.6, '#b8860f', '#f2bb35', '#fff3c4'); b.box(7.4, 5.4, 1.2, 5.2, '#8f6212'); }
+  if (kind === 'book') { b.shape([[2.8, 4.4], [8, 5.6], [13.2, 4.4], [13.2, 11.4], [8, 12.6], [2.8, 11.4]], '#fff'); b.line([8, 5.6], [8, 12.4], .5, INK); for (const d of [7, 8.6, 10.2]) { b.line([4, d - .4], [6.8, d + .2], .34, '#8a84b8'); b.line([9.2, d + .2], [12, d - .4], .34, '#8a84b8'); } }
+  if (kind === 'star') b.shape([[8, 2.4], [9.6, 6.2], [13.6, 6.4], [10.4, 9], [11.6, 13], [8, 10.6], [4.4, 13], [5.6, 9], [2.4, 6.4], [6.4, 6.2]], '#fff3a0');
+  return c;
+}
+
+// ---- the preview: what the picked feat looks like in the fight ----
+const G = [{ look: 'tinker', gear: { w: 3, h: 3, a: 1 }, x: 190, y: 300 }, { look: 'lantern-b', gear: { w: 1, h: 1, a: 0 }, x: 72, y: 270 }];
+function show() {
+  const k = S.pick || stanceNow() || '';
+  const hit = (who, roll, dmg, extra = {}) => ({ who, roll, dmg, ...extra });
+  const list = {
+    power: [hit(0, 14, 21, { big: true }), hit(1, 9, 3)],
+    cleave: [hit(0, 15, 19, { kill: 9 }), hit(1, 11, 4)],
+    crit: [hit(0, 19, 24, { crit: true }), hit(1, 7, 3)],
+    flurry: [hit(0, 12, 9), hit(0, 16, 10, { quick: true }), hit(1, 9, 3)],
+    flurry2: [hit(0, 13, 8), hit(0, 6, 0, { quick: true }), hit(0, 17, 9, { quick: true }), hit(1, 9, 3)],
+    lucky: [hit(0, 1, 0, { say: 'rolls again' }), hit(0, 13, 14, { quick: true }), hit(1, 9, 3)],
+    sneak: [hit(1, 12, 4), hit(0, 11, 13, { plus: 8 })],
+    watch: [hit(0, 12, 7, { rest: true, say: 'at 50%' }), hit(1, 9, 1, { rest: true })],
+    treasure: [hit(0, 13, 14, { gold: '+56 gold +17' }), hit(1, 9, 3)],
+    study: [hit(0, 13, 14, { gold: 'commit: +12 XP' }), hit(1, 9, 3)],
+    inspire: [hit(1, 8, 3, { say: '+1 inspired' }), hit(0, 12, 14)],
+    focus: [hit(0, 6, 12, { say: '+1 aim' }), hit(1, 9, 3)],
+  }[k];
+  return list || [hit(0, 13, 14), hit(1, 9, 3)];
+}
+
+const field = $('#field'), g = field.getContext('2d');
+let beats = show(), at = 0, t = 0, floats = [], hp = 1, landed = false, banner = 2.5, slide = 0, clock = 0;
+const restart = () => { beats = show(); at = 0; t = 0; floats = []; hp = 1; landed = false; };
+const float = (text, x, y, c, size = 14) => floats.push({ text, x, y, c, size, t: 1.5 });
+const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+const write = (text, x, y, c, size = 11) => { g.font = `bold ${size}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = INK; g.fillText(text, x + 1, y + 1); g.fillStyle = c; g.fillText(text, x, y); };
+function scene() {
+  rect(0, 0, 640, 360, '#1f2b4a');
+  for (let i = 0; i < 60; i++) rect((i * i * 41 + i * 97) % 640, (i * 53) % 150, 1, 1, i % 9 === Math.floor(clock * 3) % 9 ? '#fff' : '#8a84b8');
+  Hunt.ell(g, 560, 50, 22, 22, '#f6ecc4');
+  for (let i = 0; i < 8; i++) Hunt.ell(g, i * 100, 232, 80, 60 + ((i * 37) % 40), '#2f5a52');
+  for (let i = 0; i < 9; i++) { const x = (i * 86 + 20) % 640, h = 60 + ((i * 29) % 50); for (let j = 0; j < 4; j++) for (let k = 0; k < 14; k++) rect(x - k * (1 + j * .4), 232 - h + j * 16 + k, k * (2 + j * .8) + 2, 1, '#3f7a52'); rect(x - 2, 214, 6, 24, '#4a382c'); }
+  rect(0, 232, 640, 128, '#6a4f38'); rect(0, 232, 640, 5, '#6cc256');
+  for (let i = 0; i < 140; i++) rect((i * i * 31 + i * 83) % 640, 240 + ((i * 47) % 120), 3, 2, 'rgba(0,0,0,.18)');
+}
+function die(x, y, b) {
+  const rolling = t < .7, face = rolling ? 1 + Math.floor(clock * 23) % 20 : b.roll;
+  const c = rolling ? '#baa0ff' : b.crit ? '#ffcd50' : b.dmg ? '#5adca0' : '#f06e64';
+  const lift = rolling ? Math.abs(Math.sin(t * 9)) * 30 * (1 - t / .7) : 0, pts = [0, 1, 2, 3, 4, 5].map((i) => [x + Math.sin(i * Math.PI / 3) * 17, y - lift - Math.cos(i * Math.PI / 3) * 17]);
+  Hunt.ell(g, x, y + 18, 14, 3, 'rgba(0,0,0,.35)');
+  g.beginPath(); pts.forEach(([a, d], i) => g[i ? 'lineTo' : 'moveTo'](a, d)); g.closePath(); g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
+  g.font = 'bold 14px Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = INK; g.fillText(face, x, y - lift + 5);
+}
+function step(dt) {
+  clock += dt; banner -= dt; slide = Math.max(0, slide - dt * 260); t += dt;
+  floats.forEach((f) => (f.t -= dt)); floats = floats.filter((f) => f.t > 0);
+  const b = beats[at];
+  if (!landed && t >= .7) {
+    landed = true; hp -= b.dmg / 80;
+    float(b.dmg ? `-${b.dmg}` : b.roll === 1 ? 'NAT 1' : 'MISS', 490 + (b.quick ? 34 : 0), 190 - (b.quick ? 14 : 0), b.crit ? '#ffd36b' : b.dmg ? '#fff' : '#b7b0d0', b.big || b.crit ? 24 : 15);
+    if (b.crit) float('CRITICAL!', 490, 150, '#ffd36b', 26);
+    if (b.plus) float(`sneak +${b.plus}`, 420, 175, '#cdbcff');
+    if (b.say) float(b.say, G[b.who].x + 20, G[b.who].y - 100, '#cdbcff', 13);
+    if (b.gold) float(b.gold, G[b.who].x + 20, G[b.who].y - 100, '#ffd36b', 13);
+    if (b.kill) { hp = 1; slide = 200; float(`${b.kill} carries over!`, 490, 150, '#ffb0a8', 18); hp -= b.kill / 80; }
+  }
+  const length = beats[(at + 1) % beats.length].quick ? 1.1 : 1.9;
+  if (t >= length) { at = (at + 1) % beats.length; t = 0; landed = false; if (at === 0 && hp < .35) hp = 1; }
+}
+function paint() {
+  scene();
+  const f = foe(), b = beats[at], bob = Math.floor(clock * 2.5) % 2;
+  Hunt.ell(g, 490 + slide, 292, 60, 12, 'rgba(0,0,0,.3)');
+  g.filter = `hue-rotate(${f.hue || 0}deg)`; const m = Hunt.monster(f.art, bob, 3); g.drawImage(m, Math.round(490 - m.width / 2 + slide), 298 - m.height); g.filter = 'none';
+  rect(390, 108, 200, 10, INK); rect(392, 110, 196 * Math.max(0, hp), 6, '#4fd79a'); write(`${f.name} · AC ${f.ac}`, 490, 103, '#fff');
+  [1, 0].forEach((i) => {
+    const w = G[i], mine = b.who === i, swung = mine && landed && t < 1.15, resting = !!b.rest;
+    const img = Hunt.hero(w.look, w.gear, resting ? 'rest' : 'plain', swung), x = w.x + (swung ? (b.big ? 60 : 34) : 0), y = w.y + Math.sin(clock * 3 + w.x) * 3;
+    Hunt.ell(g, w.x, w.y, 20, 5, 'rgba(0,0,0,.3)');
+    if (swung && b.big) Hunt.ell(g, x + 9, y - 30, 40, 34, 'rgba(255,90,70,.35)');
+    g.drawImage(img, Math.round(x + 9 - img.width / 2), Math.round(y - 2 - img.height));
+    if (resting) write('zZ', w.x + 34, y - 62, '#c8d0ff', 13);
+    rect(w.x - 34, w.y + 6, 68, 13, INK); write(i ? 'OmniFlowExe' : `KIRO Lv${S.level}`, w.x, w.y + 16, '#fff', 10);
+  });
+  die(330, 300, b);
+  floats.forEach((x) => write(x.text, x.x, x.y - (1.5 - x.t) * 16, x.c, x.size));
+  if (banner > 0) {
+    for (let k = 0; k < 14; k++) { const a = k * Math.PI / 7 + clock * 2, r = 34 + (2.5 - banner) * 22; rect(G[0].x + Math.cos(a) * r, G[0].y - 40 + Math.sin(a) * r * .7, 3, 3, k % 2 ? '#ffd36b' : '#fff3c4'); }
+    write(`LEVEL ${S.level}!`, G[0].x + 6, G[0].y - 130, '#ffd36b', 28);
+  }
+}
+
+// ---- choosing ----
+function pick(k) { S.pick = k; restart(); draw(); }
+function take(k) { S.taken.add(k); if (FEATS[k].stance) S.stance = k; S.ready = false; S.pick = null; restart(); float(`KIRO learned ${FEATS[k].name}!`, 250, 90, '#ffd36b', 22); draw(); }
+function levelUp() {
+  const open = Object.keys(FEATS).filter(isOpen);
+  if (!open.length) { S.taken = new Set(['focus', 'power']); S.level = 3; S.stance = null; }
+  S.level += 3; S.ready = true; S.pick = null; banner = 2.5;
+  offer(); restart(); draw();
+}
+function offer() { const open = Object.keys(FEATS).filter(isOpen).sort(() => Math.random() - .5); S.offer = open.slice(0, 3); }
+const tags = (f) => { const s = make('span'); s.append(make('span', 'tag' + (f.stance ? ' stance' : ''), f.stance ? 'stance' : 'always on')); if (f.needs) s.append(' ', make('span', 'tag', 'after ' + FEATS[f.needs].name)); return s; };
+const vs = (k) => { const d = make('div', 'vs'); d.innerHTML = worth(k); return d; };
+const takeButton = (k) => { const b = btn(`Take ${FEATS[k].name}`, (e) => { e.stopPropagation(); take(k); }, 'main'); b.id = 'take'; return b; };
+
+function cards(box) {
+  if (!S.ready) return;
+  const row = make('div', 'cards');
+  for (const k of S.offer) {
+    const f = FEATS[k], c = make('div', 'card', make('div', 'top', icon(f.icon), make('div', '', make('b', '', f.name), make('br'), tags(f))), make('div', '', f.text), vs(k));
+    c.setAttribute('aria-pressed', S.pick === k); c.tabIndex = 0; c.dataset.k = k; c.onclick = () => pick(k); c.onkeydown = (e) => { if (e.key === 'Enter') pick(k); };
+    row.append(c);
+  }
+  const acts = make('div', 'acts', btn('Other three · 500 gold', () => { offer(); S.pick = null; restart(); draw(); }), btn('Decide later', () => { S.pick = null; restart(); $('#choose').replaceChildren(); }));
+  if (S.pick) acts.append(takeButton(S.pick));
+  box.append(row, acts);
+}
+function tree(box) {
+  const wrap = make('div', 'tree');
+  for (const col of COLS) {
+    const c = make('div', 'col', make('h3', '', col));
+    Object.keys(FEATS).filter((k) => FEATS[k].col === col).forEach((k, i) => {
+      const f = FEATS[k];
+      if (i) c.append(make('div', 'link' + (f.needs ? '' : ' free')));
+      const n = btn('', () => pick(k), 'node' + (S.taken.has(k) ? ' taken' : isOpen(k) ? '' : ' locked'));
+      n.append(icon(f.icon), make('span', '', f.name + (S.taken.has(k) ? ' ✓' : '')));
+      n.dataset.k = k; n.setAttribute('aria-pressed', S.pick === k); c.append(n);
+    });
+    wrap.append(c);
+  }
+  const d = make('div', 'detail');
+  if (S.pick) {
+    const f = FEATS[S.pick];
+    d.append(make('b', '', f.name), tags(f), make('div', '', f.text));
+    if (S.taken.has(S.pick)) d.append(make('div', 'vs', 'Already learned.'));
+    else { d.append(vs(S.pick)); if (!isOpen(S.pick)) d.append(make('div', 'vs', `Locked: learn ${FEATS[f.needs].name} first.`)); else if (S.ready) d.append(takeButton(S.pick)); else d.append(make('div', 'vs', 'Next feat at level ' + (S.level + 3) + '.')); }
+  } else d.append(make('b', '', S.ready ? 'Pick one feat' : 'Your feats'), make('div', 'vs', 'Gold border: learned. Faded: needs the feat above it. Click any to see it fight.'));
+  wrap.append(d); box.append(wrap);
+}
+function onField() {
+  const stage = $('#stage');
+  if (!S.ready) return;
+  S.offer.forEach((k, i) => {
+    const b = btn('', () => pick(k), 'pop'); b.append(icon(FEATS[k].icon)); b.title = FEATS[k].name; b.dataset.k = k; b.setAttribute('aria-label', FEATS[k].name); b.setAttribute('aria-pressed', S.pick === k);
+    b.style.left = `${((G[0].x + (i === 1 ? 108 : 92)) / 640) * 100}%`; b.style.top = `${((G[0].y - 172 + i * 46) / 360) * 100}%`;
+    stage.append(b);
+  });
+  if (S.pick) { const f = FEATS[S.pick]; stage.append(make('div', 'tip', make('b', '', f.name), tags(f), make('div', '', f.text), vs(S.pick), takeButton(S.pick))); }
+}
+
+function draw() {
+  document.querySelectorAll('header [data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === S.v));
+  $('#foes').replaceChildren(...FOES.map((f, i) => { const b = btn(`${f.name.split(' ')[1]} AC ${f.ac}`, () => { S.foe = i; restart(); draw(); }); b.setAttribute('aria-pressed', i === S.foe); b.style.marginRight = '4px'; return b; }));
+  $('#lv').textContent = `level ${S.level} · Stackbreaker`;
+  $('#have').replaceChildren(...[...S.taken].map((k) => { const c = icon(FEATS[k].icon); c.title = `${FEATS[k].name}: ${FEATS[k].text}`; return c; }));
+  const stances = [...S.taken].filter((k) => FEATS[k].stance);
+  $('#stances').replaceChildren(...(stances.length ? [null, ...stances].map((k) => { const b = btn(k ? FEATS[k].name : 'Normal', () => { S.stance = k; S.pick = null; restart(); draw(); }); b.setAttribute('aria-pressed', stanceNow() === k); b.style.marginRight = '4px'; return b; }) : []));
+  $('#now').textContent = `${perTurn(S.taken, stanceNow(), foe().ac).toFixed(1)} damage a turn`;
+  $('#ready').hidden = !S.ready;
+  document.querySelectorAll('.pop, .tip').forEach((n) => n.remove());
+  const box = $('#choose'); box.replaceChildren();
+  if (S.v === 'a') cards(box); else if (S.v === 'b') tree(box); else onField();
+}
+
+document.querySelectorAll('header [data-v]').forEach((b) => (b.onclick = () => { S.v = b.dataset.v; S.pick = null; restart(); draw(); }));
+$('#replay').onclick = levelUp;
+$('#ready').onclick = () => draw();
+if (query.get('pick')) S.pick = query.get('pick');
+restart(); draw();
+let last = performance.now();
+setInterval(() => { const now = performance.now(); step(Math.min(.1, (now - last) / 1000)); last = now; paint(); }, 40);
+</script>
+</body>
+</html>
