@@ -1,11 +1,12 @@
 /**
  * The Hunt on the ghosts page: each tool with an open session has a ghost that fights, one turn at a time.
  * Sessions make it grow (dev/hunt.mjs counts the work); gold buys what it wears. The die can be left out, and
- * the combat log stays shut until it is opened. The strip under a chat in VS Code is the same game, drawn smaller.
+ * the combat log shows its last two lines until it is opened. The strip under a chat in VS Code is the same game, drawn smaller.
  *
  * Several pages may show the Hunt at once. One of them leads (dev/hunt.mjs says which): only its game is kept, and the
  * others follow it.
  */
+import { isDay, themeButton } from '../theme';
 import { button, el, runs, type Tool } from '../common';
 import { colourOf } from '../sprite';
 import { ARM, tint } from './arms';
@@ -38,12 +39,26 @@ type Options = { pick: (key: string) => void; dress: (key: string) => void; say:
 type Planned = { id: string; key: string; title: string; kind: string; lane: string; arch: boolean };
 
 /** The size of the field and where things stand on it: the ground's edge, and the monster's feet. */
+/** On the ghosts page the picture fills the whole window (WIDE × DEEP), and the fight stands in it at OX, OY. */
+let OX = 0, OY = 0, WIDE = 640, DEEP = 360;
 let W = 640, H = 360, FLOOR = 232, FX = 490, FY = 298;
 const ROLLING = 1.2;
 /** Up to this many commits strike one by one when the page comes back; older ones strike together. */
 const REPLAY = 3, SHOWN = 'doppelgeist.hunt.shown', STAND = 'doppelgeist.hunt.houses';
 const PLACES: [number, number][] = [[70, 268], [185, 258], [300, 268], [128, 334], [250, 334]];
 const ZONES: [string, string, string, string][] = [['#1f2b4a', '#2f5a52', '#3f7a52', '#6a4f38'], ['#1b1730', '#33285a', '#46367a', '#3a3350'], ['#2a2140', '#4a3f66', '#55606a', '#4a4438'], ['#3a1a28', '#7a2f2f', '#a8503a', '#3f2a2a']];
+/** The same places by day: clear morning, bright crystals, pale mist, and a warm evening on the fire hills. */
+const DAYS: typeof ZONES = [['#cbe6ea', '#b7d3ae', '#7fb07a', '#dcc89d'], ['#d3e4ea', '#dcc6c4', '#8cc3c6', '#dfcfb6'], ['#dbe3dc', '#c6cbb9', '#98a48e', '#d6cab0'], ['#fbd9b0', '#ecbd96', '#cf9068', '#dfb98f']];
+/** By day everything pales towards the colour of the page around it: the sky at the horizon, the far hills, the name plates. */
+const HAZE = '#fbf3e2', EDGE = '#cbb994', DAY_CLODS = ['#b8a070', '#b9a588', '#b0a283', '#bb8c5f'];
+/** Light letters made dark enough to read on that. */
+const inks = new Map<string, string>();
+function inked(c: string): string {
+  const had = inks.get(c); if (had) return had;
+  const hex = c.length === 4 ? c.replace(/[^#]/g, '$&$&') : c, n = c.startsWith('#') ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : (c.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => Number(v) / 255), hi = Math.max(...n), lo = Math.min(...n), l = (hi + lo) / 2, d = hi - lo;
+  const dark = d < 0.02 || l > 0.9 ? INKLINE : `rgb(${n.map((v) => Math.round(255 * (0.29 + ((v - l) / (d / 2)) * 0.29 * Math.min(1, d / (1 - Math.abs(2 * l - 1)))))).join()})`;
+  inks.set(c, dark); return dark;
+}
 /** What flies up from the ground of each place when the monster lands. */
 const CLODS = ['#a9825c', '#8f86c4', '#a39a86', '#c07a5a'];
 const UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
@@ -59,9 +74,12 @@ const WORK = { edit: 'changed files', test: 'passed a check', commit: 'made a co
 export function createHunt(stage: HTMLElement, o: Options) {
   const canvas = el('canvas') as HTMLCanvasElement, g = canvas.getContext('2d')!; canvas.width = W; canvas.height = H; canvas.setAttribute('role', 'img');
   const gold = el('b', 'gold'), purse = el('b', 'wise'), info = el('span', 'info'), show = el('input') as HTMLInputElement; show.type = 'checkbox';
-  const list = el('ol'), log = el('details', 'log', el('summary', '', 'Combat log'), list) as HTMLDetailsElement;
-  const open = button('Gear', () => { const key = tools.some((t) => t.key === selected) ? selected : party()[0]?.key; if (key) o.dress(key); else o.say('There is no ghost to dress yet.'); }), hall = button('Trophies', () => showHall()), bar = el('div', 'bar', gold, purse, info, el('label', '', show, 'Show dice'), hall, open);
-  const small = !!o.small, calm = matchMedia('(prefers-reduced-motion: reduce)').matches; stage.append(el('div', 'field', canvas), ...(small ? [] : [bar, log]));
+  const demo = el('input') as HTMLInputElement, demoLabel = el('label', '', demo, 'Preview special attacks'); demo.type = 'checkbox'; demoLabel.title = 'Every attack is a critical, and each monster in turn shows its special attack. Nothing counts meanwhile.';
+  /** The last two lines of the fight, in a corner of the sky. A click shows the ones before them, and the rolls. */
+  const list = el('ol'), latest = button('', () => { list.hidden = !list.hidden; log.classList.toggle('open', !list.hidden); drawLog(); placeLog(); list.scrollTop = list.scrollHeight; }, 'latest'), log = el('div', 'log', list, latest); list.hidden = true; list.tabIndex = 0;
+  log.onkeydown = (e) => { if (e.key === 'Escape' && !list.hidden) { latest.click(); latest.focus(); } };
+  const open = button('Gear', () => { const key = tools.some((t) => t.key === selected) ? selected : party()[0]?.key; if (key) o.dress(key); else o.say('There is no ghost to dress yet.'); }), hall = button('Trophies', () => showHall()), bar = el('div', 'bar', gold, purse, info, demoLabel, el('label', '', show, 'Show dice'), themeButton(), hall, open);
+  const small = !!o.small, calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const field = el('div', 'field', canvas, ...(small ? [] : [log])); stage.append(field, ...(small ? [] : [bar]));
 
   const fresh = (): Game => ({ money: 0, m: 0, hp: foeAt(0).hp, train: 0, dice: true, gear: {} });
   let game = fresh(), xp: Record<string, number> = {}, tools: Tool[] = [], selected = '', loaded = false, dirty = false, clock = 0, order = 0;
@@ -70,7 +88,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Whose attack hit last, for a sneak attack to follow. */
   let struck = '';
   let floats: { text: string; x: number; y: number; c: string; t: number ; s?: number }[] = [];
-  let lines: { who: string; sum: string; result: string; tone: string }[] = [];
+  let lines: { who: string; sum: string; result: string; tone: string; /** The same in a few words, for the shut log. */ brief: [string, string] }[] = [];
   /** This page, whether it leads, and the last thing that happened which it has shown. */
   const me = Math.random().toString(36).slice(2, 12); let leads = false, shown = Number(localStorage.getItem(SHOWN)) || 0, touched = 0;
   /** What the person did here and is not in the file yet: until it is, no saved game takes the place of this one. */
@@ -133,9 +151,29 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Average damage a second against the monster now. */
   const rate = (): number => { const p = fighters(); return !p.length ? 0 : p.reduce((n, t) => n + perTurn(t), 0) / roundLength(p.length); };
 
-  function note(who: string, sum: string, result: string, tone: string): void { lines.unshift({ who, sum, result, tone }); lines.length = Math.min(lines.length, 60); if (log.open) drawLog(); }
-  function drawLog(): void { list.replaceChildren(...(lines.length ? lines.map((l) => el('li', '', el('b', '', l.who), el('span', '', l.sum), el('em', l.tone, l.result))) : [el('li', '', 'No attack yet.')])); }
-  log.ontoggle = drawLog;
+  function note(who: string, sum: string, result: string, tone: string, brief: [string, string] = [who, result]): void { lines.unshift({ who, sum, result, tone, brief }); lines.length = Math.min(lines.length, 60); if (!small) drawLog(); }
+  /** The newest line is the lowest, as in a chat. */
+  function drawLog(): void {
+    const open = !list.hidden, low = list.scrollHeight - list.scrollTop - list.clientHeight < 30, at = list.scrollTop;
+    const said = (tag: 'li' | 'span', l: (typeof lines)[number]): HTMLElement => el(tag, 'said-in', el('b', '', open ? l.who : l.brief[0]), el('span', '', open ? l.sum : ''), el('em', l.tone, open ? l.result : l.brief[1]));
+    latest.replaceChildren(...(lines.length ? lines.slice(0, 2).reverse().map((l) => said('span', l)) : [el('span', 'said-in', 'No attack yet.')])); latest.setAttribute('aria-expanded', String(open)); latest.title = open ? 'Show only the last two lines' : 'Show the whole combat log';
+    if (open) { list.replaceChildren(...(lines.length > 2 ? lines.slice(2).reverse().map((l) => said('li', l)) : [el('li', '', 'Nothing before this.')])); list.scrollTop = low ? list.scrollHeight : at; }
+  }
+  /** Below the quest's bar, where the two would meet. */
+  function placeLog(): void {
+    const w = field.clientWidth, h = field.clientHeight, scale = Math.min(w / W, h / H), top = h - H * scale, left = (w - W * scale) / 2 + 125 * scale, meets = !!questShown() && !quest(questShown())?.chest && left < 14 + log.offsetWidth && top + 4 * scale < 14 + log.offsetHeight;
+    log.style.top = `${meets ? Math.round(top + 40 * scale) : 14}px`;
+  }
+  if (!small) drawLog();
+
+  // ---- the preview: criticals and special attacks one after the other, and nothing counts ----
+  /** The monster that shows its attack, while the preview is on. */
+  let trial: number | null = null, paused = 0;
+  const front = (): Foe => foeAt(trial ?? game.m);
+  demo.onchange = () => {
+    turn = slammed = null; floats = []; if (demo.checked) { paused = since; since = 0; trial = game.m % DANGERS.length; } else { since = paused; trial = null; }
+    note('Preview', demo.checked ? 'criticals and special attacks, one after the other' : 'over', demo.checked ? 'nothing counts' : 'the fight goes on', 'xp', demo.checked ? ['Preview: all attacks', 'nothing counts'] : ['Preview over', 'the fight goes on']);
+  };
 
   // ---- how a class attacks ----
   const armIn = (key: string): ArmKey => armOf(cls(key) ?? CLASSES[0]!, game.gear[key]?.arm);
@@ -158,8 +196,9 @@ export function createHunt(stage: HTMLElement, o: Options) {
     const t = turn!, w = worn(t.key); t.done = true; dirty = true; struck = t.ok ? t.key : '';
     // A weapon that strikes several times shows a part of the damage for each; it is one roll all the same
     const a = swing(t.key), move = moveOf(t), hits = t.ok && w.w && cls(t.key) && !move ? a.hits : [0], part = (i: number): number => Math.round((t.damage * i) / hits.length);
-    hits.forEach((h, i) => { const d = part(i + 1) - part(i); if (!t.ok || d) float(t.ok ? `-${fmt(d)}` : 'MISS', move && !small ? FX + (foeAt(game.m).boss ? 116 : 96) : FX + t.k * 26 + i * 16, move && !small ? 226 : (small ? FY - 48 : 196) - t.k * 12 - i * 6, t.crit ? '#ffd36b' : t.ok ? '#fff' : '#b7b0d0', move ? move.hit : (h - hits[0]!) / speed(t), t.crit && !small ? 24 : t.crit ? 15 : 11); });
-    note(`${name(t.key)} → ${foeAt(game.m).name}`, `${t.stance ? `${t.stance}${t.of > 1 ? ` ${t.k + 1}/${t.of}` : ''}: ` : ''}${t.again ? 'low roll, rolled again: ' : ''}d20 ${t.roll} ${signed(t.aim)} = ${t.roll + t.aim} vs AC ${t.ac}`, !t.ok ? (t.roll === 1 ? 'natural 1, miss' : 'miss') : `${t.crit ? `NATURAL ${t.roll}` : 'hit'}: ${t.dice}${t.power === 1 ? '' : ` ${times(t.power)}`}${t.cleaving ? ` ${times(1 + CLEAVE_GAIN)} cleave` : ''}${t.effort === 1 ? '' : ` at ${Math.round(t.effort * 100)}%`} = ${fmt(t.damage)} damage`, !t.ok ? 'miss' : t.crit ? 'crit' : 'hit');
+    hits.forEach((h, i) => { const d = part(i + 1) - part(i); if (!t.ok || d) float(t.ok ? `-${fmt(d)}` : 'MISS', move && !small ? FX + (front().boss ? 116 : 96) : FX + t.k * 26 + i * 16, move && !small ? 226 : (small ? FY - 48 : 196) - t.k * 12 - i * 6, t.crit ? '#ffd36b' : t.ok ? '#fff' : '#b7b0d0', move ? move.hit : (h - hits[0]!) / speed(t), t.crit && !small ? 24 : t.crit ? 15 : 11); });
+    if (trial !== null) { t.foe = front(); t.had = t.foe.hp; t.beaten = false; return; }
+    note(`${name(t.key)} → ${foeAt(game.m).name}`, `${t.stance ? `${t.stance}${t.of > 1 ? ` ${t.k + 1}/${t.of}` : ''}: ` : ''}${t.again ? 'low roll, rolled again: ' : ''}d20 ${t.roll} ${signed(t.aim)} = ${t.roll + t.aim} vs AC ${t.ac}`, !t.ok ? (t.roll === 1 ? 'natural 1, miss' : 'miss') : `${t.crit ? `NATURAL ${t.roll}` : 'hit'}: ${t.dice}${t.power === 1 ? '' : ` ${times(t.power)}`}${t.cleaving ? ` ${times(1 + CLEAVE_GAIN)} cleave` : ''}${t.effort === 1 ? '' : ` at ${Math.round(t.effort * 100)}%`} = ${fmt(t.damage)} damage`, !t.ok ? 'miss' : t.crit ? 'crit' : 'hit', [`${name(t.key)} ${t.crit ? 'hits critically' : t.ok ? 'hits' : 'attacks'}`, t.ok ? `${fmt(t.damage)} damage` : 'miss']);
     const at = game.m; t.foe = foeAt(at); t.had = game.hp; hurt(t.key, t.damage, has(w, 'cleave'), move?.hit); t.beaten = game.m > at;
   }
   /** Damage past the last of a monster's health earns nothing and is lost, unless it goes on to the next. */
@@ -170,7 +209,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
       game.money += goldFor(dealt, foe.hp) * (has(w, 'treasure') ? 1 + TREASURE_GAIN : 1) * (1 + helps(key, 'coin') / 100); game.hp -= dealt; left -= dealt;
       if (game.hp <= 0) {
         game.money += bounty(foe.hp); game.m++; game.hp = foeAt(game.m).hp; for (const l of Object.values(game.life ?? {})) if (!l.down) l.h = Math.min(1, l.h + REST); float(`+${fmt(bounty(foe.hp))} gold`, FX - 20, small ? FY - 80 : 140, '#ffd36b', late);
-        note('Party', `${foe.name} is beaten`, `bounty ${fmt(bounty(foe.hp))} gold`, 'crit'); o.say(`${foe.name} is beaten! Next: ${foeAt(game.m).name}`);
+        note('Party', `${foe.name} is beaten`, `bounty ${fmt(bounty(foe.hp))} gold`, 'crit', [`${foe.name} is beaten`, `+${fmt(bounty(foe.hp))} gold`]); o.say(`${foe.name} is beaten! Next: ${foeAt(game.m).name}`);
       }
       if (!on) break;
     }
@@ -183,7 +222,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   let landed: { n: number; tool: string }[] = [];
   function strikeStep(dt: number): boolean {
     const s = strikes[0]; if (!s) return false; if (!s.t) { back(s.key, 'its commit brought it back'); s.foe = foeAt(game.m); const q = quest(s.key); s.boss = !!q && !q.chest && s.ns.at(-1)! > q.since; } s.t += dt;
-    if (!s.done && s.t >= LAND) { s.done = true; const at = game.m, would = strikeNow(s.key, s.ns.length); s.damage = deal(s.key, s.ns); if (!s.damage) { s.damage = would; landed.push(...s.ns.map((n) => ({ n, tool: s.key }))); } s.beaten = game.m > at; if (s.boss) { float(`-${fmt(s.damage)}`, FX, small ? FY - 48 : 196, '#d5fff6'); o.changed(); } note(`${name(s.key)} → ${s.foe.name}`, `Commit Strike${s.text ? `: “${s.text}”` : ''}`, `${fmt(s.damage)} damage`, 'crit'); }
+    if (!s.done && s.t >= LAND) { s.done = true; const at = game.m, would = strikeNow(s.key, s.ns.length); s.damage = deal(s.key, s.ns); if (!s.damage) { s.damage = would; landed.push(...s.ns.map((n) => ({ n, tool: s.key }))); } s.beaten = game.m > at; if (s.boss) { float(`-${fmt(s.damage)}`, FX, small ? FY - 48 : 196, '#d5fff6'); o.changed(); } note(`${name(s.key)} → ${s.foe.name}`, `Commit Strike${s.text ? `: “${s.text}”` : ''}`, `${fmt(s.damage)} damage`, 'crit', [`${name(s.key)}: Commit Strike`, `${fmt(s.damage)} damage`]); }
     if (s.t >= OVER) strikes.shift(); return true;
   }
   /** New commits: the last few strike one by one, those before them together. */
@@ -199,19 +238,19 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const threw = new Map<string, number>(), fell = new Map<string, number>(), rose = new Map<string, number>();
   function back(key: string, why: string): void { if (!down(key)) return; game.life![key] = { h: 1 }; rose.set(key, clock); fell.delete(key); dirty = true; note(name(key), why, 'back in the fight', 'xp'); }
   function startSlam(): void {
-    since = 0; turn = null; const foe = foeAt(game.m), danger = Math.random() < dangerOdds(game.m, foe.boss) ? DANGERS[foe.art] : undefined, when = (x: number): number => (danger ? danger.at(Math.max(0, Math.min(1, (FX - x) / FX))) : reaches(x, FX));
-    slammed = { t: 0, foe: foe.name, ...(danger ? { danger } : {}), hits: party().filter((t) => !down(t.key)).map((t) => ({ ...blow(game.m, foe.boss, guard(t.key), most(t.key), Math.random, !!danger), key: t.key, at: when(spot(t.key)[0]), done: false })) };
+    since = 0; turn = null; const foe = front(), danger = trial !== null || Math.random() < dangerOdds(game.m, foe.boss) ? DANGERS[foe.art] : undefined, when = (x: number): number => (danger ? danger.at(Math.max(0, Math.min(1, (FX - x) / FX))) : reaches(x, FX));
+    slammed = { t: 0, foe: foe.name, ...(danger ? { danger } : {}), hits: party().filter((t) => !down(t.key)).map((t) => ({ ...blow(trial ?? game.m, foe.boss, guard(t.key), most(t.key), Math.random, !!danger), key: t.key, at: when(spot(t.key)[0]), done: false })) };
   }
   function slamStep(dt: number): boolean {
     const s = slammed; if (!s) return false; s.t += dt;
     for (const h of s.hits) if (!h.done && s.t >= h.at) {
-      h.done = true; const asleep = mood(h.key) === 'sleeps', [x, y] = spot(h.key), seen = onField().some((t) => t.key === h.key); dirty = true; if (down(h.key)) continue;
-      const dead = h.ok && wound(life(h.key), h.damage / most(h.key), asleep); if (h.ok) threw.set(h.key, clock); if (dead) { fell.set(h.key, clock); rose.delete(h.key); }
+      h.done = true; const asleep = mood(h.key) === 'sleeps', [x, y] = spot(h.key), seen = onField().some((t) => t.key === h.key); if (down(h.key)) continue; dirty = true;
+      const dead = trial === null && h.ok && wound(life(h.key), h.damage / most(h.key), asleep); if (h.ok) threw.set(h.key, clock); if (dead) { fell.set(h.key, clock); rose.delete(h.key); }
       if (seen) float(h.ok ? `-${asleep ? Math.ceil(h.damage / 2) : h.damage}` : 'BLOCKED', x, y - (small ? 60 : 102), h.ok ? '#ff8a7a' : '#d5dcff');
-      note(`${s.foe}${s.danger ? `, ${s.danger.name}` : ''} → ${name(h.key)}`, `d20 ${h.roll} ${signed(h.aim)} = ${h.roll + h.aim} vs AC ${h.ac}`, h.ok ? `${h.crit ? 'NATURAL 20' : 'hit'}: ${asleep ? `${Math.ceil(h.damage / 2)} damage, it sleeps` : `${h.damage} damage`}${dead ? ', and it is down' : ''}` : 'blocked', h.ok ? 'miss' : 'hit');
+      if (trial === null) note(`${s.foe}${s.danger ? `, ${s.danger.name}` : ''} → ${name(h.key)}`, `d20 ${h.roll} ${signed(h.aim)} = ${h.roll + h.aim} vs AC ${h.ac}`, h.ok ? `${h.crit ? 'NATURAL 20' : 'hit'}: ${asleep ? `${Math.ceil(h.damage / 2)} damage, it sleeps` : `${h.damage} damage`}${dead ? ', and it is down' : ''}` : 'blocked', h.ok ? 'hurt' : 'miss', [`${s.danger?.name ?? s.foe} ${dead ? 'beats' : h.ok ? 'hits' : 'misses'} ${name(h.key)}`, h.ok ? `−${asleep ? Math.ceil(h.damage / 2) : h.damage}` : 'blocked']);
       if (dead && !small) o.say(`${name(h.key)} is down. ${mood(h.key) === 'works' ? 'Its working session brings it back soon' : 'A working session brings it back faster'}`);
     }
-    if (s.t >= (s.danger ? SPENT : SLAMMED)) slammed = null; return true;
+    if (s.t >= (s.danger ? SPENT : SLAMMED)) { slammed = null; if (trial !== null) trial = (trial + 1) % DANGERS.length; } return true;
   }
   /** Everybody heals, and those who are down come nearer to being back. */
   function rest(dt: number): void { for (const [key, l] of Object.entries(game.life ?? {})) { const t = tools.find((x) => x.key === key); if (!t) continue; const was = !!l.down; mend(l, dt, mood(key), working(t)); if (was && !l.down) { rose.set(key, clock); fell.delete(key); note(t.name, 'resurrected', 'back in the fight', 'xp'); } } }
@@ -229,22 +268,22 @@ export function createHunt(stage: HTMLElement, o: Options) {
   function next(late: number): void {
     const p = fighters(); if (!p.length) { turn = null; return; }
     const again = turn && turn.k + 1 < turn.of ? p.find((x) => x.key === turn!.key) : undefined, k = again ? turn!.k + 1 : 0;
-    const t = again ?? p[order++ % p.length]!, foe = foeAt(game.m), w = worn(t.key), f = style(t.key);
+    const t = again ?? p[order++ % p.length]!, foe = front(), first = trial === null ? Math.random : ((n) => () => (n++ ? Math.random() : 0.999))(0), w = worn(t.key), f = style(t.key);
     const sneaks = !k && has(w, 'sneak') && !!struck && struck !== t.key, slot = roundLength(p.length) / p.length / f.strikes;
     const cleaving = has(w, 'cleave') && game.hp < foe.hp / 2;
-    turn = { ...attack(w, game.train, foe.ac, effort(t) * power(t.key) * f.part * (cleaving ? 1 + CLEAVE_GAIN : 1), Math.random, { ...f.mods, extra: sneaks ? SNEAK_DICE : 0 }), key: t.key, t: late, done: false, ac: foe.ac, effort: effort(t), power: power(t.key), rolling: Math.min(ROLLING, slot * 0.6), k, of: f.strikes, stance: stanceOf(w)?.name ?? '', cleaving };
+    turn = { ...attack(w, game.train, foe.ac, effort(t) * power(t.key) * f.part * (cleaving ? 1 + CLEAVE_GAIN : 1), first, { ...f.mods, extra: sneaks ? SNEAK_DICE : 0 }), key: t.key, t: late, done: false, ac: foe.ac, effort: effort(t), power: power(t.key), rolling: Math.min(ROLLING, slot * 0.6), k, of: f.strikes, stance: stanceOf(w)?.name ?? '', cleaving };
   }
   function step(dt: number): void {
     clock += dt; if (sinking && (sinking.t += dt) > 1.4) sinking = null; for (const f of floats) f.t -= dt; floats = floats.filter((f) => f.t > 0);
     rest(dt); if (strikeStep(dt) || slamStep(dt)) return; // Everybody stops to look
-    if (fighters().length) since += dt;
+    if (fighters().length || trial !== null) since += dt; if (trial !== null && !fighters().length && since > 1) { startSlam(); return; }
     if (turn && !fighters().some((t) => t.key === turn!.key)) turn = null;
     if (!turn) next(0); if (!turn) return;
     turn.t += dt;
     for (let n = 0; n < 20 && turn; n++) {
       if (!turn.done && turn.t >= turn.rolling) land();
       const slot = roundLength(fighters().length) / fighters().length / turn.of, length = turn.done && moveOf(turn) ? Math.max(slot, turn.rolling + CRIT) : slot; if (turn.t < length) break;
-      if (since >= BLOW_EVERY && turn.k + 1 >= turn.of) { startSlam(); return; }
+      if ((trial !== null || since >= BLOW_EVERY) && turn.k + 1 >= turn.of) { startSlam(); return; }
       next(turn.t - length);
     }
   }
@@ -252,30 +291,43 @@ export function createHunt(stage: HTMLElement, o: Options) {
   // ---- drawing ----
   const rect = (x: number, y: number, w: number, h: number, c: string): void => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const put = (img: HTMLCanvasElement, x: number, y: number, s: number): void => { g.drawImage(img, Math.round(x - (img.width * s) / 2), y - img.height * s, img.width * s, img.height * s); };
-  const write = (text: string, x: number, y: number, c: string, size = 11): void => { g.font = `bold ${size}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = INKLINE; g.fillText(text, x + 1, y + 1); g.fillStyle = c; g.fillText(text, x, y); };
+  const write = (text: string, x: number, y: number, c: string, size = 11): void => {
+    const sun = byDay() && size < 16; g.font = `bold ${size}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = sun ? HAZE : INKLINE; // The big shouts stay bright, by day too
+    if (byDay() && c !== INKLINE) for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1]] as const) g.fillText(text, x + a, y + b);
+    if (c !== INKLINE || !sun) g.fillText(text, x + 1, y + 1); g.fillStyle = sun ? inked(c) : c; g.fillText(text, x, y);
+  };
+  /** What a name stands on: dark by night, a small card by day. */
+  const plate = (x: number, y: number, w: number, h: number): void => { if (!byDay()) return rect(x, y, w, h, INKLINE); rect(x, y, w, h, EDGE); rect(x + 1, y + 1, Math.round(w) - 2, h - 2, HAZE); };
+  /** All of the picture, a little more for when it shakes. */
+  const whole = (c: string): void => rect(-OX - 20, -OY - 20, WIDE + 40, DEEP + 40, c);
   /** The place they fight at. `behind` draws what stands between the hills and the trees. */
+  const byDay = isDay, places = (): typeof ZONES => (byDay() ? DAYS : ZONES);
   function scene(zone: number, behind: () => void): void {
-    const [sky, far, near, ground] = ZONES[zone]!;
-    const low = small ? 0.55 : 1, moon = small ? 13 : 22, F = FLOOR; // The strip has little sky, so its hills are lower
-    rect(0, 0, W, H, sky); for (let i = 0; i < W / 10.7; i++) rect((i * i * 41 + i * 97) % W, (i * 53) % Math.round(F * 0.65), 1, 1, i % 9 === Math.floor(clock * 3) % 9 ? '#fff' : '#8a84b8');
-    const mx = small ? W * 0.66 : W - 80; ell(g, mx, small ? 24 : 50, moon, moon, zone === 3 ? '#ff9a5a' : '#f6ecc4'); ell(g, mx - (small ? 4 : 8), small ? 20 : 44, moon / 4.4, moon / 5.5, 'rgba(0,0,0,.08)');
-    for (let i = 0; i < W / 80; i++) ell(g, i * 100, F, 80, (60 + ((i * 37) % 40)) * low, far);
+    const [sky, far, near, ground] = places()[zone]!, sun = byDay();
+    const low = small ? 0.55 : 1, moon = small ? 13 : 22, F = FLOOR, L = -OX, R = WIDE - OX, top = -OY, end = DEEP - OY, span = R - L; // The strip has little sky, so its hills are lower
+    const each = (gap: number, far: number, f: (i: number, x: number) => void): void => { for (let i = Math.floor((L - far) / gap); i * gap < R + far; i++) f(Math.abs(i), i * gap); };
+    whole(sky); if (sun) for (let i = 1; i < 12; i++) rect(L, top + ((F - top) * i) / 12, span, (F - top) / 12 + 1, `color-mix(in srgb, ${HAZE} ${Math.round((100 * i) / 11)}%, ${sky})`);
+    if (sun) for (let i = 0; i < span / 150; i++) { const x = L + ((i * 190 + clock * 2.5) % (span + 120)) - 60, y = 26 + ((i * 47) % 78) - ((i * 37) % 100) * 0.007 * OY; for (const [a, b, w] of [[0, 0, 34], [-14, 4, 22], [16, 5, 24], [4, -7, 18]] as const) ell(g, x + a, y + b, w, 8, 'rgba(255,255,255,.75)'); }
+    else for (let i = 0; i < span / 10.7; i++) rect(L + ((i * i * 41 + i * 97) % span), top + ((i * 53) % Math.round(F * 0.65 - top)), 1, 1, i % 9 === Math.floor(clock * 3) % 9 ? '#fff' : '#8a84b8');
+    const mx = small ? W * 0.66 : W - 80; if (sun) ell(g, mx, small ? 24 : 50, moon * 1.45, moon * 1.45, 'rgba(255,244,214,.6)'); ell(g, mx, small ? 24 : 50, moon, moon, sun ? (zone === 3 ? '#f9ad72' : '#ffdc8c') : zone === 3 ? '#ff9a5a' : '#f6ecc4'); ell(g, mx - (small ? 4 : 8), small ? 20 : 44, moon / 4.4, moon / 5.5, 'rgba(0,0,0,.08)');
+    if (sun) each(150, 160, (i, x) => ell(g, x + 40, F, 120, (92 + ((i * 53) % 34)) * low, `color-mix(in srgb, ${HAZE} 62%, ${far})`));
+    each(100, 80, (i, x) => ell(g, x, F, 80, (60 + ((i * 37) % 40)) * low, far));
     behind();
-    for (let i = 0; i < W / 72; i++) {
-      const x = (i * 86 + 20) % W, h = (60 + ((i * 29) % 50)) * (small ? 0.75 : 1);
+    each(86, 110, (i, at) => {
+      const x = at + 20, h = (60 + ((i * 29) % 50)) * (small ? 0.75 : 1);
       if (zone === 0) { for (let j = 0; j < 4; j++) for (let k = 0; k < 14; k++) rect(x - k * (1 + j * 0.4), F - h + j * 16 + k, k * (2 + j * 0.8) + 2, 1, near); rect(x - 2, F - 18, 6, 24, '#4a382c'); }
-      else if (zone === 1) { for (let k = 0; k < h * 0.6; k++) rect(x - k / 6, F - h * 0.6 + k, k / 3 + 2, 1, i % 2 ? '#6fd8e8' : '#b98bff'); }
+      else if (zone === 1) { for (let k = 0; k < h * 0.6; k++) rect(x - k / 6, F - h * 0.6 + k, k / 3 + 2, 1, i % 2 ? (sun ? near : '#6fd8e8') : sun ? '#c4a6cd' : '#b98bff'); }
       else if (zone === 2) { ell(g, x, F - 10, 11, 12, near); rect(x - 11, F - 10, 23, 16, near); rect(x - 2, F - 16, 4, 14, far); rect(x - 6, F - 12, 12, 3, far); }
       else { for (let k = 0; k < h; k++) rect(x - k * 0.7, F - h + k, k * 1.4 + 4, 1, near); rect(x - 2, F - h - 2, 8, 6, '#ffb02e'); }
-    }
-    rect(0, F, W, H - F, ground); rect(0, F, W, 5, zone === 0 ? '#6cc256' : far); for (let i = 0; i < W / 4.6; i++) rect((i * i * 31 + i * 83) % W, F + 8 + ((i * 47) % (H - F - 8)), 3, 2, 'rgba(0,0,0,.18)');
+    });
+    rect(L, F, span, end - F, ground); rect(L, F, span, 5, zone === 0 ? (sun ? '#9cc48b' : '#6cc256') : far); for (let i = 0; i < span / 4; i++) rect(L + ((i * i * 31 + i * 83) % span), F + 8 + ((i * 47) % (end - F - 8)), 3, 2, sun ? 'rgba(110,80,40,.16)' : 'rgba(0,0,0,.18)');
   }
   /** Where the quest's boss stands: far behind the monster, with its feet below the ridge. */
   const BX = (): number => (small ? FX - 96 : 345), bossSize = (): number => (small ? (H < 190 ? 2 : 3) : 4), SINK = 24, CHEST = (): number => (small ? FX - 96 : 602);
   function boss(key: string, s: Strike | undefined): void {
     const q = quest(key); if (!q || (q.chest && sinking?.key !== key)) return;
     const size = bossSize(), x = BX(), img = monster(q.art, Math.floor(clock * 1.6) % 2, size), low = sinking?.key === key ? sinking.t / 1.4 : 0, [wide, tall] = s?.done ? squash(s.t, false) : [1, 1], y = FLOOR + SINK * (small ? 0.5 : 1) + low * img.height;
-    g.save(); g.beginPath(); g.rect(0, 0, W, FLOOR); g.clip();
+    g.save(); g.beginPath(); g.rect(-OX, -OY, WIDE, FLOOR + OY); g.clip();
     for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8 + clock * 0.5; rect(x + Math.cos(a) * 25 * size, y - 22 * size + Math.sin(a) * 22 * size, size > 3 ? 4 : 2, size > 3 ? 4 : 2, k % 2 ? '#ffd36b' : '#fff3c4'); }
     if (q.hue) g.filter = `hue-rotate(${q.hue}deg)`; g.drawImage(img, Math.round(x - (img.width * wide) / 2), Math.round(y - img.height * tall), Math.round(img.width * wide), Math.round(img.height * tall)); g.restore();
   }
@@ -286,10 +338,11 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (!quiet) { write((text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text) + end, x, small ? 20 : 18, done ? '#ffd36b' : '#ffe9b8', small ? 10 : 13); }
   }
   function paint(): void {
-    const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, fin = finishing(), ends = fin?.t.beaten ? fin.t.foe : undefined, foe = flat && flat.t < GONE ? flat.foe : ends ?? foeAt(game.m), sizeOf = (boss: boolean): number => (boss ? 4 : 3) - (small ? (H < 200 && boss ? 2 : 1) : 0), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), zone = Math.floor(((flat && flat.t < GONE && flat.beaten) || ends ? game.m - 1 : game.m) / 6) % ZONES.length;
+    g.setTransform(1, 0, 0, 1, OX, OY);
+    const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, fin = finishing(), ends = fin?.t.beaten ? fin.t.foe : undefined, foe = flat && flat.t < GONE ? flat.foe : ends ?? front(), sizeOf = (boss: boolean): number => (boss ? 4 : 3) - (small ? (H < 200 && boss ? 2 : 1) : 0), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), zone = Math.floor(((flat && flat.t < GONE && flat.beaten) || ends ? game.m - 1 : s ? game.m : trial ?? game.m) / 6) % ZONES.length;
     const striker = s && tools.find((t) => t.key === s.key), at = s ? spot(s.key) : null;
     const look: Look | null = s && at ? { t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, ...(s.boss ? { to: [BX(), FLOOR] as [number, number], tall: 43 * bossSize() - SINK * (small ? 0.5 : 1), damage: `-${WORN_BY.commit * s.ns.length}`, mark: (small ? [BX(), 58] : [BX() - 104, 140]) as [number, number] } : { to: [FX, FY - 6] as [number, number], tall: 43 * sizeOf(s.foe.boss), damage: `-${fmt(s.damage)}` }) } : null;
-    scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (game.village && !small && (zone === 0 || homes.some((h) => h < 1))) village(g, FLOOR, homes, clock); if (look) dim(g, look); if (slammed?.danger && !s) { g.globalAlpha = gloom(slammed.t); rect(0, 0, W, H, DARK); g.globalAlpha = 1; } const veil = !s && slammed?.danger?.veil?.(slammed.t); if (fin) { g.globalAlpha = dusk(fin.k); rect(0, 0, W, H, DARK); g.globalAlpha = 1; } const dark = look ? dimmed(look.t) : fin ? dusk(fin.k) : slammed?.danger && !s ? gloom(slammed.t) : 0; const sky = dark ? `color-mix(in srgb, ${DARK} ${Math.round(100 * dark)}%, ${ZONES[zone]![0]})` : ZONES[zone]![0]; stage.style.background = veil ? `color-mix(in srgb, ${veil[0]} ${(100 * veil[1]).toFixed(1)}%, ${sky})` : sky;
+    scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (game.village && !small && (zone === 0 || homes.some((h) => h < 1))) village(g, FLOOR, homes, clock); if (look) dim(g, look); if (slammed?.danger && !s) { g.globalAlpha = gloom(slammed.t); whole(DARK); g.globalAlpha = 1; } const veil = !s && slammed?.danger?.veil?.(slammed.t); if (fin) { g.globalAlpha = dusk(fin.k); whole(DARK); g.globalAlpha = 1; } const dark = look ? dimmed(look.t) : fin ? dusk(fin.k) : slammed?.danger && !s ? gloom(slammed.t) : 0; const shaded = (c: string): string => { const d = dark ? `color-mix(in srgb, ${DARK} ${Math.round(100 * dark)}%, ${c})` : c; return veil ? `color-mix(in srgb, ${veil[0]} ${(100 * veil[1]).toFixed(1)}%, ${d})` : d; }, flash = fin ? (fin.k > fin.move.hit && fin.k < fin.move.hit + 0.09 && !calm ? 'rgb(255,244,210) 18%' : '') : !s && !slammed && turn?.done && turn.crit && turn.t < turn.rolling + 0.15 ? 'rgb(255,230,140) 35%' : '', above = shaded(places()[zone]![0]); if (!small) document.body.classList.toggle('dusk', byDay() && dark > 0.25); stage.style.background = flash ? `color-mix(in srgb, ${flash}, ${above})` : above;
     g.save(); if (s && s.t > LAND && s.t < LAND + 0.4 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 14 * (LAND + 0.4 - s.t)), Math.round(Math.cos(clock * 80) * 10 * (LAND + 0.4 - s.t)));
     if (slammed?.danger && !s && slammed.t > WIND && slammed.t < WIND + 0.9 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 6 * (WIND + 0.9 - slammed.t)), Math.round(Math.cos(clock * 80) * 7 * (WIND + 0.9 - slammed.t)));
     if (slammed && !slammed.danger && !s && slammed.t > SLAM && slammed.t < SLAM + 0.3 && !calm) g.translate(0, Math.round(Math.sin(clock * 90) * 12 * (SLAM + 0.3 - slammed.t)));
@@ -300,12 +353,12 @@ export function createHunt(stage: HTMLElement, o: Options) {
     ell(g, FX, FY - 6, 20 * size, 4 * size, 'rgba(0,0,0,.3)'); if (flat?.beaten && flat.t < GONE) g.globalAlpha = Math.min(1, (GONE - flat.t) * 4); if (ends) g.globalAlpha = Math.min(1, Math.max(0, (CRIT - 0.1 - fin!.k) * 4)); if (foe.hue || pain?.lit) g.filter = `${foe.hue ? `hue-rotate(${foe.hue}deg)` : ''}${pain?.lit ? ' brightness(2.6) saturate(.4)' : ''}`;
     if (pain?.split) for (const side of [0, 1]) { const half = img.width / 2, gap = Math.round((side ? 1 : -1) * pain.split * part); g.drawImage(img, half * side, 0, half, img.height, Math.round(FX - half + half * side + gap), FY + lift - img.height, half, img.height); }
     else g.drawImage(img, Math.round(FX + push - (img.width * wide) / 2), Math.round(FY + lift + leap - img.height * tall), Math.round(img.width * wide), Math.round(img.height * tall)); g.filter = 'none'; g.globalAlpha = 1;
-    const top = small ? Math.max(18, FY - 43 * size - 12) : foe.boss ? 102 : 108, long = small ? 116 : 200, waits = fin && fin.k < fin.move.hit, hp = waits ? fin.t.had! : ends ? 0 : Math.max(0, game.hp), health = flat?.beaten && flat.t < GONE ? 0 : Math.min(1, hp / foe.hp); // It falls when the blow lands
+    const top = small ? Math.max(18, FY - 43 * size - 12) : foe.boss ? 102 : 108, long = small ? 116 : 200, waits = fin && fin.k < fin.move.hit, hp = waits ? fin.t.had! : ends ? 0 : trial !== null && !s ? foe.hp : Math.max(0, game.hp), health = flat?.beaten && flat.t < GONE ? 0 : Math.min(1, hp / foe.hp); // It falls when the blow lands
     if (quest(quested)?.chest && !sinking) { chest(g, CHEST(), small ? FY + 2 : 348, clock); if (!small) write('Open it!', CHEST(), 298, '#ffe9b8'); }
-    if (!flat || flat.t > OVER - 0.1) { rect(FX - long / 2, top, long, small ? 7 : 10, INKLINE); rect(FX - long / 2 + 2, top + 2, (long - 4) * Math.max(0, health), small ? 3 : 6, foe.boss ? '#ff5a4a' : '#4fd79a'); write(small ? `${foe.name} ${Math.ceil(health * 100)}%` : `${foe.name}  ${fmt(hp)} HP · AC ${foe.ac}`, FX, top - 5, '#fff'); }
+    if (!flat || flat.t > OVER - 0.1) { rect(FX - long / 2, top, long, small ? 7 : 10, INKLINE); rect(FX - long / 2 + 2, top + 2, (long - 4) * Math.max(0, health), small ? 3 : 6, foe.boss ? '#ff5a4a' : '#4fd79a'); const said = small ? `${foe.name} ${Math.ceil(health * 100)}%` : `${foe.name}  ${fmt(hp)} HP · AC ${foe.ac}`; if (byDay()) { g.font = 'bold 11px Consolas, monospace'; const wide = g.measureText(said).width + 10; plate(FX - wide / 2, top - 16, wide, 15); } write(said, FX, top - 5, '#fff'); }
     else if (flat.done) { rect(FX - long / 2, FY + 6, long, 7, INKLINE); rect(FX - long / 2 + 2, FY + 8, (long - 4) * Math.max(0, health), 3, foe.boss ? '#ff5a4a' : '#4fd79a'); }
     if (s && at && striker && !fighting.includes(striker)) { ell(g, at[0], at[1], 20, 5, 'rgba(0,0,0,.3)'); g.globalAlpha = Math.min(1, s.t * 4, (OVER - s.t) * 3); figure(striker, 'plain', s.t < 0.7, at[0], Math.round(at[1] - 2 - jump(s.t)), held(s.key, s.t)); write(striker.name.slice(0, 14), at[0], at[1] + 15, '#fff', 10); g.globalAlpha = 1; }
-    if (hits && !hits.danger) drawWave(g, hits.t, FX, FY, small ? FY - 14 : 262, small ? FY : 334, CLODS[zone]!, small);
+    if (hits && !hits.danger) drawWave(g, hits.t, FX, FY, small ? FY - 14 : 262, small ? FY : 334, (byDay() ? DAY_CLODS : CLODS)[zone]!, small);
     for (const t of [...fighting].sort((a, b) => spot(a.key)[1] - spot(b.key)[1])) {
       const [x, y] = spot(t.key), its = s?.key === t.key ? s : undefined, mine = !s && turn?.key === t.key, swung = its ? its.t < 0.7 || (its.t > LAND && its.t < LAND + 0.5) : !!mine && turn!.done && turn!.t < turn!.rolling + 0.45, weapon = worn(t.key).w, kind = cls(t.key), ta = kind ? (its ? held(t.key, its.t) : mine ? swinging() : -1) : -1, pose = kind && !its && ta >= 0 ? swing(t.key).pose(ta) : null, lunge = pose ? pose.far * Math.max(0, FX - 20 * size - 32 - x) : !kind && swung && !its && weapon !== 4 && weapon !== 6 ? 34 : 0, is = mood(t.key), asleep = is === 'sleeps', gone = down(t.key) && !its, dying = gone ? Math.min(1, (clock - (fell.get(t.key) ?? -9)) / 0.8) : 0, up = clock - (rose.get(t.key) ?? -9);
       ell(g, x, y, 20, 5, 'rgba(0,0,0,.3)'); if (t.key === selected) ell(g, x, y + 1, 26, 7, 'rgba(255,211,107,.55)');
@@ -324,7 +377,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
         ell(g, wx, wy, 7, 7, c[0]!); ell(g, wx, wy, 4, 4, c[1]!); rect(wx - 2, wy - 1, 1, 2, INKLINE); rect(wx + 1, wy - 1, 1, 2, INKLINE);
       });
       const { level: n, xp: have, next: need } = levelOf(xp[t.key] ?? 0), label = `${t.name.slice(0, 14)} Lv${n}${toPick(worn(t.key), n) ? ' ★' : ''}`;
-      g.font = 'bold 10px Consolas, monospace'; const wide = g.measureText(label).width + 8; rect(x - wide / 2, y + 5, wide, 13, INKLINE); write(label, x, y + 15, '#fff', 10);
+      g.font = 'bold 10px Consolas, monospace'; const wide = g.measureText(label).width + 8; plate(x - wide / 2, y + 4, wide, 14); write(label, x, y + 15, '#fff', 10);
       const h = life(t.key).h; rect(x - 25, y + 18, 50, 6, INKLINE); if (h > 0) rect(x - 24, y + 19, Math.max(1, 48 * h), 4, h > 0.5 ? '#4fd79a' : h > 0.25 ? '#ffb02e' : '#ff5a4a');
       if (!small) { rect(x - 25, y + 24, 50, 3, INKLINE); rect(x - 24, y + 24, (48 * have) / need, 2, '#8ab4ff'); }
       // how long a rally lasts, or how long an answer still counts as a quick one
@@ -332,7 +385,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
       if (left > 0) { rect(x - 25, y - (small ? 74 : 94), 50, 5, INKLINE); rect(x - 24, y - (small ? 73 : 93), 48 * Math.min(1, left), 3, hot ? '#ffb04a' : '#ff9a4a'); }
     }
     if (hits?.danger) {
-      const k = hits.t, d = hits.danger; if (veil) { g.globalAlpha = veil[1]; rect(-20, -20, W + 40, H + 40, veil[0]); g.globalAlpha = 1; } d.draw(g, { k, x: FX, y: FY + lift, s: size, to: hits.hits.map((h) => spot(h.key)), w: W, h: H, small }); g.globalAlpha = Math.min(1, k * 5, Math.max(0, (SPENT - k) * 3)); write(d.name, FX, small ? Math.max(16, top - 18) : 78, '#ff8a4a', small ? 15 : 26); g.globalAlpha = 1;
+      const k = hits.t, d = hits.danger; if (veil) { g.globalAlpha = veil[1]; whole(veil[0]); g.globalAlpha = 1; } d.draw(g, { k, x: FX, y: FY + lift, s: size, to: hits.hits.map((h) => spot(h.key)), w: W, h: H, small }); g.globalAlpha = Math.min(1, k * 5, Math.max(0, (SPENT - k) * 3)); write(d.name, FX, small ? Math.max(16, top - 18) : 78, '#ff8a4a', small ? 15 : 26); g.globalAlpha = 1;
     }
     // What flies from a weapon, over everybody
     const by = !s && !slammed && turn && worn(turn.key).w && cls(turn.key) ? turn : null, ta = by ? swinging() : -1;
@@ -344,10 +397,10 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (!fighting.length && !s && small) write('No session is open', (FX - 60) / 2, FY - 30, '#fff', 11);
     if (fin) {
       const { k, move, t } = fin, [x, y] = spot(t.key), colours = tint(worn(t.key).w - 1); move.draw(g, { k, x: FX, y: FY - 6, tall: 43 * size, from: [x + 38, y - 22], w: W, h: H, tint: colours, small, calm }); g.globalAlpha = 1;
-      if (k > move.hit && k < move.hit + 0.09 && !calm) rect(0, 0, W, H, 'rgba(255,244,210,.18)');
+      if (k > move.hit && k < move.hit + 0.09 && !calm) whole('rgba(255,244,210,.18)');
       if (k > move.hit) { const pop = Math.max(0, 0.12 - (k - move.hit)) * 5; g.globalAlpha = Math.min(1, (CRIT - k) * 5); write('CRITICAL!', FX, small ? Math.max(16, top - 18) : 156, '#ffd36b', Math.round((small ? 17 : 30) * (1 + pop))); if (!small) write(move.name, FX, 176, colours[0], 16); g.globalAlpha = 1; }
     } else if (!s && turn?.done && turn.crit && !moveOf(turn) && turn.t < turn.rolling + 0.9) {
-      if (turn.t < turn.rolling + 0.15) rect(0, 0, W, H, 'rgba(255,230,140,.35)');
+      if (turn.t < turn.rolling + 0.15) whole('rgba(255,230,140,.35)');
       for (let k = 0; k < 12; k++) { const a = (k * Math.PI) / 6 + clock * 2; for (let r = small ? 26 : 46; r < (small ? 62 : 100); r += 7) rect(FX + Math.cos(a) * r - 2, (small ? FY - 40 : 240) + Math.sin(a) * r * 0.7 - 2, r < 80 ? 5 : 3, r < 80 ? 5 : 3, k % 2 ? '#ffd36b' : '#fff3c4'); }
       write('CRITICAL!', FX, small ? FY - 62 : 168, '#ffd36b', small ? 17 : 30);
     }
@@ -386,7 +439,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (face && face.c[2] > 0.8) { g.font = 'bold 11px Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = INKLINE; g.fillText(String(t.roll), x + face.c[0] * R * 0.8, y - face.c[1] * R * 0.8 + 4); }
     if (!t.done) return;
     const word = t.crit ? `NAT ${t.roll}` : t.roll === 1 ? 'NAT 1' : t.ok ? 'HIT' : 'MISS', label = `${t.roll}${t.aim < 0 ? '−' : '+'}${Math.abs(t.aim)}=${t.roll + t.aim}  ${word}`;
-    g.font = 'bold 11px Consolas, monospace'; const wide = g.measureText(label).width + 10; rect(x - wide / 2, y - R - 18, wide, 14, INKLINE); write(label, x, y - R - 8, `rgb(${tint.join()})`);
+    g.font = 'bold 11px Consolas, monospace'; const wide = g.measureText(label).width + 10; plate(x - wide / 2, y - R - 18, wide, 14); write(label, x, y - R - 8, `rgb(${tint.join()})`);
   }
 
   // ---- the character: what a ghost wears, and what gold buys it ----
@@ -448,7 +501,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   async function readPlanned(): Promise<void> { if (Date.now() - asked < 20_000) return; asked = Date.now(); try { const a = await (await fetch('api/ghosts/backlog')).json() as { ok: boolean; items?: Planned[] }; if (a.items) { planned = a.items; o.changed(); } } catch { /* asked again later */ } }
   function hunt(key: string, text: string, item?: string): void { if (!text.trim()) return; (document.activeElement as HTMLElement | null)?.blur(); worn(key); (game.quests ??= {})[key] = begin(text, size, MONSTERS, Date.now(), item); draft = ''; loot = null; o.say(`The quest is on: ${quest(key)!.name}`); keepQuest(); }
   async function finish(t: Tool): Promise<void> {
-    const q = quest(t.key); if (!q || q.chest) return; q.chest = Date.now(); sinking = { key: t.key, t: 0 }; note(t.name, `Quest: ${q.name}`, 'finished', 'crit'); keepQuest(); if (!q.item) return;
+    const q = quest(t.key); if (!q || q.chest) return; q.chest = Date.now(); sinking = { key: t.key, t: 0 }; note(t.name, `Quest: ${q.name}`, 'finished', 'crit', [`${t.name}: quest`, 'finished']); keepQuest(); if (!q.item) return;
     try { const a = await (await fetch('api/ghosts/backlog/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: q.item, lane: 'done' }) })).json() as { ok: boolean; hint?: string }; asked = 0; if (!a.ok) o.say(`Its backlog item stays open. ${a.hint ?? ''}`); } catch { o.say('Its backlog item could not be marked as done.'); }
   }
   function lift(t: Tool): void {
@@ -579,11 +632,22 @@ export function createHunt(stage: HTMLElement, o: Options) {
   function fit(): void {
     const r = canvas.getBoundingClientRect(), dots = window.devicePixelRatio || 1, times = Math.max(1, Math.floor(Math.min((r.height * dots) / 170, (r.width * dots) / 260))), w = Math.max(260, Math.round((r.width * dots) / times)), h = Math.max(130, Math.round((r.height * dots) / times));
     if (!r.width || !r.height || (w === canvas.width && h === canvas.height)) return;
-    canvas.width = W = w; canvas.height = H = h; FLOOR = h - 66; FY = h - 24; FX = w - Math.min(150, Math.max(74, Math.round(w * 0.16)));
+    canvas.width = WIDE = W = w; canvas.height = DEEP = H = h; FLOOR = h - 66; FY = h - 24; FX = w - Math.min(150, Math.max(74, Math.round(w * 0.16)));
   }
-  if (small) { fit(); new ResizeObserver(fit).observe(canvas); }
-  canvas.onclick = (e) => {
-    const r = canvas.getBoundingClientRect(), scale = Math.min(r.width / W, r.height / H), x = (e.clientX - r.left - (r.width - W * scale) / 2) / scale, y = (e.clientY - r.top - (r.height - H * scale)) / scale;
+  /** The ghosts page: one picture behind the menu, the bar and the panel. In a narrow window, where things stand under each other, only its own place. */
+  const roomy = matchMedia('(min-width: 861px)');
+  function spread(): void {
+    const r = field.getBoundingClientRect(), k = Math.min(r.width / W, r.height / H); if (!k) return; const one = roomy.matches; document.body.classList.toggle('one-scene', one);
+    const x = (r.left + (r.width - W * k) / 2) / k, y = (r.bottom - H * k) / k, ox = one ? Math.ceil(x) : 0, oy = one ? Math.ceil(y) : 0, w = one ? Math.ceil(innerWidth / k + ox - x) : W, h = one ? Math.ceil(innerHeight / k + oy - y) : H;
+    OX = ox; OY = oy; if (w !== canvas.width || h !== canvas.height) { canvas.width = WIDE = w; canvas.height = DEEP = h; }
+    Object.assign(canvas.style, one ? { left: `${(x - ox) * k}px`, top: `${(y - oy) * k}px`, width: `${w * k}px`, height: `${h * k}px` } : { left: '', top: '', width: '', height: '' });
+  }
+  /** The title bar of the window goes on with the sky. */
+  const crown = (): void => { const m = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'); if (m && document.body.classList.contains('one-scene')) m.content = places()[Math.floor(game.m / 6) % ZONES.length]![0]; };
+  if (!small) window.addEventListener('doppel-theme', crown);
+  if (small) { fit(); new ResizeObserver(fit).observe(canvas); } else { spread(); new ResizeObserver(() => { spread(); paint(); }).observe(field); window.addEventListener('resize', spread); }
+  field.onclick = (e) => {
+    if (log.contains(e.target as Node)) return; const r = field.getBoundingClientRect(), scale = Math.min(r.width / W, r.height / H), x = (e.clientX - r.left - (r.width - W * scale) / 2) / scale, y = (e.clientY - r.top - (r.height - H * scale)) / scale;
     const t = onField().find((n) => { const [a, b] = spot(n.key); return Math.abs(a - x) < 36 && y > b - 70 && y < b + 24; }); if (t) { o.pick(t.key); return; }
     const key = questShown(), bx = BX(); if (key && (y < (small ? 24 : 40) || (Math.abs(x - bx) < 24 * bossSize() && y < FLOOR) || (quest(key)?.chest && Math.abs(x - CHEST()) < 40 && y > FLOOR))) o.quest(key);
   };
@@ -598,16 +662,17 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (document.hidden) return;
     build(Math.min(0.1, (now - drew) / 1000)); drew = now; paint();
     const a = rate(); gold.textContent = `${fmt(game.money)} gold`; purse.textContent = `${wisdom()} Wisdom`;
-    info.textContent = a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}` : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
+    info.textContent = trial !== null ? `Preview · monster ${trial + 1} of ${DANGERS.length} · nothing counts` : a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}` : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
     canvas.setAttribute('aria-label', `${party().map((t) => `${t.name}, level ${level(t.key)}, ${down(t.key) ? 'down' : { works: 'working', waits: 'waiting for you', hangs: 'barely awake', sleeps: 'asleep' }[mood(t.key)]}`).join('; ')} fighting ${foeAt(game.m).name}`);
-    if (filled > 1) { filled = 0; fillShelf(); }
+    if (!small) window.doppelTheme?.place(Math.floor(game.m / 6) % ZONES.length);
+    if (filled > 1) { filled = 0; fillShelf(); if (!small) placeLog(); }
   }, 50);
   void poll();
 
   return {
     take(l: Tool[]): void {
       const old = new Map(tools.flatMap((t) => t.sessions.map((s) => [s.id, s]))), now = Date.now(); tools = l; moods = null;
-      for (const t of l) if (loaded && t.sessions.some((s) => { const was = old.get(s.id); return was && quick(was, s, now); })) { game.rally = { ...Object.fromEntries(Object.entries(game.rally ?? {}).filter(([, until]) => until > now)), [t.key]: now + RALLY + helps(t.key, 'hourglass') * 60_000 }; dirty = true; void persist(); note(t.name, 'Rally: you answered quickly', `damage ${times(RALLY_GAIN)} for ${RALLY / 60_000 + helps(t.key, 'hourglass')} min`, 'crit'); if (!small) o.say(`${t.name} rallies! Double damage for ${RALLY / 60_000 + helps(t.key, 'hourglass')} minutes`); }
+      for (const t of l) if (loaded && t.sessions.some((s) => { const was = old.get(s.id); return was && quick(was, s, now); })) { game.rally = { ...Object.fromEntries(Object.entries(game.rally ?? {}).filter(([, until]) => until > now)), [t.key]: now + RALLY + helps(t.key, 'hourglass') * 60_000 }; dirty = true; void persist(); note(t.name, 'Rally: you answered quickly', `damage ${times(RALLY_GAIN)} for ${RALLY / 60_000 + helps(t.key, 'hourglass')} min`, 'crit', [`${t.name} rallies`, `damage ${times(RALLY_GAIN)}`]); if (!small) o.say(`${t.name} rallies! Double damage for ${RALLY / 60_000 + helps(t.key, 'hourglass')} minutes`); }
     },
     select(key: string): void { if (key !== selected) { seen = {}; looked = ''; changing = false; } selected = key; },
     /** Says when what `character` shows is out of date. */
