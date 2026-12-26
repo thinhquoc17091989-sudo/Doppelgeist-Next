@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offering the note without stacking questions</title>
+<style>
+  :root { --bg: #141d34; --panel: #1b2643; --card: #25324f; --line: #2f3f5f; --rim: #47597d; --text: #f3effa; --muted: #b3abc9; --hot: #ffb27a; --main: #ff9a4d; --main-text: #1b1c20; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 22px; background: var(--bg); color: var(--text); font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 19px; }
+  p { margin: 0; color: var(--muted); }
+  .states { display: grid; grid-template-columns: repeat(2, 560px); gap: 22px; margin-top: 18px; }
+  h2 { margin: 0; font-size: 14px; }
+  .states > div > p { min-height: 42px; margin-bottom: 8px; font-size: 13px; }
+  .frame { display: flex; flex-direction: column; justify-content: flex-end; height: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .said { padding: 0 16px 10px; color: var(--muted); font-size: 13px; }
+  .card { margin: 0 12px 10px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .head b { font-size: 15px; }
+  .dot { flex: 1; color: var(--hot); font-weight: 600; }
+  .quote { margin: 6px 0 10px; padding-left: 11px; border-left: 3px solid var(--line); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .does { display: flex; align-items: center; gap: 10px; }
+  .does .end { margin-left: auto; }
+  button { font: 700 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: transparent; border: 1px solid var(--rim); border-radius: 10px; padding: 8px 15px; cursor: pointer; }
+  button.main { background: var(--main); border-color: var(--main); color: var(--main-text); }
+  button.link { padding: 0; border: 0; border-radius: 0; color: var(--muted); font-weight: 600; text-decoration: underline; }
+  button.small { padding: 4px 10px; }
+  .also { display: flex; justify-content: space-between; gap: 10px; margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .also button { color: var(--hot); }
+  .chip { align-self: flex-end; margin: 0 12px 8px; padding: 3px 12px; border-radius: 20px; font-weight: 600; font-size: 12px; }
+  .write { margin: 0 12px 12px; padding: 12px 14px; border: 2px solid var(--rim); border-radius: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>One card at a time</h1>
+<p>The offer to open the note never adds a second card, and it is asked once.</p>
+<div class="states">
+  <div>
+    <h2>1. Steps found, nothing else waiting</h2>
+    <p>The offer gets the card, the same shape as “Does it work now?”. Press “Not now”.</p>
+    <div class="frame">
+      <div class="said">…Last, upload the file. Publish on Open VSX too.</div>
+      <div class="card" id="offer">
+        <div class="head"><b>Keep these steps in view?</b><span class="dot">● 4 are yours</span></div>
+        <div class="quote">6 steps: fix git.exe, create a publisher account, check the project…</div>
+        <div class="does"><button class="main">Open full screen</button><button id="no">Not now</button><button class="link end">Don’t offer again</button></div>
+      </div>
+      <button class="chip" id="chip" hidden>☰ Steps 1/6</button>
+      <div class="write">Write to this session…</div>
+    </div>
+  </div>
+  <div>
+    <h2>2. After “Not now”</h2>
+    <p>No more asking in this chat. A small button stays, and its count updates quietly.</p>
+    <div class="frame">
+      <div class="said">…I added one more step: check the license file.</div>
+      <button class="chip">☰ Steps 1/7 · 1 new</button>
+      <div class="write">Write to this session…</div>
+    </div>
+  </div>
+  <div>
+    <h2>3. The work finished and there are steps</h2>
+    <p>Still one card. The note is a line at its foot, not a second question.</p>
+    <div class="frame">
+      <div class="said">…The mockup is ready to look at.</div>
+      <div class="card">
+        <div class="head"><b>Does it work now?</b><span class="dot">● Not tested</span><button class="small">Test now</button></div>
+        <div class="quote">ok, like this, when the tool detect in the chat kind of step or…</div>
+        <div class="does"><button class="main">Open it</button><button>It works</button><button>Not right</button><button class="link end">Show 1 file</button></div>
+        <div class="also"><span>☰ 6 steps noted</span><button class="link">Open full screen</button></div>
+      </div>
+      <div class="write">Write to this session…</div>
+    </div>
+  </div>
+  <div>
+    <h2>4. Claude needs an answer first</h2>
+    <p>The most urgent card shows. The others wait their turn as one short line.</p>
+    <div class="frame">
+      <div class="card">
+        <div class="head"><b>Run this command?</b><span class="dot">● Claude is waiting</span></div>
+        <div class="quote">git push origin main</div>
+        <div class="does"><button class="main">Allow</button><button>Deny</button></div>
+        <div class="also"><span>After this: check the result · 6 steps</span><button class="link">Open full screen</button></div>
+      </div>
+      <div class="write">Write to this session…</div>
+    </div>
+  </div>
+</div>
+<script>
+  document.getElementById('no').onclick = () => { document.getElementById('offer').hidden = true; document.getElementById('chip').hidden = false; };
+  document.getElementById('chip').onclick = () => { document.getElementById('offer').hidden = false; document.getElementById('chip').hidden = true; };
+</script>
+</body>
+</html>

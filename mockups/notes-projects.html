@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes from different projects: mockups 8, 9 and 10</title>
+<style>
+  :root { --bg: #141d34; --panel: #1b2643; --bar: #182139; --card: #25324f; --line: #2f3f5f; --rim: #47597d; --text: #f3effa; --muted: #b3abc9; --hot: #ffb27a; --main: #ff9a4d; --main-text: #1b1c20; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 13px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  button, select { font: 600 12px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--card); border: 1px solid var(--rim); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--main); color: var(--main); }
+  header { display: flex; gap: 8px; align-items: center; padding: 8px 14px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  header b { margin-right: 10px; font-size: 14px; }
+  i.g { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 7px 7px 2px 2px; background: var(--c); vertical-align: -2px; margin-right: 6px; }
+  h3 { margin: 14px 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .note { margin-bottom: 8px; padding: 9px 11px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 10px; }
+  .note b { display: block; }
+  .note small { color: var(--muted); }
+  .note .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .note select { padding: 1px 4px; font-weight: 400; }
+
+  .tabs { display: flex; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .list { max-width: 720px; margin: 0 auto; padding: 4px 14px 20px; }
+
+  #v9 { display: flex; min-height: 560px; }
+  .tree { width: 280px; flex: none; padding: 6px 10px; background: var(--panel); border-right: 1px solid var(--line); }
+  .tree summary { padding: 6px 4px; cursor: pointer; font-weight: 600; }
+  .tree button { display: block; width: 100%; margin: 0 0 4px; padding-left: 26px; text-align: left; background: none; border-color: transparent; font-weight: 400; }
+  .open { flex: 1; min-width: 0; padding: 18px 26px; }
+
+  .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 4px 14px 20px; }
+  .col { min-height: 300px; border-radius: 10px; }
+  .col.over { outline: 2px dashed var(--main); }
+  .col .note { cursor: grab; }
+</style>
+</head>
+<body>
+<header><b>Note</b><button data-v="8">8: Project tabs</button><button data-v="9">9: Project tree</button><button data-v="10">10: Column per project</button></header>
+
+<div id="v8"><div class="tabs" id="tabs"></div><div class="list" id="list"></div></div>
+<div id="v9" hidden><div class="tree" id="tree"></div><div class="open" id="open"></div></div>
+<div id="v10" hidden><div class="cols" id="cols"></div></div>
+
+<script>
+  const PROJECTS = { Doppel: '#8fe0c0', Apple: '#ffc59a', Atlassian: '#c3a8ff', General: '#9aa8c4' };
+  const NOTES = [
+    { p: 'Doppel', title: 'Publish the extension', about: '3 steps left for you', today: true },
+    { p: 'Apple', title: 'Why is it level 0?', about: 'XP waits for a commit', today: true },
+    { p: 'Doppel', title: 'The Note window', about: 'Mockups to choose from', today: true },
+    { p: 'Atlassian', title: 'Page layout ideas', about: 'Example note' },
+    { p: 'General', title: 'Things to learn', about: 'Written by you, no project' },
+  ];
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+  const ghost = (p) => `<i class="g" style="--c:${PROJECTS[p]}"></i>`;
+  const of = (p) => NOTES.filter((n) => n.p === p);
+  let only = '', picked = NOTES[0];
+
+  function card(n, move) {
+    const c = el('div', 'note', `<b>${n.title}</b><div class="row"><small>${ghost(n.p)}${n.p} · ${n.about}</small></div>`); c.style.setProperty('--c', PROJECTS[n.p]);
+    if (move) { const s = el('select'); s.ariaLabel = `Project of ${n.title}`; for (const p of Object.keys(PROJECTS)) s.add(new Option(p, p, false, p === n.p)); s.onchange = () => { n.p = s.value; draw(); }; c.lastChild.append(s); }
+    return c;
+  }
+  function draw() {
+    // 8: tabs, as on the Backlog page
+    $('tabs').replaceChildren(...['', ...Object.keys(PROJECTS)].map((p) => { const b = el('button', '', p ? `${ghost(p)}${p} ${of(p).length}` : `All projects ${NOTES.length}`); b.setAttribute('aria-pressed', String(only === p)); b.onclick = () => { only = p; draw(); }; return b; }));
+    const shown = NOTES.filter((n) => !only || n.p === only);
+    $('list').replaceChildren(...[['Today', true], ['Earlier', false]].flatMap(([head, t]) => { const l = shown.filter((n) => !!n.today === t); return l.length ? [el('h3', '', head), ...l.map((n) => card(n, true))] : []; }));
+    // 9: a folder for each project
+    $('tree').replaceChildren(...Object.keys(PROJECTS).map((p) => { const d = el('details', '', `<summary>${ghost(p)}${p} (${of(p).length})</summary>`); d.open = true; d.append(...of(p).map((n) => { const b = el('button', '', n.title); b.setAttribute('aria-pressed', String(picked === n)); b.onclick = () => { picked = n; draw(); }; return b; })); return d; }));
+    $('open').replaceChildren(el('h3', '', `${picked.p} › ${picked.title}`), card(picked, true));
+    // 10: side by side, moved by dragging
+    $('cols').replaceChildren(...Object.keys(PROJECTS).map((p) => {
+      const col = el('div', 'col', `<h3>${ghost(p)}${p}</h3>`);
+      col.ondragover = (e) => { e.preventDefault(); col.classList.add('over'); }; col.ondragleave = () => col.classList.remove('over');
+      col.ondrop = (e) => { e.preventDefault(); const n = NOTES[e.dataTransfer.getData('text/plain')]; if (n) { n.p = p; draw(); } };
+      col.append(...of(p).map((n) => { const c = card(n); c.draggable = true; c.ondragstart = (e) => e.dataTransfer.setData('text/plain', NOTES.indexOf(n)); return c; })); return col;
+    }));
+  }
+  const show = (v) => { for (const n of ['8', '9', '10']) $(`v${n}`).hidden = n !== v; for (const b of document.querySelectorAll('header button')) b.setAttribute('aria-pressed', String(b.dataset.v === v)); };
+  for (const b of document.querySelectorAll('header button')) b.onclick = () => show(b.dataset.v);
+  draw(); show(['8', '9', '10'].includes(location.hash.slice(1)) ? location.hash.slice(1) : '8');
+</script>
+</body>
+</html>

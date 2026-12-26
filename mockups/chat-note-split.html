@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat and note, full screen: mockups 12, 13 and 14</title>
+<style>
+  :root { --bg: #141d34; --panel: #1b2643; --bar: #182139; --card: #25324f; --line: #2f3f5f; --rim: #47597d; --text: #f3effa; --muted: #b3abc9; --main: #ff9a4d; --main-text: #1b1c20; --ask: #42293a; --paper: #f6efdc; --rule: #ded2b4; --ink: #2c2438; --faded: #6f6478; --pen: #3f46a8; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  button { font: 600 12px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--card); border: 1px solid var(--rim); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+  button.main, button[aria-pressed="true"] { background: var(--main); border-color: var(--main); color: var(--main-text); }
+  header { display: flex; align-items: center; gap: 8px; padding: 7px 14px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  header span { flex: 1; color: var(--muted); text-align: right; }
+  .stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
+
+  .chat { position: relative; display: flex; flex-direction: column; flex: 0 1 620px; min-width: 0; background: var(--panel); border-inline: 1px solid var(--line); }
+  .top { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .top b { flex: 1; }
+  .msgs { flex: 1; overflow-y: auto; padding: 14px 18px; }
+  .msg { margin-bottom: 12px; padding: 8px 11px; border-radius: 10px; border: 1px solid transparent; }
+  .msg.me { margin-left: 70px; background: var(--card); }
+  .msg.flash { background: var(--ask); border-color: var(--main); }
+  .write { margin: 0 14px 14px; padding: 10px 12px; border: 1px solid var(--rim); border-radius: 10px; color: var(--muted); }
+  .open .chat { flex: 0 0 42%; border-left: 0; }
+
+  /* The three ways of offering it */
+  .offer-card { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 12px; border: 1px dashed var(--main); border-radius: 10px; }
+  .offer-card span { flex: 1; }
+  .offer-bar { display: flex; align-items: center; gap: 10px; margin: 0 14px 8px; padding: 8px 12px; background: var(--ask); border: 1px solid var(--main); border-radius: 10px; }
+  .offer-bar span { flex: 1; }
+  .offer-tab { position: absolute; right: -1px; top: 38%; width: 40px; padding: 14px 0; writing-mode: vertical-rl; background: var(--paper); border-color: #c9b98f; border-radius: 10px 0 0 10px; color: var(--ink); box-shadow: -6px 4px 16px #0007; }
+
+  /* The note: paper */
+  .note { flex: 1; min-width: 0; overflow: auto; background: var(--paper) repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); background-attachment: local; color: var(--ink); font: 15px/32px Georgia, serif; padding: 16px 28px 32px; border-left: 6px solid #cfc4a8; }
+  .note h1 { margin: 0; font-size: 23px; font-weight: normal; line-height: 32px; }
+  .note .sub { color: var(--faded); font-style: italic; font-size: 13px; }
+  .hand { font: 13px/32px "Segoe Print", "Comic Sans MS", cursive; color: var(--pen); }
+  .from { padding: 0 8px; font: 12px/1.5 "Segoe UI", sans-serif; color: var(--pen); background: none; border: 0; text-decoration: underline; }
+
+  .step { display: flex; align-items: center; gap: 10px; }
+  .step input { width: 16px; height: 16px; margin: 0; accent-color: #157a52; }
+  .step span { flex: 1; min-width: 0; }
+  .step:has(input:checked) span { text-decoration: line-through; color: var(--faded); }
+
+  .seq { display: block; width: 100%; max-width: 620px; margin-top: 16px; }
+  .seq path, .seq rect { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+  .seq .life { stroke: #a4977a; stroke-dasharray: 4 6; }
+  .seq text { font: 13px "Segoe Print", "Comic Sans MS", cursive; fill: var(--ink); text-anchor: middle; }
+  .seq g[role="button"] { cursor: pointer; }
+  .seq g[role="button"]:hover path { stroke: #c0503c; stroke-width: 2.5; }
+  .seq g[role="button"]:hover text { fill: #c0503c; }
+  .seq .hit { stroke: none; fill: transparent; }
+
+  .dots { display: flex; gap: 7px; margin: 16px 0; }
+  .dots button { width: 34px; height: 8px; padding: 0; border: 0; border-radius: 4px; background: #cfc4a8; }
+  .dots button.done { background: #157a52; }
+  .dots button.at { background: #c0503c; }
+  .one { margin-top: 16px; padding: 22px 24px; background: #fffaf0; border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 5px 5px 0 #cfc4a8; }
+  .one h2 { margin: 0 0 8px; font-size: 22px; font-weight: normal; line-height: 1.35; }
+  .one p { margin: 0 0 16px; line-height: 1.6; }
+  .one button { color: var(--ink); background: none; border-color: var(--ink); margin-right: 8px; }
+  .one button.main { background: var(--ink); color: #fff; }
+  .later { margin-top: 24px; color: var(--faded); }
+</style>
+</head>
+<body>
+<header><button data-v="12">12: Checklist page</button><button data-v="13">13: Sequence sketch</button><button data-v="14">14: One step at a time</button><span>Mockups: press the offer in the chat</span></header>
+<div class="stage" id="stage"></div>
+
+<script>
+  const CHAT = [
+    ['me', 'How do I publish the extension?'],
+    ['', 'First I fix the fake <b>git.exe</b> problem, so nobody who installs it is put at risk.', 0],
+    ['', 'Then you create a publisher account on the Marketplace.', 1],
+    ['', 'Check that your GitHub project is public.', 2],
+    ['', 'Tell me the publisher ID and I build the <b>.vsix</b> file.', 3],
+    ['', 'Install it, open the review and press <b>Approve</b>.', 4],
+    ['', 'Last, upload the file. Publish on Open VSX too, so Kiro users find it.', 5],
+  ];
+  const STEPS = [
+    ['Fix the fake git.exe problem', 'Claude', 'Claude does this one. You only wait.'],
+    ['Create a publisher account', 'You', 'Sign in to the Marketplace page and choose a publisher ID.'],
+    ['Check the project is public', 'You', 'Open the repository’s settings on GitHub and look at its visibility.'],
+    ['Build the .vsix file', 'Claude', 'Claude needs your publisher ID first.'],
+    ['Install it and press Approve', 'You', 'Try the file on your own machine before anyone else gets it.'],
+    ['Upload and publish', 'You', 'Upload on the Marketplace page, then on Open VSX.'],
+  ];
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+  const button = (text, f, cls = '') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = f; return b; };
+  let version = '12', open = false, at = 1, done = new Set([0]), msgs;
+
+  const jump = (i) => { const m = msgs.querySelector(`[data-step="${i}"]`); msgs.scrollTo({ top: m.offsetTop - msgs.offsetTop - 40, behavior: 'smooth' }); for (const x of msgs.children) x.classList.remove('flash'); m.classList.add('flash'); };
+  const enter = () => { open = true; draw(); };
+
+  function chat() {
+    const box = el('section', 'chat'), top = el('div', 'top', '<b>Doppel</b>'); msgs = el('div', 'msgs');
+    for (const [who, text, step] of CHAT) { const m = el('div', `msg ${who}`, text); if (step !== undefined) m.dataset.step = step; msgs.append(m); }
+    if (open) top.append(button('Close note (Esc)', () => { open = false; draw(); }));
+    box.append(top, msgs);
+    if (!open && version === '12') { const c = el('div', 'offer-card', '<span><b>I see 6 steps here.</b><br>Keep them beside the chat?</span>'); c.append(button('Open full screen', enter, 'main')); msgs.append(c); }
+    if (!open && version === '13') { const c = el('div', 'offer-bar', '<span>This looks like a <b>sequence</b> between you and Claude.</span>'); c.append(button('Draw it', enter, 'main'), button('Not now', () => c.remove())); box.append(c); }
+    if (!open && version === '14') box.append(button('6 steps · guide me', enter, 'offer-tab'));
+    box.append(el('div', 'write', 'Write to Doppel…'));
+    return box;
+  }
+
+  // 12: the steps written on a page, with the source of each
+  function checklist(note) {
+    note.append(el('h1', '', 'Publish the extension'), el('div', 'sub', `${done.size} of ${STEPS.length} done · noted from this chat`));
+    STEPS.forEach(([text, who], i) => {
+      const row = el('label', 'step', `<input type="checkbox" ${done.has(i) ? 'checked' : ''}><span>${i + 1}. ${text} <small class="hand">${who === 'You' ? 'you' : 'Claude'}</small></span>`);
+      row.firstChild.onchange = (e) => { done[e.target.checked ? 'add' : 'delete'](i); draw(); };
+      row.append(button('said here', (e) => { e.preventDefault(); jump(i); }, 'from')); note.append(row);
+    });
+    note.append(el('div', 'sub', 'My own notes'), el('div', 'hand', '<div contenteditable>Try the ID “doppelgeist” if “doppel” is taken.</div>'));
+  }
+  // 13: who does what, in order
+  function sequence(note) {
+    note.append(el('h1', '', 'Who does what, in order'), el('div', 'sub', 'Click an arrow to see where it was said'));
+    const X = { You: 90, Claude: 300, Stores: 520 }, head = Object.entries(X).map(([n, x]) => `<path class="life" d="M${x} 46V430"/><rect x="${x - 56}" y="10" width="112" height="34" rx="6"/><text x="${x}" y="33">${n}</text>`).join('');
+    const arrow = (i, from, to, y, text) => {
+      const a = X[from], b = X[to], d = a < b ? -10 : 10;
+      const line = from === to ? `<path d="M${a} ${y - 8}h44v22h-42m9-6-10 6 10 6"/><text x="${a + 52}" y="${y + 8}" style="text-anchor:start">${text}</text>` : `<path d="M${a} ${y}H${b}m${d} -6 ${-d} 6 ${d} 6"/><text x="${(a + b) / 2}" y="${y - 9}">${text}</text>`;
+      return `<g role="button" tabindex="0" data-i="${i}" aria-label="${from} to ${to}: ${text}"><rect class="hit" x="${Math.min(a, b) - 4}" y="${y - 26}" width="${Math.abs(b - a) || 190}" height="42"/>${line}</g>`;
+    };
+    note.insertAdjacentHTML('beforeend', `<svg class="seq" viewBox="0 0 620 440">${head}${arrow(0, 'Claude', 'Claude', 82, '1. fix git.exe')}${arrow(1, 'You', 'Stores', 150, '2. create account')}${arrow(2, 'You', 'You', 190, '3. project public?')}${arrow(3, 'You', 'Claude', 256, 'publisher ID')}${arrow(3, 'Claude', 'You', 300, '4. the .vsix file')}${arrow(4, 'You', 'You', 340, '5. install, Approve')}${arrow(5, 'You', 'Stores', 410, '6. upload')}</svg>`);
+    for (const g of note.querySelectorAll('[data-i]')) { g.onclick = () => jump(Number(g.dataset.i)); g.onkeydown = (e) => { if (e.key === 'Enter') jump(Number(g.dataset.i)); }; }
+  }
+  // 14: only the step you are on
+  function guide(note) {
+    const [text, who, how] = STEPS[at], dots = el('div', 'dots');
+    STEPS.forEach((s, i) => { const b = button('', () => { at = i; draw(); jump(i); }, i === at ? 'at' : done.has(i) ? 'done' : ''); b.title = s[0]; b.setAttribute('aria-label', s[0]); dots.append(b); });
+    const card = el('div', 'one', `<div class="sub">Step ${at + 1} of ${STEPS.length} · ${who === 'You' ? 'your turn' : 'Claude’s turn'}</div><h2>${text}</h2><p>${how}</p>`);
+    card.append(button(done.has(at) ? 'Done ✓' : 'I did it', () => { done.add(at); const next = STEPS.findIndex((_, i) => !done.has(i)); if (next >= 0) at = next; draw(); jump(at); }, 'main'), button('I’m stuck', () => { msgs.append(el('div', 'msg me', `I’m stuck on step ${at + 1}: ${text}`)); msgs.scrollTop = msgs.scrollHeight; }), button('Where was this said?', () => jump(at)));
+    note.append(el('h1', '', 'Publish the extension'), dots, card);
+    if (at + 1 < STEPS.length) note.append(el('div', 'later', `After this: ${STEPS[at + 1][0]}`));
+  }
+
+  function draw() {
+    const stage = $('stage'), kept = msgs?.scrollTop ?? 0; stage.className = `stage ${open ? 'open' : ''}`; stage.replaceChildren(chat()); msgs.scrollTop = kept;
+    if (open) { const note = el('aside', 'note'); ({ 12: checklist, 13: sequence, 14: guide })[version](note); stage.append(note); }
+    for (const b of document.querySelectorAll('header button')) b.setAttribute('aria-pressed', String(b.dataset.v === version));
+  }
+  for (const b of document.querySelectorAll('header button')) b.onclick = () => { version = b.dataset.v; open = false; draw(); };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { open = false; draw(); } });
+  const [v, state] = location.hash.slice(1).split('-'); if (['12', '13', '14'].includes(v)) version = v; open = state === 'open'; draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto notes in the chat window: three options</title>
+<style>
+  :root { --bg: #141d34; --panel: #1b2643; --card: #25324f; --line: #2f3f5f; --rim: #47597d; --text: #f3effa; --muted: #b3abc9; --hot: #ffb27a; --go: #6fe6ad; --main: #ff9a4d; --main-text: #1b1c20; --ask: #42293a; --ask-rim: #8a5240; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 13px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0; }
+  p { margin: 0; color: var(--muted); }
+  .three { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 18px; }
+  .col { width: 400px; }
+  .col > p { min-height: 42px; margin-bottom: 8px; }
+  button { font: 600 12px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--card); border: 1px solid var(--rim); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  a { color: var(--hot); }
+  .chat { position: relative; display: flex; flex-direction: column; height: 640px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .top { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .top b { flex: 1; }
+  .msgs { flex: 1; overflow-y: auto; padding: 12px; }
+  .msg { margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; transition: background .4s, border-color .4s; }
+  .msg.me { margin-left: 70px; background: var(--card); }
+  .msg.flash { background: var(--ask); border-color: var(--main); }
+  .write { margin: 0 12px 12px; padding: 10px 12px; border: 1px solid var(--rim); border-radius: 10px; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; }
+  li span { flex: 1; min-width: 0; }
+  li input { width: 14px; height: 14px; margin: 0; accent-color: #6fe6ad; }
+  li:has(input:checked) span { color: var(--muted); text-decoration: line-through; }
+  li.next { background: var(--ask); outline: 1px solid var(--ask-rim); }
+  li button { padding: 1px 7px; }
+  h3 { margin: 10px 6px 3px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+  /* 1: a bar pinned at the top */
+  .bar { margin: 8px 10px 0; background: var(--card); border: 1px solid var(--ask-rim); border-radius: 10px; }
+  .bar > button { display: flex; width: 100%; gap: 8px; padding: 8px 10px; background: none; border: 0; text-align: left; }
+  .bar > button span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
+  .bar .list { max-height: 330px; overflow: auto; padding: 0 5px 8px; border-top: 1px solid var(--line); }
+
+  /* 2: a drawer from the right */
+  .drawer { position: absolute; top: 41px; bottom: 64px; right: 0; width: 290px; overflow: auto; padding: 4px 8px 12px; background: var(--card); border-left: 1px solid var(--rim); box-shadow: -12px 0 28px #0007; }
+
+  /* 3: tags on messages, marks beside the scrollbar, a button that walks through them */
+  .tag { display: block; width: fit-content; margin-top: 6px; padding: 1px 8px; font-size: 11px; color: var(--hot); border: 1px solid var(--ask-rim); border-radius: 20px; background: var(--ask); }
+  .rail { position: absolute; right: 2px; width: 9px; }
+  .rail button { position: absolute; left: 0; width: 9px; height: 9px; padding: 0; border: 0; border-radius: 2px; background: var(--main); }
+  .jump { position: absolute; right: 18px; bottom: 66px; padding: 7px 13px; border-radius: 20px; background: var(--main); border-color: var(--main); color: var(--main-text); box-shadow: 0 6px 18px #0008; }
+  .third .msgs { padding-right: 18px; }
+</style>
+</head>
+<body>
+<h1>Auto notes, inside the chat window</h1>
+<p>You do nothing: steps, decisions and open questions are noted as the chat goes. Try the buttons, and scroll each chat.</p>
+<div class="three">
+  <div class="col"><h2>Option 1: pinned bar</h2><p>Your next step stays at the top. Click the bar to open all notes. “Go” scrolls to where it was said.</p><div class="chat" id="one"></div></div>
+  <div class="col"><h2>Option 2: notes drawer</h2><p>A “Notes” button opens a drawer over the chat, grouped by kind. Close it to get the full width back.</p><div class="chat" id="two"></div></div>
+  <div class="col"><h2>Option 3: marks in the chat</h2><p>Noted messages get a tag and an orange mark beside the scrollbar. The round button jumps from one to the next.</p><div class="chat third" id="three"></div></div>
+</div>
+<script>
+  const CHAT = [
+    ['me', 'How do I publish the extension?'],
+    ['', 'There are a few steps. First I have to fix the fake <b>git.exe</b> problem, so nobody who installs it is put at risk.', 'fix'],
+    ['', 'Then you create a publisher account at <a href="https://marketplace.visualstudio.com/manage">the Marketplace page</a>. Try the ID <b>doppel</b>.', 'account'],
+    ['me', 'ok. what will the name be?'],
+    ['', 'We keep the name <b>DoppelGeist</b>. The license and repository link are already pushed.', 'name'],
+    ['', 'Also check that your GitHub project is public.', 'public'],
+    ['me', 'does Kiro use the same store?'],
+    ['', 'No. Kiro users find it on <a href="https://open-vsx.org">open-vsx.org</a>, so publish there too.', 'vsx'],
+    ['', 'When the account exists, tell me the publisher ID and I will build the <b>.vsix</b> file.', 'ask'],
+    ['me', 'let me think'],
+    ['', 'Sure. Nothing else runs until you come back.'],
+  ];
+  const NOTES = [
+    { id: 'account', kind: 'Your steps', text: 'Create a publisher account', next: true },
+    { id: 'public', kind: 'Your steps', text: 'Check the GitHub project is public' },
+    { id: 'vsx', kind: 'Your steps', text: 'Publish on open-vsx.org too' },
+    { id: 'fix', kind: 'Claude’s steps', text: 'Fix the fake git.exe problem' },
+    { id: 'name', kind: 'Decided', text: 'The name is DoppelGeist', plain: true },
+    { id: 'ask', kind: 'Waiting for you', text: 'What is your publisher ID?', plain: true },
+  ];
+  const h = (tag, cls = '', html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+
+  function build(id) {
+    const chat = document.getElementById(id), top = h('div', 'top', '<b>Doppel</b>'), msgs = h('div', 'msgs');
+    for (const [who, text, note] of CHAT) { const m = h('div', `msg ${who}`, text); if (note) m.dataset.note = note; msgs.append(m); }
+    chat.append(top, msgs, h('div', 'write', 'Write to Doppel…'));
+    const at = (note) => msgs.querySelector(`[data-note="${note}"]`);
+    const go = (note) => { const m = at(note); msgs.scrollTo({ top: m.offsetTop - msgs.offsetTop - 40, behavior: 'smooth' }); m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1800); };
+    return { chat, top, msgs, at, go };
+  }
+  function list(go) {
+    const box = h('div');
+    for (const kind of [...new Set(NOTES.map((n) => n.kind))]) {
+      const ul = h('ul');
+      for (const n of NOTES.filter((x) => x.kind === kind)) {
+        const li = h('li', n.next ? 'next' : '', `${n.plain ? '•' : `<input type="checkbox" aria-label="Done: ${n.text}">`}<span>${n.text}</span>`), b = h('button', '', 'Go');
+        b.onclick = () => go(n.id); li.append(b); ul.append(li);
+      }
+      box.append(h('h3', '', kind), ul);
+    }
+    return box;
+  }
+
+  { // 1
+    const { chat, msgs, go } = build('one'), bar = h('div', 'bar'), head = h('button', '', '<b>Next</b><span>Create a publisher account</span><b>6 notes ▾</b>'), body = h('div', 'list');
+    body.append(list(go)); head.onclick = () => { body.hidden = !body.hidden; }; bar.append(head, body); chat.insertBefore(bar, msgs);
+  }
+  { // 2
+    const { chat, top, go } = build('two'), open = h('button', '', 'Notes · 6'), drawer = h('div', 'drawer');
+    drawer.append(list(go)); open.onclick = () => { drawer.hidden = !drawer.hidden; }; top.append(open); chat.append(drawer);
+  }
+  { // 3
+    const { chat, msgs, at, go } = build('three'), rail = h('div', 'rail');
+    for (const n of NOTES) at(n.id).append(h('span', 'tag', `📌 Noted · ${n.kind}`));
+    rail.style.top = `${msgs.offsetTop}px`; rail.style.height = `${msgs.clientHeight}px`;
+    for (const n of NOTES) { const b = h('button'); b.title = n.text; b.setAttribute('aria-label', n.text); b.style.top = `${(100 * (at(n.id).offsetTop - msgs.offsetTop)) / msgs.scrollHeight}%`; b.onclick = () => go(n.id); rail.append(b); }
+    const mine = NOTES.filter((n) => n.kind === 'Your steps'); let i = 0;
+    const jump = h('button', 'jump', `↑ Your steps (${mine.length})`);
+    jump.onclick = () => { go(mine[i].id); jump.innerHTML = `Step ${i + 1} of ${mine.length} · next ↓`; i = (i + 1) % mine.length; };
+    chat.append(rail, jump); msgs.scrollTop = msgs.scrollHeight;
+  }
+</script>
+</body>
+</html>

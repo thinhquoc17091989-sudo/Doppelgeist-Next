@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your steps: three options</title>
+<style>
+  :root { --bg: #141d34; --panel: #1b2643; --card: #25324f; --line: #2f3f5f; --rim: #47597d; --text: #f3effa; --muted: #b3abc9; --hot: #ffb27a; --go: #6fe6ad; --main: #ff9a4d; --main-text: #1b1c20; --ask: #42293a; --ask-rim: #8a5240; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: var(--bg); color: var(--text); font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 34px 0 2px; }
+  p { margin: 0 0 12px; color: var(--muted); }
+  button { font: 600 12px inherit; color: var(--text); background: var(--card); border: 1px solid var(--rim); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+  button.main { background: var(--main); border-color: var(--main); color: var(--main-text); }
+  .frame { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #1f2b4a; }
+  .who { font-size: 11px; padding: 0 7px; border-radius: 20px; border: 1px solid var(--rim); color: var(--muted); white-space: nowrap; }
+  .who.you { border-color: var(--hot); color: var(--hot); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 8px; }
+  li span.t { flex: 1; min-width: 0; }
+  li input { accent-color: #6fe6ad; width: 15px; height: 15px; margin: 0; }
+  li:has(input:checked) span.t { color: var(--muted); text-decoration: line-through; }
+  li.next { background: var(--ask); outline: 1px solid var(--ask-rim); }
+  .bar { height: 6px; background: var(--line); border-radius: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 14%; background: var(--go); }
+  a { color: var(--hot); }
+  svg { display: block; flex: none; }
+
+  /* A: in the side list */
+  .a { display: flex; min-height: 420px; }
+  .a .field { flex: 1; position: relative; background: linear-gradient(#1f2b4a 68%, #58b050 68% 70%, #6a4f38 70%); }
+  .a .field svg { position: absolute; bottom: 22%; }
+  .a aside { width: 430px; padding: 12px; background: var(--panel); border-left: 1px solid var(--line); }
+  .a h3 { font-size: 13px; margin: 0 4px 6px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--ask-rim); border-radius: 12px; padding: 12px; }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .head div { flex: 1; }
+  .head small { display: block; color: var(--muted); }
+
+  /* B: a quest sign on the field */
+  .b { position: relative; height: 440px; background: linear-gradient(#1f2b4a 74%, #58b050 74% 76%, #6a4f38 76%); }
+  .b .moon { position: absolute; right: 8%; top: 36px; width: 70px; height: 70px; border-radius: 50%; background: #f5eac2; }
+  .b .post { position: absolute; left: 180px; bottom: 60px; width: 12px; height: 80px; background: #8a5a31; border: 2px solid #3c2413; }
+  .b .sign { position: absolute; left: 60px; bottom: 130px; width: 252px; padding: 10px 12px; background: #d69a58; border: 3px solid #3c2413; color: #2c1709; font: bold 13px Consolas, monospace; text-align: center; }
+  .b .sign small { display: block; font-size: 11px; font-weight: 400; }
+  .b .scroll { position: absolute; left: 400px; top: 24px; width: 440px; padding: 14px 16px; background: #f3e2bd; border: 4px solid #3c2413; border-radius: 6px; color: #2c1709; font-family: Consolas, monospace; }
+  .b .scroll b { font-size: 14px; }
+  .b .scroll li.next { background: #e8c98f; outline: 1px solid #8a5a31; }
+  .b .scroll li:has(input:checked) span.t { color: #7a6647; }
+  .b .scroll .who { border-color: #8a5a31; color: #5c3a1c; }
+  .b .scroll .who.you { background: #3c2413; border-color: #3c2413; color: #ffd36b; }
+  .b .scroll a { color: #8a3200; }
+  .b > svg { position: absolute; }
+
+  /* C: pinned in the session window */
+  .c { max-width: 700px; background: var(--panel); }
+  .c .msg { padding: 14px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .c .pin { margin: 12px 14px 0; background: var(--card); border: 1px solid var(--ask-rim); border-radius: 12px; }
+  .c summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .c summary span { flex: 1; min-width: 0; }
+  .c summary::after { content: "▾"; color: var(--muted); }
+  .c .body { padding: 0 6px 8px; }
+  .c .write { margin: 10px 14px 14px; padding: 11px 13px; border: 1px solid var(--rim); border-radius: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>“Your steps”: three places to keep the list on screen</h1>
+  <p>Same seven steps in each. Orange marks the next step that is yours.</p>
+
+  <h2>Option A: a card in the side list</h2>
+  <p>Sits under “Needs you” on the ghosts page. The whole list is always visible.</p>
+  <div class="frame a">
+    <div class="field">
+      <svg style="left:22%" width="96" height="88" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#a6ebcb" d="M3 0h6v1h2v2h1v8h-2v-1H8v1H6v-1H4v1H2v-1H0V3h1V1h2z"/><path fill="#2a2240" d="M3 4h2v2H3zM7 4h2v2H7z"/></svg>
+    </div>
+    <aside>
+      <h3>Needs you</h3>
+      <div class="card">
+        <div class="head"><div><b>Publish the extension</b><small>Doppel · 1 of 7 done</small></div><button class="main">Open session</button></div>
+        <div class="bar"><i></i></div>
+        <ol data-steps></ol>
+      </div>
+    </aside>
+  </div>
+
+  <h2>Option B: a quest sign on the field</h2>
+  <p>The ghost holds a sign with only your next step. Clicking the sign opens the scroll with all of them.</p>
+  <div class="frame b">
+    <div class="moon"></div>
+    <div class="post"></div>
+    <div class="sign">Your turn: step 2<br>Create publisher account<small>click to see all 7</small></div>
+    <svg style="left:138px;bottom:34px" width="96" height="88" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#a6ebcb" d="M3 0h6v1h2v2h1v8h-2v-1H8v1H6v-1H4v1H2v-1H0V3h1V1h2z"/><path fill="#2a2240" d="M3 4h2v2H3zM7 4h2v2H7z"/></svg>
+    <div class="scroll"><b>QUEST: Publish the extension (1/7)</b><ol data-steps></ol></div>
+  </div>
+
+  <h2>Option C: pinned in the session window</h2>
+  <p>One line above the message box, showing the next step. It opens into the full list.</p>
+  <div class="frame c">
+    <div class="msg">…the session’s messages scroll here. The pinned line stays put.</div>
+    <details class="pin">
+      <summary><b>Step 2 of 7</b><span>Create a publisher account</span><span class="who you" style="flex:none">You</span></summary>
+      <div class="body"><ol data-steps></ol></div>
+    </details>
+    <div class="write">Write to Doppel…</div>
+  </div>
+</main>
+<script>
+  const STEPS = [
+    ['Fix the fake git.exe problem', 'Claude'],
+    ['<a href="https://marketplace.visualstudio.com/manage">Create a publisher account</a>', 'You'],
+    ['Check the GitHub project is public', 'You'],
+    ['Build the .vsix file', 'Claude'],
+    ['Install it, open the review, click Approve', 'You'],
+    ['Upload the file', 'You'],
+    ['Publish on <a href="https://open-vsx.org">open-vsx.org</a>', 'You'],
+  ];
+  for (const list of document.querySelectorAll('[data-steps]'))
+    list.innerHTML = STEPS.map(([text, who], i) => `<li class="${i === 1 ? 'next' : ''}"><input type="checkbox" aria-label="Step ${i + 1} done" ${i === 0 ? 'checked' : ''}><span class="t">${i + 1}. ${text}</span><span class="who ${who === 'You' ? 'you' : ''}">${who}</span></li>`).join('');
+</script>
+</body>
+</html>

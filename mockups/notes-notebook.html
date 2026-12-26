@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup 11: the notebook</title>
+<style>
+  :root { --night: #141d34; --paper: #f6efdc; --rule: #ded2b4; --ink: #2c2438; --faded: #6f6478; --pen: #3f46a8; --red: #c0503c; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; display: flex; justify-content: center; padding: 30px 20px; background: var(--night); color: var(--ink); font: 16px/32px Georgia, "Times New Roman", serif; }
+  .shelf { display: flex; flex-direction: column; gap: 6px; padding-top: 30px; }
+  .shelf button { width: 46px; height: 118px; writing-mode: vertical-rl; transform: rotate(180deg); border: 0; border-radius: 0 8px 8px 0; background: var(--c); color: var(--ink); font: bold 13px Georgia, serif; cursor: pointer; opacity: .65; }
+  .shelf button[aria-pressed="true"] { width: 56px; opacity: 1; }
+  .page { position: relative; width: 900px; min-height: 800px; display: grid; grid-template-columns: 1fr 240px; background: var(--paper) repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); border-radius: 4px 14px 14px 4px; box-shadow: 0 0 0 1px #0004, 8px 8px 0 #cfc4a8, 0 24px 50px #000a; }
+  .write { padding: 32px 34px 32px 66px; border-right: 2px solid #e2a89a; outline: 0; }
+  .write::before { content: ""; position: absolute; left: 48px; top: 0; bottom: 0; width: 2px; background: #e2a89a; }
+  h1 { margin: 0; font-size: 27px; font-weight: normal; line-height: 32px; }
+  p, ul { margin: 0 0 32px; }
+  .date { color: var(--faded); font-style: italic; font-size: 14px; }
+  ul { list-style: none; padding: 0; }
+  li::before { content: "– "; }
+  mark { background: #ffe27a; color: inherit; padding: 0 2px; }
+  .margin { padding: 32px 16px; font: 14px/32px "Segoe Print", "Comic Sans MS", cursive; color: var(--pen); }
+  .margin .aside { margin-bottom: 64px; }
+  .margin b { color: var(--red); }
+  .sketch { display: block; margin: 0 0 32px; }
+  .sketch path, .sketch rect { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
+  .sketch text { font: 14px "Segoe Print", "Comic Sans MS", cursive; fill: var(--ink); text-anchor: middle; }
+  .pick { position: absolute; z-index: 2; display: flex; gap: 2px; padding: 3px; background: var(--ink); border-radius: 8px; }
+  .pick button { padding: 3px 10px; border: 0; border-radius: 6px; background: none; color: #fff; font: 600 12px/20px "Segoe UI", sans-serif; cursor: pointer; }
+  .pick button:hover { background: #ffffff2e; }
+</style>
+</head>
+<body>
+<div class="shelf" aria-label="One notebook for each project">
+  <button style="--c:#8fe0c0" aria-pressed="true">Doppel</button>
+  <button style="--c:#ffc59a">Apple</button>
+  <button style="--c:#c3a8ff">Atlassian</button>
+  <button style="--c:#b8c2da">General</button>
+</div>
+
+<main class="page">
+  <div class="write" contenteditable spellcheck="false">
+    <div class="date">Saturday, 26 December</div>
+    <h1>Should Note be its own thing?</h1>
+    <p>The backlog is where work waits. This is where I think before it is work. Nothing here has to be finished.</p>
+    <p>Publishing still worries me. <mark id="line">Check the project is public before anything else.</mark> The name can wait.</p>
+    <svg class="sketch" contenteditable="false" width="460" height="128" viewBox="0 0 460 128" role="img" aria-label="Sketch: a chat leads to a note, and only some of a note leads to the backlog">
+      <path d="M14 46q48-5 94 1 4 20-1 34-47 4-93-1-4-18 0-34z"/><text x="60" y="68">chat</text>
+      <path d="M184 44q50-3 96 2 3 19-2 36-46 3-93-2-4-19-1-36z"/><text x="232" y="68">note</text>
+      <path d="M356 45q48-4 92 1 4 18-1 35-44 4-90-1-4-19-1-35z"/><text x="402" y="68">backlog</text>
+      <path d="M114 63q32-4 62 0m-10-7 10 7-11 6"/><path d="M286 64q10-2 14 0m12 0q10-2 14 0m12 0q6-1 10 0m-9-7 10 7-11 6"/>
+      <text x="318" y="112">only if I say so</text>
+    </svg>
+    <p>Questions I have not answered:</p>
+    <ul>
+      <li>Do I want a note for every chat, or only when I ask?</li>
+      <li>Can I draw by hand, or only boxes?</li>
+    </ul>
+  </div>
+  <aside class="margin" aria-label="Claude writes in the margin">
+    <div class="aside" style="margin-top:96px"><b>Claude:</b> you said this twice today. Keep it as a decision?</div>
+    <div class="aside"><b>Claude:</b> I sketched what you described. Cross it out if it’s wrong.</div>
+    <div class="aside">from the chat “Publish DoppelGeist” ↗</div>
+  </aside>
+  <div class="pick" id="pick" role="toolbar" aria-label="For the marked words"><button data-say="Claude answers in the margin">Ask in margin</button><button>Draw this</button><button data-say="Copied to the Backlog. It stays here too.">Send to Backlog</button></div>
+</main>
+
+<script>
+  const page = document.querySelector('.page'), pick = document.getElementById('pick');
+  // The small bar sits over the marked words, or over whatever is selected
+  const over = (r) => { const p = page.getBoundingClientRect(); pick.hidden = false; pick.style.left = `${r.left - p.left}px`; pick.style.top = `${r.top - p.top - 36}px`; };
+  over(document.getElementById('line').getBoundingClientRect());
+  document.addEventListener('selectionchange', () => { const s = getSelection(); if (!s.isCollapsed && document.querySelector('.write').contains(s.anchorNode)) over(s.getRangeAt(0).getBoundingClientRect()); });
+  for (const b of pick.querySelectorAll('[data-say]')) b.onclick = () => { const note = document.createElement('div'); note.className = 'aside'; note.textContent = b.dataset.say; document.querySelector('.margin').append(note); pick.hidden = true; };
+  for (const b of document.querySelectorAll('.shelf button')) b.onclick = () => { for (const x of document.querySelectorAll('.shelf button')) x.setAttribute('aria-pressed', String(x === b)); };
+</script>
+</body>
+</html>

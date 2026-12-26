@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-theme="night" data-place="0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Note styles: N1, N2, N3</title>
+<link rel="stylesheet" href="../src/ghosts/style.css">
+<style>
+  /* Only the app's colours and font below, so day, night and the place all carry over */
+  header { gap: 8px; }
+  .n-split { flex: 1; min-height: 0; display: flex; }
+  .n-col { min-width: 0; display: flex; flex-direction: column; }
+  .n-chat { flex: 0 0 44%; background: var(--panel); border-right: 1px solid var(--line); }
+  .n-note { flex: 1; }
+  .n-head { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  .n-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; }
+  .n-head small, .n-muted { color: var(--muted); font-size: 12px; }
+  .n-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+  .n-msg { margin-bottom: 12px; padding: 8px 11px; border: 1px solid transparent; border-radius: 12px; }
+  .n-msg.me { margin-left: 60px; background: var(--card); border-color: var(--line); }
+  .n-msg.flash { background: var(--ask); border-color: var(--ask-rim); }
+  .n-write { margin: 0 14px 14px; padding: 12px 14px; border: 1px solid var(--rim); border-radius: 12px; color: var(--muted); }
+  .n-who { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .n-who.you { color: var(--hot); }
+  .n-tick { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--go); }
+  .n-text { flex: 1; min-width: 0; }
+  .done .n-text { color: var(--muted); text-decoration: line-through; }
+  .n-link { padding: 0; border: 0; background: none; color: var(--muted); font-weight: 400; font-size: 12px; text-decoration: underline; }
+  .n-link:hover { background: none; color: var(--text); }
+  .n-free { width: 100%; min-height: 70px; padding: 10px 12px; resize: vertical; color: var(--text); background: var(--faint); border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+  .n-bar { height: 6px; margin-bottom: 14px; border-radius: 6px; background: var(--line); overflow: hidden; }
+  .n-bar i { display: block; height: 100%; background: var(--go); }
+
+  /* N1: a card for each step, like the cards in the chat */
+  .n1 .item { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .n1 .item.now { display: block; border-color: var(--ask-rim); }
+  .n1 .item.now > div:first-child { display: flex; align-items: center; gap: 10px; }
+  .n1 .does2 { display: flex; gap: 8px; margin: 10px 0 0 26px; }
+  .n1 .how { margin: 4px 0 0 26px; color: var(--muted); }
+
+  /* N2: one clean page, no boxes */
+  .n2 { background: var(--panel); }
+  .n2 .page { max-width: 620px; margin: 0 auto; padding: 8px 12px; }
+  .n2 .item { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+  .n2 .item.now { font-weight: 600; }
+  .n2 .sub { display: flex; gap: 14px; padding: 8px 0 12px 30px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .n2 h3 { margin: 22px 0 8px; font-size: 13px; color: var(--muted); }
+
+  /* N3: a path from the first step to the last */
+  .n3 .item { position: relative; display: flex; gap: 14px; padding-bottom: 18px; }
+  .n3 .item:not(:last-of-type)::before { content: ""; position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: var(--line); }
+  .n3 .dot { flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+  .n3 .done .dot { background: var(--added); color: var(--go); border-color: var(--go); }
+  .n3 .now .dot { background: var(--main); color: var(--main-text); border-color: var(--main); }
+  .n3 .body { flex: 1; min-width: 0; padding-top: 4px; }
+  .n3 .now .body { margin-top: -4px; padding: 10px 13px; background: var(--card); border: 1px solid var(--ask-rim); border-radius: 12px; }
+  .n3 .does2 { display: flex; gap: 8px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header><button data-s="1">N1: Step cards</button><button data-s="2">N2: Clean page</button><button data-s="3">N3: Step path</button><span class="grow"></span><button id="theme">Day / night</button></header>
+<div class="n-split">
+  <section class="n-col n-chat">
+    <div class="n-head"><h2>Doppel</h2><button>Close note (Esc)</button></div>
+    <div class="n-scroll" id="msgs"></div>
+    <div class="n-write">Write to this session…</div>
+  </section>
+  <section class="n-col n-note" id="note"></section>
+</div>
+<script>
+  const STEPS = [
+    ['Fix the fake git.exe problem', 'Claude', 'So nobody who installs it is put at risk.'],
+    ['Create a publisher account', 'You', 'Sign in to the Marketplace page and choose a publisher ID.'],
+    ['Check the project is public', 'You', 'Look at the repository’s settings on GitHub.'],
+    ['Build the .vsix file', 'Claude', 'Claude needs your publisher ID first.'],
+    ['Install it and press Approve', 'You', 'Try the file yourself before anyone else gets it.'],
+    ['Upload and publish', 'You', 'On the Marketplace, then on Open VSX.'],
+  ];
+  const $ = (id) => document.getElementById(id), done = new Set([0]);
+  let style = '1';
+  const next = () => STEPS.findIndex((_, i) => !done.has(i));
+  const who = (w) => `<span class="n-who ${w === 'You' ? 'you' : ''}">${w}</span>`;
+  const tick = (i) => `<input type="checkbox" class="n-tick" data-tick="${i}" aria-label="Step ${i + 1} done" ${done.has(i) ? 'checked' : ''}>`;
+  const said = (i) => `<button class="n-link" data-said="${i}">said here</button>`;
+  const does = (i) => `<div class="does2"><button class="main" data-did="${i}">I did it</button><button data-stuck="${i}">I’m stuck</button><button data-said="${i}">Where was this said?</button></div>`;
+  const notes = '<textarea class="n-free" aria-label="My own notes" placeholder="My own notes…"></textarea>';
+  const VIEWS = {
+    1: () => STEPS.map(([t, w, how], i) => i === next()
+      ? `<div class="item now"><div>${tick(i)}<b class="n-text">${t}</b>${who(w)}</div><div class="how">${how}</div>${does(i)}</div>`
+      : `<div class="item ${done.has(i) ? 'done' : ''}">${tick(i)}<span class="n-text">${t}</span>${who(w)}${said(i)}</div>`).join('') + notes,
+    2: () => `<div class="page">${STEPS.map(([t, w, how], i) => `<div class="item ${done.has(i) ? 'done' : i === next() ? 'now' : ''}">${tick(i)}<span class="n-text">${t}</span>${who(w)}${said(i)}</div>${i === next() ? `<div class="sub"><span class="n-text">${how}</span><button class="n-link" data-stuck="${i}">I’m stuck</button></div>` : ''}`).join('')}<h3>My own notes</h3>${notes}</div>`,
+    3: () => STEPS.map(([t, w, how], i) => `<div class="item ${done.has(i) ? 'done' : i === next() ? 'now' : ''}"><button class="dot" data-did="${i}" aria-label="Step ${i + 1}">${done.has(i) ? '✓' : i + 1}</button><div class="body"><b>${t}</b> ${who(w)}${i === next() ? `<div class="n-muted">${how}</div>${does(i)}` : ` · ${said(i)}`}</div></div>`).join('') + notes,
+  };
+  function jump(i) { const m = $('msgs'), at = m.children[i + 1]; for (const x of m.children) x.classList.remove('flash'); at.classList.add('flash'); m.scrollTo({ top: at.offsetTop - m.offsetTop - 30, behavior: 'smooth' }); }
+  function draw() {
+    const kept = $('note').querySelector('textarea')?.value ?? '';
+    $('note').className = `n-col n-note n${style}`;
+    $('note').innerHTML = `<div class="n-head"><h2>Publish the extension</h2><small>${done.size} of ${STEPS.length} done</small></div><div class="n-scroll">${style === '3' ? '' : `<div class="n-bar"><i style="width:${(100 * done.size) / STEPS.length}%"></i></div>`}${VIEWS[style]()}</div>`;
+    $('note').querySelector('textarea').value = kept;
+    for (const b of document.querySelectorAll('[data-s]')) b.className = b.dataset.s === style ? 'main' : '';
+  }
+  $('msgs').innerHTML = '<div class="n-msg me">How do I publish the extension?</div>' + STEPS.map(([t, , how]) => `<div class="n-msg"><b>${t}.</b> ${how}</div>`).join('');
+  $('note').onclick = (e) => {
+    const d = e.target.dataset;
+    if (d.said) jump(Number(d.said));
+    else if (d.did) { done.add(Number(d.did)); draw(); }
+    else if (d.tick) { done[e.target.checked ? 'add' : 'delete'](Number(d.tick)); draw(); }
+    else if (d.stuck) { const m = document.createElement('div'); m.className = 'n-msg me'; m.textContent = `I’m stuck on step ${Number(d.stuck) + 1}: ${STEPS[d.stuck][0]}`; $('msgs').append(m); $('msgs').scrollTop = $('msgs').scrollHeight; }
+  };
+  for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => { style = b.dataset.s; draw(); };
+  $('theme').onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'night' ? 'day' : 'night'; };
+  const [s, t] = location.hash.slice(1).split('-'); if (VIEWS[s]) style = s; if (t === 'day') document.documentElement.dataset.theme = 'day'; draw();
+</script>
+</body>
+</html>
