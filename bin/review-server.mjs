@@ -9,6 +9,7 @@
  *
  * Usage: node bin/review-server.mjs [project-root]     (port from DOPPEL_PORT, default 5173)
  */
+import { CMD } from './system-program.mjs';
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,6 @@ const port = Number(process.env.DOPPEL_PORT || 5173);
 const server = await startDoppel({ root, packageDir: PACKAGE_DIR, port, autoOpen: true });
 console.log(`Doppelgeist is running: ${server.url} (for ${root})`);
 
-const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+const cmd = process.platform === 'win32' ? CMD : process.platform === 'darwin' ? 'open' : 'xdg-open';
 const args = process.platform === 'win32' ? ['/c', 'start', '', server.url] : [server.url];
 try { spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).unref(); } catch { /* headless: fine */ }

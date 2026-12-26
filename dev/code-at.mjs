@@ -7,6 +7,7 @@
  * Doppelgeist's own design take four seconds. With no commit, no git, or a commit git does not have,
  * it is the working tree, read afresh after each `fresh()`.
  */
+import { onPath } from '../bin/system-program.mjs';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +16,7 @@ import { listFiles } from '../mcp/codemap.mjs';
 const SHA = /^[0-9a-f]{7,40}$/i;
 
 export function codeSource(root) {
-  const git = (args, input) => spawnSync('git', args, { cwd: root, input, encoding: input === undefined ? 'utf8' : 'buffer', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+  const git = (args, input) => spawnSync(onPath('git'), args, { cwd: root, input, encoding: input === undefined ? 'utf8' : 'buffer', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
   const known = new Map();
   /** Whether git has `commit` here; asked once per commit. */
   const has = (commit) => {

@@ -5,6 +5,7 @@
  * view's SVG, where its blocks are, and how each link is drawn. Files are written to a temporary name
  * and renamed, so a reader never sees half a file.
  */
+import { onPath } from '../bin/system-program.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -28,7 +29,7 @@ const DRAWN = new Set(['line', 'bus', 'connector', 'stub']);
 
 /** The project's `origin` remote as git gives it, or null (no git, no origin); buildExportModel keeps only a safe https form. */
 function remoteOf(root) {
-  const r = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  const r = spawnSync(onPath('git'), ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 5000 });
   return !r.error && r.status === 0 ? r.stdout.trim() || null : null;
 }
 

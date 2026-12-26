@@ -3,6 +3,7 @@
  * lines, and whether a test ran after the last change. All of it is read from the session's own transcript, so the work
  * of another session in the same folder is not mixed in. Only what it changed from the terminal has to come from Git.
  */
+import { onPath, TASKKILL } from '../bin/system-program.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -53,7 +54,7 @@ function turnOf(id, home) {
   const path = pathOf(id, home); if (!path) return null; const { size, mtimeMs } = statSync(path), mark = `${size}:${mtimeMs}`, had = turns.get(path); if (had?.mark === mark) return had.turn; const fd = openSync(path, 'r');
   try { for (let n = 1 << 20; ; n *= 4) { const b = Buffer.alloc(Math.min(n, size)), got = readSync(fd, b, 0, b.length, size - b.length), rows = b.toString('utf8', 0, got).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }), turn = lastTurn(rows); if (turn.whole || n >= size || n > 3e7) { turns.set(path, { mark, turn }); return turn; } } } finally { closeSync(fd); }
 }
-const git = (folder, ...a) => { try { return execFileSync('git', a, { cwd: folder, encoding: 'utf8', timeout: 4000, maxBuffer: 2e7, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+const git = (folder, ...a) => { try { return execFileSync(onPath('git'), a, { cwd: folder, encoding: 'utf8', timeout: 4000, maxBuffer: 2e7, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
 const inFolder = (folder, f) => { const r = relative(resolve(folder), resolve(folder, f)); return r && !r.startsWith('..') && !isAbsolute(r) ? r.replace(/\\/g, '/') : ''; };
 /** Files the terminal may have changed: those Git finds changed, saved while the session was at work. */
 function fromShell(folder, turn, known) {
@@ -79,7 +80,7 @@ export function runTests(folder, { command = ['npm', ['test']], limit = 600_000 
   if (!canTest(folder)) return 'This project has no “npm test”. Ask the session to test it.'; const k = resolve(folder).toLowerCase(); if (runs.get(k)?.busy) return null; const run = { at: Date.now(), busy: true, ok: false, n: 0 }; runs.set(k, run);
   const env = { ...process.env, CI: '1' }; for (const v of Object.keys(env)) if (/^(ELECTRON_|VSCODE_)/.test(v)) delete env[v]; const win = process.platform === 'win32'; let text = '';
   const p = spawn(...(win ? [[command[0], ...command[1]].join(' ')] : [command[0], command[1]]), { cwd: resolve(folder).replace(/^[a-z]:/, (d) => d.toUpperCase()), env, shell: win, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), add = (b) => { text = (text + b).slice(-60_000); }; p.stdout.on('data', add); p.stderr.on('data', add); // Some test programs do not find their files under c:\ in small letters
-  const over = setTimeout(() => { if (win && p.pid) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); else p.kill(); }, limit), done = (code) => { clearTimeout(over); if (!run.busy) return; const r = resultOf(text, code !== 0); Object.assign(run, { busy: false, ok: code === 0, n: r?.n ?? 0 }); }; p.once('error', () => done(1)); p.once('close', done); return null;
+  const over = setTimeout(() => { if (win && p.pid) spawnSync(TASKKILL, ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); else p.kill(); }, limit), done = (code) => { clearTimeout(over); if (!run.busy) return; const r = resultOf(text, code !== 0); Object.assign(run, { busy: false, ok: code === 0, n: r?.n ?? 0 }); }; p.once('error', () => done(1)); p.once('close', done); return null;
 }
 
 /**

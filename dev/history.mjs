@@ -9,6 +9,7 @@
  * text is not the one recorded last, so a file rewritten unchanged adds nothing. Each is the
  * whole diagram as proposed (see wholeDiagram), so it is shown, compared and restored by itself.
  */
+import { onPath } from '../bin/system-program.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -241,7 +242,7 @@ const approvers = new Map();
 export function approverName(root) {
   if (!approvers.has(root)) {
     let name = '';
-    try { name = execFileSync('git', ['config', 'user.name'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no git */ }
+    try { name = execFileSync(onPath('git'), ['config', 'user.name'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no git */ }
     approvers.set(root, name);
   }
   return approvers.get(root);
@@ -401,7 +402,7 @@ export function settleCommitted(root, baselines, files, uncommittedNow = null) {
     const asked = `${root}\0${code}..${head}\0${paths.slice(0, 400).join('\0')}`;
     let touched = touchedBetween.get(asked);
     if (touched === undefined) {
-      try { touched = !!execFileSync('git', ['diff', '--name-only', `${code}..${head}`, '--', ...paths.slice(0, 400)], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { continue; }
+      try { touched = !!execFileSync(onPath('git'), ['diff', '--name-only', `${code}..${head}`, '--', ...paths.slice(0, 400)], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { continue; }
       if (touchedBetween.size > 500) touchedBetween.clear();
       touchedBetween.set(asked, touched);
     }
@@ -560,7 +561,7 @@ export function recordView(root, title, text, written) {
       if (was === text) return false;
     } else {
       let at = '';
-      try { at = execFileSync('git', ['log', '-1', '--format=%aI', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', windowsHide: true }).trim(); } catch { /* not in git */ }
+      try { at = execFileSync(onPath('git'), ['log', '-1', '--format=%aI', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', windowsHide: true }).trim(); } catch { /* not in git */ }
       const when = at ? new Date(at).toISOString() : new Date(Date.now() - 1000).toISOString();
       writeVersion(root, title, { at: when, text: was, head, approved: { at: when, exact: true } });
       if (now <= when) now = new Date(Date.parse(when) + 1).toISOString(); // after the committed one, whatever the file says

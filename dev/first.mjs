@@ -3,6 +3,7 @@
  * places it means, and the server knows the path. A folder that is not known yet is chosen in the computer's own
  * window, which the server opens.
  */
+import { POWERSHELL } from '../bin/system-program.mjs';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -51,7 +52,7 @@ public static class DoppelPick {
 }`;
 /** The program that shows the computer's own folder window, and what it is told. Where Windows starts comes in the environment: no quote in a path is read as code. */
 export function chooser(platform = process.platform, title = ASK) {
-  if (platform === 'win32') return ['powershell.exe', ['-NoProfile', '-STA', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; Add-Type -TypeDefinition '${EXPLORER}'; $front = New-Object System.Windows.Forms.Form -Property @{ ShowInTaskbar = $false }; [Console]::Write([DoppelPick]::Ask($front.Handle, '${title}', 'Choose this folder', $env:DOPPEL_START))`]];
+  if (platform === 'win32') return [POWERSHELL, ['-NoProfile', '-STA', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; Add-Type -TypeDefinition '${EXPLORER}'; $front = New-Object System.Windows.Forms.Form -Property @{ ShowInTaskbar = $false }; [Console]::Write([DoppelPick]::Ask($front.Handle, '${title}', 'Choose this folder', $env:DOPPEL_START))`]];
   if (platform === 'darwin') return ['osascript', ['-e', `POSIX path of (choose folder with prompt "${title}")`]];
   return ['zenity', ['--file-selection', '--directory', `--title=${title}`]];
 }

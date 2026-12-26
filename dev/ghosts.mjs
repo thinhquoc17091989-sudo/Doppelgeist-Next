@@ -3,6 +3,7 @@
  * about a ghost, and bringing a session to the front. What a person changed is theirs and not the project's,
  * so it is kept in their home folder: ~/.doppelgeist/ghosts.json.
  */
+import { onPath } from '../bin/system-program.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -104,7 +105,7 @@ export function restSession(id, { file = FILE(), tools } = {}) {
 }
 
 /** VS Code's own program, never its .cmd: starting that needs a shell, and a folder's name would be read by it. */
-export function findCode({ platform = process.platform, env = process.env, exists = existsSync, where = (n) => execFileSync('where.exe', [n], { encoding: 'utf8', windowsHide: true }) } = {}) {
+export function findCode({ platform = process.platform, env = process.env, exists = existsSync, where = (n) => onPath(n, { exts: ['.cmd'] }) } = {}) {
   if (platform !== 'win32') return platform === 'darwin' ? ['/usr/local/bin/code', '/opt/homebrew/bin/code', '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'].find((p) => exists(p)) ?? 'code' : 'code';
   const tries = [env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe'), env.ProgramFiles && join(env.ProgramFiles, 'Microsoft VS Code', 'Code.exe')].filter(Boolean);
   try { for (const l of where('code').split(/\r?\n/)) if (l.trim()) tries.push(join(dirname(dirname(l.trim())), 'Code.exe')); } catch { /* not on the path */ }

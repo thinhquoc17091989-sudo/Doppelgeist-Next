@@ -20,6 +20,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const { execFile, spawn } = require('child_process');
 
 /** The page's own title; app-mode windows show exactly this and nothing more. */
@@ -255,7 +256,7 @@ function fitWindow(mode, log, remember) {
     // NOT detached. A detached process on Windows gets no console at all, and PowerShell
     // then fails without a word — the window just never resized, which looked like Edge
     // ignoring the request. Attached but hidden works, and unref() still lets the IDE exit.
-    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+    spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
       stdio: 'ignore', windowsHide: true,
     }).unref();
     return true;
@@ -356,7 +357,7 @@ function raiseWindow(log, target) {
   if (process.platform !== 'win32') return false;
   try {
     const encoded = Buffer.from(buildRaiseScript(target), 'utf16le').toString('base64');
-    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+    spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
       stdio: 'ignore', windowsHide: true,
     }).unref();
     return true;
@@ -370,7 +371,7 @@ function raiseWindow(log, target) {
 function showFolder(dir, log) {
   if (process.platform !== 'win32') return Promise.resolve('');
   const encoded = Buffer.from(buildRaiseScript({ folder: path.basename(dir), processes: ['Code'], wait: 6000 }), 'utf16le').toString('base64');
-  return new Promise((done) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { windowsHide: true, timeout: 12000 }, (err, out) => {
+  return new Promise((done) => execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { windowsHide: true, timeout: 12000 }, (err, out) => {
     const got = String(out || '').trim();
     if (log) log(`window: ${path.basename(dir)}: ${got || (err ? err.message : 'no VS Code window names it')}`);
     done(got);

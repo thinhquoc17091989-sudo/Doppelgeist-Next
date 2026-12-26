@@ -6,6 +6,7 @@
  * Claude asks before every command and every file change, whatever the person's own rules already allow (ASK),
  * until the person chooses Auto for that session: then Claude Code's own auto mode decides what needs asking.
  */
+import { TASKKILL } from '../bin/system-program.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
@@ -135,5 +136,5 @@ export async function leave(id, wait = 4000) {
   c.leaving = true; c.p.stdin.end(); const t = setTimeout(() => c.p.kill(), wait); await c.gone; clearTimeout(t); return null;
 }
 /** The server closes: nothing may go on working with nobody there to ask. */
-export function endChats() { for (const c of chats.values()) { c.leaving = true; if (process.platform === 'win32' && c.p.pid) spawnSync('taskkill', ['/pid', String(c.p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); /* with the commands it runs */ else c.p.kill(); } }
+export function endChats() { for (const c of chats.values()) { c.leaving = true; if (process.platform === 'win32' && c.p.pid) spawnSync(TASKKILL, ['/pid', String(c.p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); /* with the commands it runs */ else c.p.kill(); } }
 process.once('exit', endChats);

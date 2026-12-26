@@ -7,6 +7,7 @@
  * view are found by title and label in the settings' space, created the first time, and updated after:
  * each publish is a new version of each page.
  */
+import { onPath } from '../bin/system-program.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -61,7 +62,7 @@ const cqlFor = (space, title, label) => `type=page AND space="${space.replace(/"
 /**
  * `twg` as a function: arguments in, `{ status, json, text }` out. `bin` and `spawn` are for tests.
  */
-export function twgRunner(site, { bin = 'twg', spawn = spawnSync } = {}) {
+export function twgRunner(site, { bin = onPath('twg'), spawn = spawnSync } = {}) {
   return (args) => {
     const r = spawn(bin, [...args, '--site', site, '--output', 'json'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
     if (r.error && r.error.code === 'ENOENT') throw new PublishStop(`twg is not installed. Install the twg CLI (${TWG_INSTALL}) and run twg login in a terminal, then try again.`, 'missing');

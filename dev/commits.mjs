@@ -9,6 +9,7 @@
  * merged pull request is one entry, its title, not every commit on its branch. No git, or a project
  * outside one: nothing, and Doppelgeist works as before.
  */
+import { onPath } from '../bin/system-program.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,14 +21,14 @@ const TO_KIRO_PER_BLOCK = 8, TO_KIRO_CHARS = 1500;
 
 function git(root, args) {
   try {
-    const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15_000, maxBuffer: 32 * 1024 * 1024 });
+    const r = spawnSync(onPath('git'), args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15_000, maxBuffer: 32 * 1024 * 1024 });
     return r.status === 0 ? r.stdout : null;
   } catch { return null; }
 }
 
 /** Whether commit `a` comes before commit `b` in its history (or is it). False outside git or when unknown. */
 export function isAncestor(root, a, b) {
-  try { return spawnSync('git', ['merge-base', '--is-ancestor', a, b], { cwd: root, windowsHide: true, timeout: 15_000 }).status === 0; } catch { return false; }
+  try { return spawnSync(onPath('git'), ['merge-base', '--is-ancestor', a, b], { cwd: root, windowsHide: true, timeout: 15_000 }).status === 0; } catch { return false; }
 }
 
 /** The commit checked out now, or nothing outside git. */

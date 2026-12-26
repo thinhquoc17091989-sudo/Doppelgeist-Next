@@ -16,6 +16,7 @@
  *                            design.md's "Dev console" section for what went wrong and why
  *                            content comparison replaced it).
  */
+import { CMD, EXPLORER } from '../bin/system-program.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -610,7 +611,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             try { onNeedsPage(url, current.name); } catch { /* a host that cannot open one is not our failure */ }
             return;
           }
-          const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open', page = `${url}architecture.html?here`;
+          const cmd = process.platform === 'win32' ? CMD : process.platform === 'darwin' ? 'open' : 'xdg-open', page = `${url}architecture.html?here`;
           const args = process.platform === 'win32' ? ['/c', 'start', '', page] : [page];
           try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch { /* headless: fine */ }
           console.log(`\n  Doppelgeist: Kiro proposed a change in ${current.name} — opening ${url}\n`);
@@ -962,7 +963,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (path === '/api/publish/open-preview' && req.method === 'POST') {
               const dir = join(root, EXPORT_REL, 'publish-preview');
               if (!existsSync(dir)) return sendJson(res, 200, { ok: false, hint: 'Preview first: there is no preview yet.' });
-              const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [dir]] : process.platform === 'darwin' ? ['open', [dir]] : ['xdg-open', [dir]];
+              const [cmd, args] = process.platform === 'win32' ? [EXPLORER, [dir]] : process.platform === 'darwin' ? ['open', [dir]] : ['xdg-open', [dir]];
               try { spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: false }).unref(); } catch { return sendJson(res, 200, { ok: false, hint: `Open it yourself: ${EXPORT_REL}/publish-preview/` }); }
               return sendJson(res, 200, { ok: true });
             }
@@ -1490,7 +1491,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const args = ['chat', ...(existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ['--agent', 'doppel'] : []), ...(cliTrust(root) ? [TRUST_TOOLS] : [])];
             try {
               // `start` opens a new console window; its first quoted argument is the window title.
-              spawn('cmd.exe', ['/c', 'start', `Kiro CLI - ${basename(root)}`, '/D', root, KIRO_EXE, ...args],
+              spawn(CMD, ['/c', 'start', `Kiro CLI - ${basename(root)}`, KIRO_EXE, ...args],
                 { cwd: root, detached: true, stdio: 'ignore', windowsHide: false }).unref();
             } catch (err) {
               return sendJson(res, 200, { ok: false, hint: `Could not start the Kiro CLI: ${String(err?.message ?? err)}` });

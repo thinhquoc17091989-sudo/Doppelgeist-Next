@@ -10,6 +10,7 @@
  * Windows only (PowerShell with a little C#); elsewhere `findClis` finds nothing and the caller
  * falls back to the IDE. Nothing here is ever shell-quoted: the request travels base64-encoded.
  */
+import { POWERSHELL } from './system-program.mjs';
 import { execFile, spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -139,7 +140,7 @@ public static class KiroBridge {
 
 function powershell(script, timeout = 15_000) {
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+  return spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
     { encoding: 'utf8', windowsHide: true, timeout });
 }
 
@@ -147,7 +148,7 @@ function powershell(script, timeout = 15_000) {
 function powershellAsync(script, timeout = 15_000) {
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   return new Promise((done) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+    execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
       { encoding: 'utf8', windowsHide: true, timeout }, (err, stdout) => done({ status: err ? 1 : 0, stdout: stdout ?? '' }));
   });
 }
@@ -194,7 +195,7 @@ export function findClisAsync(root) {
   if (process.platform !== 'win32') return Promise.resolve([]);
   const encoded = Buffer.from(FIND_SCRIPT, 'utf16le').toString('base64');
   return new Promise((done) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+    execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
       { encoding: 'utf8', windowsHide: true, timeout: 15_000 }, (err, stdout) => done(err || !stdout ? [] : clisIn(stdout, root)));
   });
 }
