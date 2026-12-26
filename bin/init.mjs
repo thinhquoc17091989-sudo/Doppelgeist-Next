@@ -13,10 +13,13 @@
  * project that has customised its steering does not silently lose it.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { PROPOSALS_SCRATCHPAD } from './proposals-template.mjs';
 import { AGENT_REL, doppelAgent } from './cli-agent.mjs';
 import { installLauncher, viaLauncher } from './project-launcher.mjs';
+
+/** Whether a path from `relative` leads out of the project. On Windows, another drive comes back absolute, not as `..`. */
+const leaves = (path) => path.startsWith('..') || isAbsolute(path);
 
 /**
  * A Doppelgeist script as the HOST project's hooks and settings run it (after `node`). Inside the
@@ -27,7 +30,7 @@ import { installLauncher, viaLauncher } from './project-launcher.mjs';
  */
 function scriptPath(projectRoot, packageDir, rel) {
   const relPath = relative(projectRoot, join(packageDir, rel)).split('\\').join('/');
-  return relPath.startsWith('..') ? viaLauncher(rel) : relPath;
+  return leaves(relPath) ? viaLauncher(rel) : relPath;
 }
 
 /**
@@ -564,7 +567,7 @@ export function runInit(projectRoot, packageDir) {
   };
 
   // The launcher those scripts are run through, when Doppelgeist is outside the project.
-  if (relative(projectRoot, packageDir).startsWith('..')) {
+  if (leaves(relative(projectRoot, packageDir))) {
     for (const rel of installLauncher(projectRoot, resolve(packageDir))) created.push(rel);
   }
   const serverJs = scriptPath(projectRoot, packageDir, 'mcp/server.mjs');
