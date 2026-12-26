@@ -45,6 +45,7 @@ function stepOf(name, input = {}) {
   const f = file(input.file_path ?? input.notebook_path);
   if (name === 'Read') return `Read ${f}`; if (kindOf(name) === 'build') return `${name === 'Write' ? 'Wrote' : 'Changed'} ${f}`;
   if (name === 'Bash' || name === 'PowerShell') return input.description ? clip(input.description, 90) : { test: 'Ran a check', build: 'Changed files from the terminal', read: 'Ran a command' }[kindOf(name, input)];
+  if ((name === 'Agent' || name === 'Task') && input.description) return `Sent a helper: ${clip(input.description, 80)}`;
   if (name === 'Grep' || name === 'Glob') return `Searched for ${clip(input.pattern, 50)}`; if (name === 'WebSearch') return `Searched the web: ${clip(input.query, 60)}`; if (name === 'WebFetch') return 'Read a web page';
   return null;
 }
@@ -102,6 +103,8 @@ const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((
 export function peerOf(s) {
   const t = String(s ?? '').trim(), m = /^(?:Another Claude session sent a message[^\n]*\n)?\s*<cross-session-message\b([^>]*)>([\s\S]*?)(?:<\/cross-session-message>|$)/.exec(t);
   if (m) return { from: (/\bfrom-name="([^"]*)"/.exec(m[1])?.[1] ?? '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, 80) || 'Another session', text: m[2].replace(/<artifact-content-authored-by-others\/>[\s\S]*$/, '').trim() };
+  const a = /^(?:[^\n<]*\n)?\s*<agent-message\b([^>]*)>([\s\S]*?)(?:<\/agent-message>|$)/.exec(t); // The report of a helper it sent out itself
+  if (a) return { agent: true, from: /\bfrom="([^"]{1,80})"/.exec(a[1])?.[1] ?? '', text: a[2].replace(/^\s*\[Subagent hand-back\][\s\S]*?The report follows:[^\S\n]*\n/, '').replace(/^ {2}/gm, '').trim() };
   const n = /^\[Cross-session [\w ]*notice\]\s*([\s\S]+)$/.exec(t); if (!n) return null; const from = /"([^"\n]{1,80})"/.exec(n[1])?.[1] ?? 'Another session'; return { from, text: /\bis idle now\b/.test(n[1]) ? 'Is idle now.' : n[1].trim() };
 }
 /** What a person wrote while the session was working. It is stored as an attachment, once the session has seen it. */
@@ -109,15 +112,16 @@ function midway(r) { const a = r.type === 'attachment' && r.attachment; return a
 const pictures = (c) => (Array.isArray(c) ? c.filter((x) => x?.type === 'image').length : 0);
 /** What happened in a session, oldest first: what you asked, what it said, and every step with its command and the end of its output. */
 export function feedOf(rows, most = 200) {
-  const names = new Map(), peerIn = (t) => { const p = peerOf(t), pipe = p && /<cross-session-message from="([^"]+)" from-name="/.exec(t)?.[1]; if (pipe) names.set(pipe, p.from); return p && { ...p, from: names.get(p.from) ?? (/^\w+:/.test(p.from) ? 'Another session' : p.from) }; }; // A notice may name a session by its address
-  const out = [], steps = new Map(); let queue = []; const drop = (l) => { queue = queue.filter((q) => !l.includes(q)); for (const q of l) out.splice(out.indexOf(q), 1); };
+  const names = new Map(), peerIn = (t) => { const p = peerOf(t), pipe = p && /<cross-session-message from="([^"]+)" from-name="/.exec(t)?.[1]; if (pipe) names.set(pipe, p.from); return p?.agent ? p : p && { ...p, from: names.get(p.from) ?? (/^\w+:/.test(p.from) ? 'Another session' : p.from) }; }; // A notice may name a session by its address
+  // `sent` and `helpers`: what each helper was sent out for, by the call and by its id
+  const out = [], steps = new Map(), sent = new Map(), helpers = new Map(); let queue = []; const drop = (l) => { queue = queue.filter((q) => !l.includes(q)); for (const q of l) out.splice(out.indexOf(q), 1); };
   for (const r of rows) {
     if (r.type === 'queue-operation') { // Sent while it works: shown at once, and marked until the session has seen it
-      const p = peerIn(r.content), text = p ? p.text : own(r.content); if (r.operation === 'enqueue' && text) { const q = { ...(p ? { kind: 'peer', from: p.from } : { kind: 'you' }), at: Date.parse(r.timestamp) || 0, text: cut(text, 4000), waits: true }; queue.push(q); out.push(q); }
+      const p = peerIn(r.content), text = p ? p.text : own(r.content); if (r.operation === 'enqueue' && text) { const q = { ...(p ? { kind: p.agent ? 'agent' : 'peer', from: p.from } : { kind: 'you' }), at: Date.parse(r.timestamp) || 0, text: cut(text, p?.agent ? 12000 : 4000), waits: true }; queue.push(q); out.push(q); }
       if (r.operation === 'popAll') drop(queue); if (r.operation === 'remove' && r.reason !== 'absorbed_mid_turn') drop(queue.filter((q) => q.text === cut(text, 4000)).slice(0, 1)); continue;
     }
     const by = r.isSidechain ? null : peerIn(r.type === 'user' ? textOf(r.message?.content) : r.type === 'attachment' && r.attachment?.type === 'queued_command' ? textOf(r.attachment.prompt) : '');
-    if (by) { const text = cut(by.text, 4000), q = queue.find((x) => x.kind === 'peer' && x.from === by.from && x.text === text); if (q) { q.waits = false; queue = queue.filter((x) => x !== q); } else if (text) out.push({ kind: 'peer', from: by.from, at: Date.parse(r.timestamp) || 0, text }); continue; }
+    if (by) { const kind = by.agent ? 'agent' : 'peer', text = cut(by.text, by.agent ? 12000 : 4000), q = queue.find((x) => x.kind === kind && x.from === by.from && x.text === text); if (q) { q.waits = false; queue = queue.filter((x) => x !== q); } else if (text) out.push({ kind, from: by.from, at: Date.parse(r.timestamp) || 0, text }); continue; }
     const seen = r.isSidechain ? '' : midway(r); if (seen) { const text = cut(seen, 4000), q = queue.find((x) => x.text === text); if (q) { q.waits = false; q.pictures = pictures(r.attachment.prompt); queue = queue.filter((x) => x !== q); } else out.push({ kind: 'you', at: Date.parse(r.timestamp) || 0, text, pictures: pictures(r.attachment.prompt) }); continue; }
     const answer = r.isSidechain ? '' : printed(r); if (answer) { out.push({ kind: 'said', at: Date.parse(r.timestamp) || 0, text: cut(answer, 12000) }); continue; }
     if (r.isSidechain || r.isMeta || (r.type !== 'user' && r.type !== 'assistant')) continue;
@@ -126,20 +130,24 @@ export function feedOf(rows, most = 200) {
     if (pics && !parts.some((x) => x.type === 'text' && own(x.text))) parts.push({ type: 'text', text: 'Sent a picture' });
     for (const x of parts) {
       if (x.type === 'text') { const text = r.type === 'user' ? own(x.text) : String(x.text ?? '').trim(); if (text) { if (r.type === 'user') drop(queue.filter((q) => cut(text, 4000).includes(q.text))); if (r.type === 'user') for (const s of steps.values()) s.open = false; out.push({ kind: r.type === 'user' ? 'you' : 'said', at, text: cut(text, r.type === 'user' ? 4000 : 12000), ...(pics && !told ? { pictures: pics } : {}) }); told = true; } }
+      if (r.type === 'assistant' && x.type === 'tool_use' && /^(Agent|Task)$/.test(x.name)) sent.set(x.id, clip(x.input?.description, 80));
+      if (r.type === 'user' && x.type === 'tool_result' && sent.has(x.tool_use_id)) { const h = /\bagentId: ([\w-]{1,64})/.exec(textOf(x.content))?.[1]; if (h) helpers.set(h, sent.get(x.tool_use_id)); }
       if (r.type === 'assistant' && x.type === 'tool_use') { const s = { kind: 'step', at, does: kindOf(x.name, x.input), file: String(x.input?.file_path ?? x.input?.notebook_path ?? ''), text: stepOf(x.name, x.input) ?? (x.name === 'AskUserQuestion' ? 'Asked you a question' : x.name), command: x.name === 'Bash' || x.name === 'PowerShell' ? cut(String(x.input?.command ?? ''), 600) : '', output: '', failed: false, open: true }; steps.set(x.id, s); out.push(s); }
       if (r.type === 'user' && x.type === 'tool_result') { const s = steps.get(x.tool_use_id); if (!s) continue; s.open = false; s.failed = x.is_error === true; if (s.command || s.failed) s.output = textOf(x.content).trim().split('\n').slice(-8).join('\n').slice(-800); }
     }
   }
+  for (const x of out) if (x.kind === 'agent') x.from = helpers.get(x.from) ?? '';
   return out.slice(-most);
 }
 /** The feed of one session, from the end of its transcript; empty when it has none. */
+const fed = new Map(); // The page asks every few seconds: a transcript that did not grow is not read again
 export function readFeed(id, { home = CLAUDE() } = {}) {
   if (!/^[\w-]{1,64}$/.test(id)) return [];
   for (const d of list(join(home, 'projects'))) {
     const path = join(home, 'projects', d.name, `${id}.jsonl`); let fd;
     try {
-      fd = openSync(path, 'r'); const { size } = statSync(path);
-      for (let n = 524288; ; n *= 4) { const b = Buffer.alloc(Math.min(n, size)), got = readSync(fd, b, 0, b.length, Math.max(0, size - n)), feed = feedOf(b.toString('utf8', 0, got).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } })); if (feed.length >= 40 || n >= size || n > 8e6) return feed; }
+      const { size, mtimeMs } = statSync(path), mark = `${path} ${size} ${mtimeMs}`, was = fed.get(id); if (was?.mark === mark) return was.feed; fd = openSync(path, 'r');
+      for (let n = 524288; ; n *= 4) { const b = Buffer.alloc(Math.min(n, size)), got = readSync(fd, b, 0, b.length, Math.max(0, size - n)), feed = feedOf(b.toString('utf8', 0, got).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } })); if (feed.length >= 40 || n >= size || n > 3e7) { fed.set(id, { mark, feed }); return feed; } }
     } catch { /* not in this folder */ } finally { if (fd !== undefined) closeSync(fd); }
   }
   return [];

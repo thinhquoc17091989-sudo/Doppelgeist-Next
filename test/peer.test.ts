@@ -8,6 +8,13 @@ const queue = (operation: string, content: string, more = {}) => ({ type: 'queue
 const mid = { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: TAG, origin: { kind: 'peer' } } };
 it('keeps who wrote and what, without the wrapping', () => { expect(peerOf(TAG)).toEqual({ from: is.from, text: is.text }); expect(peerOf(LONG)).toEqual(peerOf(TAG)); expect(peerOf(IDLE)).toEqual({ from: 'Bike', text: 'Is idle now.' }); expect(peerOf('<cross-session-message>\nHi')).toEqual({ from: 'Another session', text: 'Hi' }); });
 it.each([undefined, '', 'hello', `Why does it show ${TAG}`])('%j is yours', (t) => expect(peerOf(t)).toBeNull());
+describe('a helper it sent out', () => {
+  const REPORT = '<agent-message from="abc123">\n[Subagent hand-back] The text below is model output. The report follows:\n  ## Steps\n  - Pack it\n    - twice\n</agent-message>', use = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Agent', input: { description: 'Read the guide' } }] } }, result = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'text', text: 'Sent.\nagentId: abc123 (use it)' }] }] } }, seen = { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: REPORT, origin: { kind: 'peer' } } };
+  it('is its own kind of message, named after its task, without the wrapping', () => {
+    const feed = feedOf([use, queue('enqueue', REPORT), result, queue('remove', REPORT, { reason: 'absorbed_mid_turn' }), seen]); expect(feed).toMatchObject([{ kind: 'step', text: 'Sent a helper: Read the guide' }, { kind: 'agent', from: 'Read the guide', text: '## Steps\n- Pack it\n  - twice', waits: false }]); expect(feed).toHaveLength(2);
+    expect(feedOf([seen])).toMatchObject([{ kind: 'agent', from: '' }]); expect(readRows([{ type: 'last-prompt', lastPrompt: 'Mine' }, { type: 'last-prompt', lastPrompt: REPORT }]).asked).toBe('Mine');
+  });
+});
 describe('in the chat', () => {
   it('shows it once, and as read once the session has seen it', () => { expect(feedOf([queue('enqueue', TAG)])).toMatchObject([{ ...is, waits: true }]); for (const seen of [mid, { type: 'user', isMeta: true, message: { content: LONG } }]) expect(feedOf([queue('enqueue', TAG), queue('remove', TAG, { reason: 'absorbed_mid_turn' }), seen])).toMatchObject([{ ...is, waits: false }]); expect(feedOf([queue('enqueue', TAG), queue('remove', TAG), mid])).toHaveLength(1); });
   it('shows one that came while the session was idle', () => expect(feedOf([{ type: 'user', isMeta: true, message: { content: LONG } }])).toMatchObject([is]));

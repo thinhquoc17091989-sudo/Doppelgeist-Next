@@ -10,3 +10,5 @@ it('finds bold, code and links, and leaves other stars alone', () => {
   expect(blocks('```\nnever closed')).toEqual([{ is: 'code', text: 'never closed' }]); expect(blocks('')).toEqual([]);
 });
 it('lists where links go, not those in code', () => expect(links('**[a](a.html)**\n- [b](<b c.html>)\n| [d](d.png) |\n`[e](e.html)`\n```\n[f](f.html)\n```')).toEqual(['a.html', 'b c.html', 'd.png']));
+it.each([['See https://a.example/x_y(z). Then', 'https://a.example/x_y(z)'], ['(https://a.example/b?c=1&d=2)', 'https://a.example/b?c=1&d=2'], ['<https://a.example/>', 'https://a.example/'], ['**https://a.example**', 'https://a.example']])('finds the address in %j', (t, to) => expect(links(t)).toEqual([to]));
+it('takes no other kind of address, and none out of code', () => { expect(links('javascript:x ftp://a.example `https://a.example`')).toEqual([]); expect(bits('[a](https://a.example/b) c')).toEqual([{ is: 'link', text: 'a', to: 'https://a.example/b' }, { is: 'text', text: ' c' }]); });

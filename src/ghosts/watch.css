@@ -37,6 +37,14 @@ a.brand { color: inherit; text-decoration: none; }
 .peer small { flex: none; font-size: 12px; }
 .peer[open] .line span { visibility: hidden; }
 .peer .whole { padding: 0 11px 9px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent { border-left-color: var(--go); }
+.agent .line i { flex: none; padding: 0 7px; border-radius: 99px; border: 1px solid var(--go); color: var(--go); font-style: normal; font-size: 12px; font-weight: 600; }
+.agent .line b { max-width: 60%; }
+.agent .whole { max-height: 420px; overflow: auto; white-space: normal; }
+a.web { color: var(--hot); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+a.web:hover { background: var(--ask); }
+a.web code { color: inherit; }
+.you a.web { color: inherit; } .you a.web:hover { background: #ffffff26; }
 .bad { color: var(--bad); font-weight: 600; }
 .step.failed > span { color: var(--bad); font-weight: 600; }
 pre { margin: 4px 0 0; padding: 7px 9px; border-radius: 7px; background: var(--faint); color: var(--text); font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; max-height: 11em; }
@@ -89,6 +97,8 @@ fieldset small { display: block; color: var(--muted); }
 #view::backdrop { background: #14151f99; }
 #view .top { flex: none; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 #view iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+.doc { flex: 1; min-height: 0; overflow: auto; padding: 20px max(24px, calc(50% - 430px)) 40px; background: var(--panel); }
+.doc h3 { margin-top: 22px; }
 .pic { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: safe center; background: var(--soft); }
 .pic img { max-width: 100%; }
 button.made { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; text-align: left; background: var(--ask); border-color: var(--ask-rim); }

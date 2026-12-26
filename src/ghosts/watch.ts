@@ -10,7 +10,7 @@ import { rail } from './rail';
 import { pen } from './rename';
 import { reviews, toOpen, type Lines, type Review } from './review';
 import { portrait } from './sprite';
-import { words } from './words';
+import { linked, words, type Opens } from './words';
 import { levelOf } from './hunt/rules';
 
 type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]>; reviews?: Record<string, Review | null> };
@@ -52,29 +52,36 @@ const review = reviews({
 const box = chatBox(ask, (was, id) => change(watched().map((x) => (x === was ? id : x))));
 
 const show = (id: string, o: Output): void => { if (o.kind === 'pdf') void ask('open', { id, file: o.file }); else view(id, o); };
-const KIND = { page: 'Page', picture: 'Picture', pdf: 'PDF' };
+const KIND = { page: 'Page', picture: 'Picture', pdf: 'PDF', text: 'Document' };
 function card(id: string, o: Output): HTMLElement { const b = button('', () => show(id, o), 'made'); b.dataset.k = `made ${id} ${o.file}`; b.title = o.file; b.append(el('span', '', el('b', '', o.name), el('small', '', `${KIND[o.kind]} · changed ${ago(o.at)}`)), el('span', 'open', 'Open')); return b; }
 /** The chat was compacted, by itself or with /compact: Claude Code summed it up and went on from there. Nobody wrote that: a line that opens. */
 function summary(id: string, x: Item): HTMLElement {
   const key = `${id} sum ${x.at}`, d = el('details', 'steps sum', el('summary', '', 'Chat compacted: Claude summed up everything above')) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
-  const fill = (): void => { if (d.open && d.children.length < 2) d.append(words(x.text)); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
+  const fill = (): void => { if (d.open && d.children.length < 2) d.append(words(x.text, opener(id))); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
 }
 /** Another Claude session wrote to this one: one line with its name and its first words, which opens. */
 function peer(id: string, x: Item): HTMLElement {
   const key = `${id} peer ${x.at}`, all = x.text.includes('\n') || x.text.length > 60, name = el('b', '', x.from ?? 'Another session'), about = x.waits ? 'Not read yet' : ''; if (!all) return el('div', 'peer', el('span', 'line', name, el('span', '', x.text), ...(about ? [el('small', '', about)] : [])));
-  const d = el('details', 'peer', el('summary', 'line', name, el('span', '', x.text.split('\n')[0]!), ...(about ? [el('small', '', about)] : [])), el('div', 'whole', x.text)) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key; d.open = opened.has(key); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); }; return d;
+  const d = el('details', 'peer', el('summary', 'line', name, el('span', '', x.text.split('\n')[0]!), ...(about ? [el('small', '', about)] : [])), el('div', 'whole', ...linked(x.text))) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key; d.open = opened.has(key); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); }; return d;
 }
+/** The report of a helper this session sent out: one line that opens, with the report as it is meant to be read. */
+function agent(id: string, x: Item): HTMLElement {
+  const key = `${id} agent ${x.at}`, first = x.text.split('\n').find((l) => l.trim())?.replace(/^[#>\s-]+|[*`]/g, '') ?? '', d = el('details', 'peer agent', el('summary', 'line', el('i', '', 'Helper'), ...(x.from ? [el('b', '', x.from)] : []), el('span', '', first), ...(x.waits ? [el('small', '', 'Not read yet')] : []))) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
+  const fill = (): void => { if (d.open && d.children.length < 2) { const w = words(x.text, opener(id)); w.classList.add('whole'); w.dataset.scroll = key; d.append(w); } }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
+}
+/** What a link in a chat opens: something the session made, here; another file of its project, in VS Code. */
+const opener = (id: string): Opens => (p, link) => { const o = outputAt(p, outputs[id] ?? []); if (o) return () => show(id, o); return link && !p.startsWith('#') && !/^(?!file:)[a-z][a-z+.-]+:/i.test(p) ? () => void ask('file', { id, path: p }) : undefined; };
 function item(id: string, x: Item): HTMLElement {
-  if (x.kind === 'sum') return summary(id, x); if (x.kind === 'peer') return peer(id, x);
-  if (x.kind === 'you') return el('div', 'you', x.text, ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') return el('div', x.kind, x.kind === 'said' ? words(x.text, (p) => { const o = outputAt(p, outputs[id] ?? []); return o && (() => show(id, o)); }) : x.text);
-  const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', x.output)); return e;
+  if (x.kind === 'sum') return summary(id, x); if (x.kind === 'peer') return peer(id, x); if (x.kind === 'agent') return agent(id, x);
+  if (x.kind === 'you') return el('div', 'you', ...linked(x.text), ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') return el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id)) : x.text);
+  const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', ...linked(x.output))); return e;
 }
 /** A mockup or picture, large. Its page runs in a sandbox, cut off from this one (dev/outputs.mjs). */
 function view(id: string, o: Output): void {
   const d = $<HTMLDialogElement>('view'), src = `api/ghosts/view/${id}/${o.file.split('/').map(encodeURIComponent).join('/')}?${o.at}`; let show: HTMLElement;
-  if (o.kind === 'page') { const f = el('iframe') as HTMLIFrameElement; f.setAttribute('sandbox', 'allow-scripts'); f.title = o.name; f.src = src; show = f; } else { const i = el('img') as HTMLImageElement; i.alt = o.name; i.src = src; show = el('div', 'pic', i); }
+  if (o.kind === 'page') { const f = el('iframe') as HTMLIFrameElement; f.setAttribute('sandbox', 'allow-scripts'); f.title = o.name; f.src = src; show = f; } else if (o.kind === 'text') { show = el('div', 'doc', el('p', '', 'Loading…')); show.tabIndex = 0; const e = show; void fetch(src).then(async (r) => { if (!r.ok) throw r; e.replaceChildren(words((await r.text()).slice(0, 1e6))); }).catch(() => e.replaceChildren(el('p', '', 'That document could not be read.'))); } else { const i = el('img') as HTMLImageElement; i.alt = o.name; i.src = src; show = el('div', 'pic', i); }
   const say = button('Write about it', () => { d.close(); box.write(id, `About ${o.file}: `); });
-  d.replaceChildren(el('div', 'top', el('div', '', el('h1', '', o.name), el('div', 'folder', `${o.file} · changed ${ago(o.at)}`)), button('Open in browser', () => void ask('open', { id, file: o.file })), say, button('Close', () => d.close(), 'main')), show); d.onclose = () => d.replaceChildren(); d.showModal();
+  d.replaceChildren(el('div', 'top', el('div', '', el('h1', '', o.name), el('div', 'folder', `${o.file} · changed ${ago(o.at)}`)), button(o.kind === 'text' ? 'Open the file' : 'Open in browser', () => void ask('open', { id, file: o.file })), say, button('Close', () => d.close(), 'main')), show); d.onclose = () => d.replaceChildren(); d.showModal();
 }
 /** Which folded steps are open, so they stay open when the column is built again. */
 const opened = new Set<string>();
@@ -192,6 +199,8 @@ window.addEventListener('resize', () => { if (menu) { menu = null; draw(); } });
 const free = (): HTMLElement => el('section', 'col add', loaded && !tools.length ? emptyStart('Your chats with Claude appear here.') : el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'All your ghosts are hidden. “Add” above shows one again.'));
 
 const shown = new Map<string, string>(), ends = new Map<string, number>();
+/** Inside an editor tab a page may not open windows: the server does it. */
+if (window.top !== window) document.addEventListener('click', (e) => { const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.web'); if (a) { e.preventDefault(); void ask('link', { url: a.href }); } });
 function draw(): void {
   const cols = $('cols'), all = watched(); page = pageOf(all, null, page); const ids = inView(), keys = ids.length < 2 ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
   for (const c of [...cols.children] as HTMLElement[]) if (!keys.includes(c.dataset.id!)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }

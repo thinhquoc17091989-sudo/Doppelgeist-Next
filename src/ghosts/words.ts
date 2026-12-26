@@ -19,19 +19,26 @@ export function blocks(text: string): Block[] {
   end(); return out;
 }
 export type Bit = { is: 'text' | 'code' | 'b'; text: string } | { is: 'link'; text: string; to: string };
+/** An address in a sentence, without the punctuation after it. A closing bracket belongs to it when it opened there. */
+function trimmed(u: string): string { for (;;) { const c = u.at(-1)!; if (/[.,;:!?*_~\]}]/.test(c) || (c === ')' && u.split(')').length > u.split('(').length)) u = u.slice(0, -1); else return u; } }
 export function bits(text: string): Bit[] {
   const out: Bit[] = []; let at = 0; const plain = (s: string): void => { if (s) out.push({ is: 'text', text: s }); };
-  for (const m of text.matchAll(/`([^`\n]+)`|\*\*(?=\S)([\s\S]+?)\*\*|\[([^\]\n]+)\]\((?:<([^>\n]*)>|([^)\s]*))\)/g)) { plain(text.slice(at, m.index)); out.push(m[1] ? { is: 'code', text: m[1] } : m[2] ? { is: 'b', text: m[2] } : { is: 'link', text: m[3]!, to: m[4] ?? m[5] ?? '' }); at = m.index + m[0].length; }
+  for (const m of text.matchAll(/`([^`\n]+)`|\*\*(?=\S)([\s\S]+?)\*\*|\[([^\]\n]+)\]\((?:<([^>\n]*)>|([^)\s]*))\)|(https?:\/\/[^\s<>"'`|\\]+)/gi)) { plain(text.slice(at, m.index)); if (m[6]) { const to = trimmed(m[6]); out.push({ is: 'link', text: to, to }); at = m.index + to.length; continue; } out.push(m[1] ? { is: 'code', text: m[1] } : m[2] ? { is: 'b', text: m[2] } : { is: 'link', text: m[3]!, to: m[4] ?? m[5] ?? '' }); at = m.index + m[0].length; }
   plain(text.slice(at)); return out;
 }
 /** Where the links of a message go, outside its code. */
 export const links = (text: string): string[] => blocks(text).flatMap((b) => { const of = (s: string): string[] => bits(s).flatMap((x) => (x.is === 'link' ? [x.to] : x.is === 'b' ? of(x.text) : [])); return b.is === 'code' ? [] : b.is === 'list' ? b.rows.flatMap((r) => of(r.text)) : b.is === 'table' ? b.rows.flat().flatMap(of) : of(b.text); });
 
-/** What a click on a path does; nothing for a path that is not something to look at. */
-export type Opens = (path: string) => (() => void) | undefined;
-/** Links that open nothing here show only their name: a transcript is not a place to click away from. */
+/** What a click on a path does; nothing for a path that is not something to look at. `link`: it was written as a link, not as code. */
+export type Opens = (path: string, link: boolean) => (() => void) | undefined;
+/** A web address opens in a window of its own. Its title is where it really goes. */
+const web = (to: string, ...inner: (Node | string)[]): HTMLElement => { const a = el('a', 'web', ...inner) as HTMLAnchorElement; a.href = to; a.title = to; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dataset.k = `web ${to}`; return a; };
+const WEB = /^https?:\/\/[^\s]+$/i;
+/** Plain text, with its web addresses to click. */
+export const linked = (text: string): (Node | string)[] => { const out: (Node | string)[] = []; let at = 0; for (const m of text.matchAll(/https?:\/\/[^\s<>"'`|\\]+/gi)) { const to = trimmed(m[0]); out.push(text.slice(at, m.index), web(to, to)); at = m.index + to.length; } out.push(text.slice(at)); return out.filter((x) => x !== ''); };
+/** Links that open nothing show only their name. */
 const inline = (text: string, opens: Opens): (Node | string)[] => bits(text).flatMap((b): (Node | string)[] => {
-  if (b.is === 'text') return [b.text]; if (b.is === 'b') return [el('b', '', ...inline(b.text, opens))]; const go = opens(b.is === 'link' ? b.to : b.text); if (!go) return b.is === 'link' ? inline(b.text, () => undefined) : [el('code', '', b.text)];
+  if (b.is === 'text') return [b.text]; if (b.is === 'b') return [el('b', '', ...inline(b.text, opens))]; const to = b.is === 'link' ? b.to : b.text; if (WEB.test(to)) return [web(to, ...(b.is === 'link' ? (b.text === to ? [to] : inline(b.text.replace(/https?:\/\//gi, ''), () => undefined)) : [el('code', '', to)]))]; const go = opens(to, b.is === 'link'); if (!go) return b.is === 'link' ? inline(b.text, () => undefined) : [el('code', '', b.text)];
   const l = button(b.text.replace(/[`*]/g, ''), go, 'link'); l.dataset.k = `link ${b.text}`; return [l];
 });
 export function words(text: string, opens: Opens = () => undefined): HTMLElement {

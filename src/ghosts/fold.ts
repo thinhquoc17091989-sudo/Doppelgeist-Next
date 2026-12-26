@@ -1,7 +1,7 @@
 /** The feed of a session with its small steps folded: what was said stays readable, however long the work took. */
 import type { Output } from './made';
 
-export type Item = { kind: 'you' | 'said' | 'step' | 'sum' | 'peer'; at: number; text: string; from?: string; does?: string | null; file?: string; cards?: Output[]; command?: string; output?: string; failed?: boolean; open?: boolean; waits?: boolean; pictures?: number };
+export type Item = { kind: 'you' | 'said' | 'step' | 'sum' | 'peer' | 'agent'; at: number; text: string; from?: string; does?: string | null; file?: string; cards?: Output[]; command?: string; output?: string; failed?: boolean; open?: boolean; waits?: boolean; pictures?: number };
 export type Part = { item: Item } | { key: string; sum: string; failed: number; steps: Item[] };
 
 const some = (n: number, one: string, many: string): string => (n ? `${n} ${n === 1 ? one : many}` : '');

@@ -18,7 +18,7 @@ import { askFolder, firstOf, makeFolder, newIn, pickFolder, placeForNew, startFi
 import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
 import { keepRule } from './rules.mjs';
 import { renameSession, withNames } from './names.mjs';
-import { inside, outputsOf, viewFile } from './outputs.mjs';
+import { inside, linked, outputsOf, viewFile } from './outputs.mjs';
 import { mapOf, projectUrl } from './projects.mjs';
 import { reqAct, reqPage } from './req-page.mjs';
 import { folderKey, readFeed, readSessions, runningSessions, toolsFrom } from './sessions.mjs';
@@ -132,6 +132,15 @@ export async function openOutput({ id, file }, { tools, run = start, platform = 
   const t = tools.find((x) => x.sessions.some((y) => y.id === id)), f = t && outputsOf(id, t.folder, options).some((o) => o.file === file) && inside(t.folder, file); if (!f) return 'That file is gone.';
   try { await browse(pathToFileURL(f.full).href, { run, platform }); return null; } catch (e) { return `It could not be opened: ${e.message}`; }
 }
+/** Opens a file that a chat links, in VS Code: only one of the session's own project, and only to read or edit it. */
+export async function openLinked({ id, path }, { tools, code = findCode(), run = start }) {
+  const t = tools.find((x) => x.sessions.some((y) => y.id === id)), f = t && linked(t.folder, path); if (!f) return 'That file is not in this project, or not there any more.'; if (!code) return `VS Code was not found. Open ${f.file} yourself.`;
+  try { await run(code, [t.folder, '--goto', f.line ? `${f.file}:${f.line}` : f.file]); return null; } catch (e) { return `VS Code did not start: ${e.message}`; }
+}
+/** Opens a web address in the person's browser, for a page that may not open windows itself. */
+export async function openWeb({ url }, { run = start, platform = process.platform } = {}) {
+  let u; try { u = new URL(String(url)); } catch { /* no address */ } if (!u || !/^https?:$/.test(u.protocol)) return 'That is no web address.'; try { await browse(u.href, { run, platform }); return null; } catch (e) { return `It could not be opened: ${e.message}`; }
+}
 
 /**
  * Only this computer's own page may ask: transcripts are private, and a site could point its own name here. A mockup in
@@ -213,6 +222,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     if (t) try { url = await projectUrl(t.folder, { root }); } catch (e) { hint = `Its page could not be opened: ${e.message}`; } send(200, hint ? { ok: false, hint } : { ok: true, url }); return true;
   }
   const o = { ...options, tools }, act = {
+    '/api/ghosts/file': () => openLinked({ id: String(body.id ?? ''), path: String(body.path ?? '') }, { tools }), '/api/ghosts/link': () => openWeb(body),
     '/api/ghosts/open': () => openOutput({ id: String(body.id ?? ''), file: String(body.file ?? '') }, o), '/api/ghosts/decide': () => decide(body), '/api/ghosts/mode': () => setMode(String(body.id ?? ''), body.mode, body), '/api/ghosts/stop': () => stop(String(body.id ?? '')), '/api/ghosts/place': () => keepPlace(body, { file: options.file, root }), '/api/ghosts/rename': () => renameSession(body, o), '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/retire': () => retire(String(body.key ?? ''), o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': async () => { const id = String(body.id ?? ''); return (isChat(id) ? await leave(id) : null) ?? jumpTo(id, o); } }[path];
   if (!act) { send(404, { ok: false }); return true; } let hint; try { hint = await act(); } catch (e) { hint = `That could not be saved: ${e.message}`; }
   send(200, hint ? { ok: false, hint } : { ok: true, tools: !/(change|rest|rename|retire)$/.test(path) ? undefined : withProjects(ghosts({ ...options, root }), options.backlog) }); return true;
