@@ -3,7 +3,7 @@
  * (docs/open-code-from-link.md, level 2): a link in Jira, on any machine, even one where Doppelgeist
  * has never been started. No review server or page is needed.
  *
- *   kiro://doppel.doppel/open?repo=<https url>&commit=<sha>&block=<id>&req=<Rxx>&file=<path>&line=<n>&at=<line text>
+ *   kiro://thinhlamquoc.doppel/open?repo=<https url>&commit=<sha>&block=<id>&req=<Rxx>&file=<path>&line=<n>&at=<line text>
  *
  * The link is untrusted: every part is checked, and nothing in it is ever run. It only says which
  * repository, which part, and which text to look for. The local copy of the repository is found among
@@ -109,7 +109,7 @@ function buildLink({ scheme = 'vscode', repo, commit, block, req, file, line, at
   if (file) q.set('file', file);
   if (line) q.set('line', String(line));
   if (at && at.trim()) q.set('at', at.trim().slice(0, MAX_AT));
-  return `${scheme}://doppel.doppel/open?${q.toString()}`;
+  return `${scheme}://thinhlamquoc.doppel/open?${q.toString()}`;
 }
 
 /** Where the file is on the host's website, for a person without a copy: github.dev for GitHub. */

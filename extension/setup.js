@@ -40,9 +40,9 @@ function isSetUp(root) {
 
 /**
  * A path into a previous install of this extension: anything ending
- * `doppel.doppel-<version>/doppel/`, whichever editor's extensions folder it is under.
+ * `thinhlamquoc.doppel-<version>/doppel/` (earlier: `doppel.doppel-…`), whichever editor's extensions folder it is under.
  */
-const VERSIONED = /[^"'\s]*doppel\.doppel-[0-9][0-9A-Za-z.\-+]*[\\/]+doppel[\\/]+/g;
+const VERSIONED = /[^"'\s]*(?:thinhlamquoc|doppel)\.doppel-[0-9][0-9A-Za-z.\-+]*[\\/]+doppel[\\/]+/gi;
 
 /** The Kiro CLI agent files in a folder: where Doppel's CLI hooks live. */
 function agentFiles(dir) {
@@ -87,13 +87,13 @@ function repoint(files, doppelDir) {
  * (`node \"…/bin/cli-hook.mjs\" stop`); an element of mcp.json's args; bare, in a command or a prompt.
  */
 const RUN_REL = '.kiro/doppel/run.mjs';
-const INSTALLED = String.raw`[^"'\s\\]*doppel\.doppel-[0-9][0-9A-Za-z.\-+]*[\\/]+doppel[\\/]+`;
+const INSTALLED = String.raw`[^"'\s\\]*(?:thinhlamquoc|doppel)\.doppel-[0-9][0-9A-Za-z.\-+]*[\\/]+doppel[\\/]+`;
 const SCRIPT = String.raw`((?:mcp|bin)/[\w.-]+\.mjs)`;
 function toLauncher(text) {
   return text
-    .replace(new RegExp(String.raw`\\"${INSTALLED}${SCRIPT}\\"`, 'g'), `${RUN_REL} $1`)
-    .replace(new RegExp(`"${INSTALLED}${SCRIPT}"`, 'g'), `"${RUN_REL}", "$1"`)
-    .replace(new RegExp(`${INSTALLED}${SCRIPT}`, 'g'), `${RUN_REL} $1`);
+    .replace(new RegExp(String.raw`\\"${INSTALLED}${SCRIPT}\\"`, 'gi'), `${RUN_REL} $1`)
+    .replace(new RegExp(`"${INSTALLED}${SCRIPT}"`, 'gi'), `"${RUN_REL}", "$1"`)
+    .replace(new RegExp(`${INSTALLED}${SCRIPT}`, 'gi'), `${RUN_REL} $1`);
 }
 
 /** Where Doppelgeist is, as the launcher's where.json says it: under the home folder, from `~`. */

@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const forClaude = /[\\/]\.claude[\\/]doppel$/.test(here);
 const home = (p) => p.replace(/^~(?=[\\/]|$)/, homedir());
-const version = (n) => n.replace(/^doppel\.doppel-/, '').split(/[.-]/).map((x) => Number(x) || 0);
+const version = (n) => n.replace(/^(?:thinhlamquoc|doppel)\.doppel-/i, '').split(/[.-]/).map((x) => Number(x) || 0);
 const newestFirst = (a, b) => {
   const x = version(a), y = version(b);
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
@@ -37,7 +37,7 @@ function packageDir() {
   for (const editor of editors) {
     const exts = join(homedir(), editor, 'extensions');
     let installed = [];
-    try { installed = readdirSync(exts).filter((n) => /^doppel\.doppel-\d/.test(n)).sort(newestFirst); } catch { /* no extensions folder */ }
+    try { installed = readdirSync(exts).filter((n) => /^(?:thinhlamquoc|doppel)\.doppel-\d/i.test(n)).sort(newestFirst); } catch { /* no extensions folder */ }
     for (const n of installed) { const d = join(exts, n, 'doppel'); if (existsSync(d)) return d; }
   }
   return said;

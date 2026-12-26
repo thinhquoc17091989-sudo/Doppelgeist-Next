@@ -70,14 +70,13 @@ function findBrowser() {
 }
 
 /**
- * The size the review window opens at: 'window' (the default), a window of exactly 1920 by 1080,
- * the size a screen recording wants, where it was last left; or 'fullscreen'. A setting from an
- * earlier version (maximized, normal, remember) is a window too. Putting back the size it was
- * last left at as well was tried, and on a real machine never came back exactly.
+ * How the review window opens: 'window' (the default), as it was last left (the first time 1920 by
+ * 1080, the size a screen recording wants); or 'fullscreen'. A setting from an earlier version
+ * (maximized, normal, remember) is a window too.
  */
 const windowModeNow = (mode) => (mode === 'fullscreen' ? 'fullscreen' : 'window');
 
-/** Where the review window was last left, kept in the extension's own storage. Set on activation. */
+/** How the review window was last left, kept in the extension's own storage. Set on activation. */
 let windowPlaceFile = null;
 
 /** True when a window was opened; false means fall back to whatever the OS does with a URL. */
@@ -98,7 +97,7 @@ function openAppWindow(url, mode) {
     return false;
   }
   // Ask Windows for the size once the window appears.
-  if (fitWindow(mode, say, windowPlaceFile)) say(`app window: will ${mode === 'fullscreen' ? 'go full screen' : 'open as a 1920×1080 window'} once it appears`);
+  if (fitWindow(mode, say, windowPlaceFile)) say(`app window: will ${mode === 'fullscreen' ? 'go full screen' : 'open as it was last left'} once it appears`);
   return true;
 }
 

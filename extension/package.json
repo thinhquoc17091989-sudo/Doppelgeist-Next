@@ -2,8 +2,8 @@
   "name": "doppel",
   "displayName": "DoppelGeist",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.3.11",
-  "publisher": "doppel",
+  "version": "0.3.12",
+  "publisher": "ThinhLamQuoc",
   "icon": "icon.png",
   "license": "MIT",
   "repository": {
@@ -138,7 +138,7 @@
           "default": "window",
           "description": "How the review window opens when DoppelGeist uses its own window (Windows).",
           "enumDescriptions": [
-            "A window of exactly 1920 × 1080, the size a screen recording wants: centred the first time, then where you last left it.",
+            "A window as you last left it: place, size and maximized. The first time 1920 × 1080, centred.",
             "True full screen, with nothing else showing. F11 leaves it."
           ]
         }

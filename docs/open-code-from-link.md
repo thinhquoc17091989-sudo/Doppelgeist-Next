@@ -70,8 +70,8 @@ In `extension/extension.js` and `extension/package.json`.
 **Link contract** (Phase Advisor builds these from `model.json`):
 
 ```
-kiro://doppel.doppel/open?repo=<https url>&commit=<sha>&block=<id>&req=<Rxx>&file=<path>&line=<n>&at=<line text, url-encoded, ≤200 chars>
-vscode://doppel.doppel/open?...same...
+kiro://thinhlamquoc.doppel/open?repo=<https url>&commit=<sha>&block=<id>&req=<Rxx>&file=<path>&line=<n>&at=<line text, url-encoded, ≤200 chars>
+vscode://thinhlamquoc.doppel/open?...same...
 ```
 
 Required: `repo`, plus `block` or `file`.

@@ -52,7 +52,7 @@ describe('a link, checked', () => {
 
   it('round-trips through buildLink', () => {
     const link = ol.buildLink({ scheme: 'kiro', repo: REPO, commit: 'abc1234', block: 'dock-network', file: 'src/dock.js', line: 7, at: `  ${'x'.repeat(250)}` });
-    expect(link.startsWith('kiro://doppel.doppel/open?repo=')).toBe(true);
+    expect(link.startsWith('kiro://thinhlamquoc.doppel/open?repo=')).toBe(true);
     const u = new URL(link);
     const back = ol.parseLink({ path: u.pathname, query: u.search.slice(1) });
     expect(back.link).toMatchObject({ repo: REPO, block: 'dock-network', line: 7 });

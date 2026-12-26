@@ -84,6 +84,20 @@ describe('fitWindow', () => {
     expect(win).toContain("$saveTo = ''");
   });
 
+  it('opens at the size it was last left at, maximized if it was, and remembers both', () => {
+    const win: string = buildScript('window', { at: { x: 10, y: 20, w: 1400, h: 900, max: true } });
+    expect(win).toContain('$rw = 1400; $rh = 900; $max = $true');
+    expect(win).toContain('[Doppelgeist]::PostMessage($h, 0x112, [IntPtr]0xF030');
+    expect(buildScript('window', { at: { x: 10, y: 20 } })).toContain('$rw = 1920; $rh = 1080; $max = $false');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doppel-window-'));
+    const file = path.join(dir, 'window-place.json');
+    fs.writeFileSync(file, '{"x":10,"y":20,"w":1400,"h":900,"max":true}');
+    expect(savedPlace(file)).toEqual({ x: 10, y: 20, w: 1400, h: 900, max: true });
+    fs.writeFileSync(file, '{"x":10,"y":20,"w":5,"h":0}');
+    expect(savedPlace(file)).toEqual({ x: 10, y: 20 });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it('opens where it was last left, kept inside the screen it was on, and remembers each move', () => {
     const win: string = buildScript('window', { at: { x: 2400.4, y: -12 }, saveTo: "C:\\O'Brien\\window-place.json" });
     expect(win).toContain('$hasAt = $true; $atX = 2400; $atY = -12');
@@ -91,9 +105,10 @@ describe('fitWindow', () => {
     expect(win).toContain('[Doppelgeist]::WorkAreaAt(');
     expect(win).toContain('MonitorFromPoint(p, 2)');
     expect(win).toContain("$saveTo = 'C:\\O''Brien\\window-place.json'"); // quoted for PowerShell
-    // Watched until it closes; a maximized or minimized window says nothing about where it belongs.
+    // Watched until it closes; a minimized or F11 window says nothing about where it belongs.
     expect(win).toContain('[Doppelgeist]::IsWindow($h)');
-    expect(win).toMatch(/IsZoomed\(\$h\) -or \[Doppelgeist\]::IsIconic\(\$h\)\) \{ continue \}/);
+    expect(win).toMatch(/IsIconic\(\$h\)\) \{ continue \}/);
+    expect(win).toMatch(/-not \$zoomed -and \[Doppelgeist\]::CoversScreen\(\$h\)\) \{ continue \}/);
   });
 
   it('remembers nothing outside window mode', () => {

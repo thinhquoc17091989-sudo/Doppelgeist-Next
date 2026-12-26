@@ -27,12 +27,12 @@ const { execFile, spawn } = require('child_process');
 const TITLE = 'Doppelgeist';
 
 /**
- * 'window' (the default): a window of exactly WINDOW_SIZE, for recording: where it was last left,
- * or centred the first time.
+ * 'window' (the default): as it was last left (place, size, maximized or not); the first time a
+ * window of WINDOW_SIZE, centred.
  * 'fullscreen' is guarded, because F11 is a toggle. 'maximized' and 'normal' are kept for scripts.
  */
 const MODES = ['window', 'fullscreen', 'maximized', 'normal'];
-/** The review window's size, in screen pixels as seen (no invisible border): a recording's 1080p. */
+/** The size the first time, in screen pixels as seen (no invisible border): a recording's 1080p. */
 const WINDOW_SIZE = { w: 1920, h: 1080 };
 
 /**
@@ -44,18 +44,21 @@ const WINDOW_SIZE = { w: 1920, h: 1080 };
  * sent when the window is not already covering the screen, and only once that window really
  * is the one in front.
  *
- * In window mode, `at` is where the window was last left ({x, y}, its visible top left in screen
- * pixels), and `saveTo` the file to keep that in: once placed, the window is watched until it
- * closes, and wherever it is moved to is written there. Only the position: the size stays fixed.
+ * In window mode, `at` is how the window was last left ({x, y, w, h, max}: its visible rectangle in
+ * screen pixels when not maximized, and whether it was), and `saveTo` the file to keep that in: once
+ * placed, the window is watched until it closes, and each change is written there.
  */
 function buildScript(mode, opts = {}) {
   const at = opts.at && Number.isFinite(opts.at.x) && Number.isFinite(opts.at.y)
     ? { x: Math.round(opts.at.x), y: Math.round(opts.at.y) } : null;
+  const sized = at && Number.isFinite(opts.at.w) && Number.isFinite(opts.at.h);
+  const size = sized ? { w: Math.round(opts.at.w), h: Math.round(opts.at.h) } : WINDOW_SIZE;
+  const max = Boolean(at && opts.at.max);
   const saveTo = mode === 'window' && opts.saveTo ? String(opts.saveTo).replace(/'/g, "''") : '';
   return `
 $mode = '${mode}'
 $title = '${TITLE}'
-$rw = ${WINDOW_SIZE.w}; $rh = ${WINDOW_SIZE.h}
+$rw = ${size.w}; $rh = ${size.h}; $max = $${max ? 'true' : 'false'}
 $hasAt = $${at ? 'true' : 'false'}; $atX = ${at ? at.x : 0}; $atY = ${at ? at.y : 0}
 $saveTo = '${saveTo}'
 Add-Type @"
@@ -150,12 +153,14 @@ public class Doppelgeist {
 "@
 $rx = 0; $ry = 0
 if ($mode -eq 'window') {
-  # Real screen pixels, so 1920 by 1080 is that many on the screen whatever its scaling. Where it
-  # was last left, kept inside that screen less the taskbar; the first time, centred in it. Either
-  # way from the top left corner when the screen is smaller.
+  # Real screen pixels, whatever the screen's scaling. As it was last left, kept inside that screen
+  # less the taskbar; the first time, centred in it. From the top left corner when the screen is
+  # smaller.
   [Doppelgeist]::PixelsAsTheyAre()
   if ($hasAt) {
     $wa = [Doppelgeist]::WorkAreaAt($atX + 40, $atY + 40)
+    # A size from a bigger screen than this one is cut to fit.
+    if (${sized ? '$true' : '$false'}) { $rw = [Math]::Min($rw, $wa.R - $wa.L); $rh = [Math]::Min($rh, $wa.B - $wa.T) }
     $rx = [Math]::Max($wa.L, [Math]::Min($atX, $wa.R - $rw))
     $ry = [Math]::Max($wa.T, [Math]::Min($atY, $wa.B - $rh))
   } else {
@@ -180,7 +185,15 @@ while ((Get-Date) -lt $deadline -and $stable -lt 3) {
   # that one is rationed.
   $settled = $true
   foreach ($h in $wins) {
-    if ($mode -eq 'window' -and -not [Doppelgeist]::AtRect($h, $rx, $ry, $rw, $rh)) {
+    if ($mode -eq 'window' -and $max) {
+      if (-not ([Doppelgeist]::IsZoomed($h) -or [Doppelgeist]::FillsWorkArea($h))) {
+        # The size first, so that restoring down gives the one it had, then SC_MAXIMIZE.
+        [Doppelgeist]::MoveTo($h, $rx, $ry, $rw, $rh)
+        [void][Doppelgeist]::PostMessage($h, 0x112, [IntPtr]0xF030, [IntPtr]::Zero)
+        $settled = $false
+      }
+    }
+    elseif ($mode -eq 'window' -and -not [Doppelgeist]::AtRect($h, $rx, $ry, $rw, $rh)) {
       # Out of maximized first (SW_RESTORE), or the move would only change its restored size.
       if ([Doppelgeist]::IsZoomed($h)) { [void][Doppelgeist]::ShowWindow($h, 9) }
       [Doppelgeist]::MoveTo($h, $rx, $ry, $rw, $rh)
@@ -210,31 +223,44 @@ while ((Get-Date) -lt $deadline -and $stable -lt 3) {
   if ($settled) { $stable++ } else { $stable = 0 }
   Start-Sleep -Milliseconds 500
 }
-# Then, in window mode, remember where it is left: checked every second until the window closes,
-# written only when it moved, and never while maximized or minimized, which say nothing about
-# where the 1920 by 1080 window belongs.
+# Then, in window mode, remember how it is left: checked every second until the window closes, and
+# written only on a change. Maximized keeps the size from before, for restoring down. Minimized and
+# F11 full screen say nothing about either.
 if ($saveTo -and $wins -and $wins.Count) {
   $h = $wins[0]
-  $lastX = $rx; $lastY = $ry
+  $lastX = $rx; $lastY = $ry; $lastW = $rw; $lastH = $rh; $lastMax = $max
   $until = (Get-Date).AddHours(24)
   while ([Doppelgeist]::IsWindow($h) -and (Get-Date) -lt $until) {
     Start-Sleep -Milliseconds 1000
     if (-not [Doppelgeist]::IsWindow($h)) { break }
-    if ([Doppelgeist]::IsZoomed($h) -or [Doppelgeist]::IsIconic($h)) { continue }
+    if ([Doppelgeist]::IsIconic($h)) { continue }
+    $zoomed = [Doppelgeist]::IsZoomed($h)
+    if (-not $zoomed -and [Doppelgeist]::CoversScreen($h)) { continue }
     $v = [Doppelgeist]::Visible($h)
-    if ($v.L -eq $lastX -and $v.T -eq $lastY) { continue }
-    $lastX = $v.L; $lastY = $v.T
-    try { Set-Content -LiteralPath $saveTo -Value ('{"x":' + $v.L + ',"y":' + $v.T + '}') -Encoding ascii } catch { }
+    $x = $lastX; $y = $lastY; $w = $lastW; $ht = $lastH
+    if (-not $zoomed) { $x = $v.L; $y = $v.T; $w = $v.R - $v.L; $ht = $v.B - $v.T }
+    else {
+      # Maximized on another screen than before: that screen is where it comes back.
+      $wa = [Doppelgeist]::WorkAreaAt([int](($v.L + $v.R) / 2), [int](($v.T + $v.B) / 2))
+      if ($x + 40 -lt $wa.L -or $x + 40 -ge $wa.R -or $y + 40 -lt $wa.T -or $y + 40 -ge $wa.B) { $x = $wa.L; $y = $wa.T }
+    }
+    if ($x -eq $lastX -and $y -eq $lastY -and $w -eq $lastW -and $ht -eq $lastH -and $zoomed -eq $lastMax) { continue }
+    $lastX = $x; $lastY = $y; $lastW = $w; $lastH = $ht; $lastMax = $zoomed
+    $json = '{"x":' + $x + ',"y":' + $y + ',"w":' + $w + ',"h":' + $ht + ',"max":' + "$zoomed".ToLower() + '}'
+    try { Set-Content -LiteralPath $saveTo -Value $json -Encoding ascii } catch { }
   }
 }
 `;
 }
 
-/** Where the window was last left, from the file `fitWindow` keeps it in; null when there is none. */
+/** How the window was last left, from the file `fitWindow` keeps it in; null when there is none. */
 function savedPlace(file) {
   try {
     const at = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : null;
+    if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
+    // A file from before the size was kept has the place only, and a size too small to use is dropped.
+    const sized = at.w >= 400 && at.h >= 300;
+    return { x: at.x, y: at.y, ...(sized ? { w: at.w, h: at.h } : {}), ...(at.max === true ? { max: true } : {}) };
   } catch {
     return null;
   }
@@ -242,7 +268,7 @@ function savedPlace(file) {
 
 /**
  * Resizes the review window once it appears. Fire and forget: it is a nicety, never a blocker.
- * With `remember`, a file, window mode opens where the window was last left and keeps it there.
+ * With `remember`, a file, window mode opens the window as it was last left and keeps that in it.
  */
 function fitWindow(mode, log, remember) {
   if (process.platform !== 'win32' || !MODES.includes(mode) || mode === 'normal') return false;

@@ -30,9 +30,9 @@ address bar, and no risk of the review becoming the fourteenth tab of a browser 
 full of other work. `doppel.openIn` can put it in an editor tab or an ordinary browser tab
 instead.
 
-`doppel.windowMode` sets how that window opens (Windows): `window` (the default: exactly 1920 ×
-1080, the size a screen recording wants, centred the first time and then wherever you last left
-it, kept within that screen) or `fullscreen` (nothing else showing; F11 leaves it).
+`doppel.windowMode` sets how that window opens (Windows): `window` (the default: the place and
+size you last left it at, maximized or not, kept within that screen; 1920 × 1080 and centred the
+first time) or `fullscreen` (nothing else showing; F11 leaves it).
 
 It opens in your own Edge profile on purpose. A separate profile would be cleaner, but Edge
 signs every new profile in to your Windows work account by itself and answers with a "we are
