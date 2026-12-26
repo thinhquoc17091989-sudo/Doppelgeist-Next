@@ -33,7 +33,7 @@ import { symbolsOfChange } from '../dist-node/core/code-symbols.js';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
-import { ghostsApi } from './ghosts.mjs';
+import { ghostsApi, ours } from './ghosts.mjs';
 import { claudeFor } from './ask-claude.mjs';
 import { findClaude } from './chat.mjs';
 import { aiOf, chooseAi, forClaude, setUpFor } from '../bin/which-ai.mjs';
@@ -264,7 +264,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   const startCommand = () => `kiro-cli chat${existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : ''}${cliTrust(root) ? ` ${TRUST_TOOLS}` : ''}`;
   /** Requests that go to Claude instead (bin/which-ai.mjs). `tellPage` is set once the server runs. */
   let tellPage = () => {};
-  const toClaude = claudeFor(root, { claude, tell: (s) => tellPage({ type: 'claude', ...s }), auto: () => cliTrust(root) });
+  const toClaude = claudeFor(root, { claude, tell: (s) => tellPage({ type: 'claude', ...s }), auto: () => cliTrust(root, true) });
   /**
    * Hands a request to Kiro: through the IDE when there is one (it knows the terminals and the
    * chat), else straight into the Kiro CLI running in this project, in whatever window that is.
@@ -837,6 +837,19 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       };
       server.httpServer?.once('close', cleanup);
       process.once('exit', cleanup);
+
+      // Any website open in the person's browser can send a request to this computer, and some of these start the AI
+      // or delete files. Only the review's own page may ask, and tools on this computer, which send no origin. The
+      // ghosts routes make the same check themselves (dev/ghosts.mjs): a mockup in its sandbox is let in there.
+      server.middlewares.use((req, res, next) => {
+        // Another website must not lay this page, unseen, over its own buttons: only its own pages and the editor's
+        // webview, which shows it in a tab, may put it in a frame.
+        res.setHeader('Content-Security-Policy', "frame-ancestors 'self' vscode-webview: vscode-file:");
+        const path = (req.url ?? '').split('?')[0].toLowerCase();
+        if (!path.startsWith('/api/') || path === '/api/ghosts' || path.startsWith('/api/ghosts/') || ours(req)) return next();
+        const hint = 'Only Doppelgeist’s own page can do this.';
+        return sendJson(res, 403, { ok: false, error: hint, hint });
+      });
 
       server.middlewares.use('/api/events', (req, res) => {
         res.writeHead(200, {
@@ -1462,7 +1475,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             return sendJson(res, 200, { ok: !failed.length, ...(failed.length ? { hint: failed.join(' ') } : {}), use: aiOf(root), setUp: setUpFor(root), found: !!(claude ?? [findClaude()])[0], session: toClaude.now() });
           }
           // Whether a Kiro CLI Doppelgeist starts lets Kiro read, write and run commands without asking.
-          if (req.url === '/api/cli-trust' && req.method === 'GET') return sendJson(res, 200, { ok: true, on: cliTrust(root), tools: TRUST_TOOLS });
+          if (req.url === '/api/cli-trust' && req.method === 'GET') return sendJson(res, 200, { ok: true, on: cliTrust(root, aiOf(root) === 'claude'), tools: TRUST_TOOLS });
           if (req.url === '/api/cli-trust' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             setCliTrust(root, body.on !== false);
@@ -1473,7 +1486,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const status = await kiroStatus();
             if (!status.installed) return sendJson(res, 200, { ok: false, hint: `The Kiro CLI is not installed (${status.reason}).` });
             if (!status.loggedIn) return sendJson(res, 200, { ok: false, hint: 'The Kiro CLI is not signed in: run kiro-cli login in a terminal first.' });
-            // Kiro works without asking (the page's "Kiro works without asking", on unless turned off).
+            // Kiro works without asking (the page's "Auto approve", off unless turned on).
             const args = ['chat', ...(existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ['--agent', 'doppel'] : []), ...(cliTrust(root) ? [TRUST_TOOLS] : [])];
             try {
               // `start` opens a new console window; its first quoted argument is the window title.

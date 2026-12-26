@@ -79,7 +79,11 @@ function middlewareShim(httpServer, port) {
 
 /** The built page. Anything not on disk falls back to index.html, as a single-page app wants. */
 function serveStatic(distDir, req, res) {
-  const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  let url;
+  try { url = decodeURIComponent((req.url ?? '/').split('?')[0]); } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('That address cannot be read.');
+  }
   // normalize collapses `..`, and the prefix check refuses anything that still escapes.
   const wanted = normalize(join(distDir, url === '/' ? 'index.html' : url));
   const inside = wanted.startsWith(distDir);

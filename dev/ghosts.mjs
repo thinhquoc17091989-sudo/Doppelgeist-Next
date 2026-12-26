@@ -146,7 +146,7 @@ export async function openWeb({ url }, { run = start, platform = process.platfor
  * Only this computer's own page may ask: transcripts are private, and a site could point its own name here. A mockup in
  * its sandbox has the origin "null": it may load the files it is made of, which no page can read back, and nothing else.
  */
-const ours = (req, part) => { const host = String(req.headers.host ?? ''), o = req.headers.origin; return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host) && (!o || o === `http://${host}` || (part && o === 'null')); };
+export const ours = (req, part) => { const host = String(req.headers.host ?? ''), o = req.headers.origin; return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host) && (!o || o === `http://${host}` || (part && o === 'null')); };
 const REVIEWS = (o) => join(dirname(o.file ?? FILE()), 'reviews.json');
 /** Answers /api/ghosts…; false when the request is not for it. */
 export async function ghostsApi(req, { root, readBody, send, res, options = {} }) {

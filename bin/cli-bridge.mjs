@@ -382,9 +382,12 @@ export async function showCliAsync(pid) {
  */
 export const TRUST_TOOLS = '--trust-all-tools';
 const trustPath = (root) => join(root, '.doppel', 'cli-trust.json');
-/** Whether Kiro works without asking in a CLI Doppelgeist starts: on unless the person turned it off. */
-export function cliTrust(root) {
-  try { return JSON.parse(readFileSync(trustPath(root), 'utf8')).on !== false; } catch { return true; }
+/**
+ * Whether the AI works without asking: what the person chose, else `byDefault`. Kiro's default is no, as it would
+ * run every command unasked, whatever a project's text told it to. Claude's is yes: its auto mode asks at a risky step.
+ */
+export function cliTrust(root, byDefault = false) {
+  try { const { on } = JSON.parse(readFileSync(trustPath(root), 'utf8')); return typeof on === 'boolean' ? on : byDefault; } catch { return byDefault; }
 }
 export function setCliTrust(root, on) {
   mkdirSync(join(root, '.doppel'), { recursive: true });

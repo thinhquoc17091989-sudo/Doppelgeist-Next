@@ -11145,19 +11145,19 @@ interface KiroCli { pid: number; label: string; startedBy: string; trusted?: boo
 
 /**
  * Whether Kiro works without asking in a Kiro CLI Doppelgeist starts (bin/cli-bridge.mjs, TRUST_TOOLS:
- * every tool, --trust-all-tools). On unless turned off; the
+ * every tool, --trust-all-tools). Off unless turned on (Claude's auto mode: on unless turned off); the
  * project server keeps it. Shown in every Kiro CLI row, so it is seen wherever a request goes to Kiro.
  */
 let cliTrustOn: boolean | null = null;
 let cliTrustLoad: Promise<void> | null = null;
-const loadCliTrust = () => (cliTrustLoad ??= fetch('/api/cli-trust').then((r) => r.json()).then((r: { on?: boolean }) => { cliTrustOn = r.on !== false; }).catch(() => { cliTrustOn = null; }));
+const loadCliTrust = () => (cliTrustLoad ??= fetch('/api/cli-trust').then((r) => r.json()).then((r: { on?: boolean }) => { cliTrustOn = r.on === true; }).catch(() => { cliTrustOn = null; }));
 function trustToggle(onChange: () => void): HTMLElement {
   const box = elt('label', 'wsTrust');
   const cb = document.createElement('input');
   cb.type = 'checkbox';
-  cb.checked = cliTrustOn !== false;
+  cb.checked = cliTrustOn === true;
   box.title = 'Kiro uses its tools without asking you first: reads and writes files, runs commands (tests, the trace script) and uses Doppelgeist’s tools (kiro-cli --trust-all-tools). '
-    + 'Set when Doppelgeist starts a Kiro CLI; a CLI you started yourself keeps how it was started. Turn it off to approve each step in the Kiro CLI window.';
+    + 'Set when Doppelgeist starts a Kiro CLI; a CLI you started yourself keeps how it was started. Leave it off to approve each step in the Kiro CLI window.';
   if (ai() === 'claude') box.title = 'Claude Code’s own auto mode: Claude goes on by itself and asks only when it finds a step risky. Turn it off to be asked before every command and every file change, in Sessions.';
   cb.addEventListener('change', async () => {
     cliTrustOn = cb.checked;
@@ -11338,6 +11338,8 @@ function aiPick(): HTMLElement[] {
   s.addEventListener('change', async () => {
     const no = await askAi({ use: s.value as Ai });
     if (no) { toast(no); s.value = ai(); return; }
+    cliTrustLoad = null; // Kiro and Claude start out differently: the checkbox is read again
+    await loadCliTrust();
     refillRows();
     if (sheetKind) void drawWorkSheet();
   });
