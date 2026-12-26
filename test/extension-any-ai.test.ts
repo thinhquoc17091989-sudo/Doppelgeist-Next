@@ -54,7 +54,7 @@ describe('map this project with your AI', () => {
 
   it('is a command in the palette, registered by the extension', () => {
     const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'extension', 'package.json'), 'utf8'));
-    expect(pkg.contributes.commands).toContainEqual({ command: 'doppel.mapWithAnyAi', title: 'Doppelgeist: Map this project with your AI' });
+    expect(pkg.contributes.commands).toContainEqual({ command: 'doppel.mapWithAnyAi', title: 'DoppelGeist: Map this project with your AI' });
     const ext = readFileSync(join(__dirname, '..', 'extension', 'extension.js'), 'utf8');
     expect(ext).toMatch(/registerCommand\('doppel\.mapWithAnyAi'/);
     expect(existsSync(join(__dirname, '..', 'extension', 'map-architecture.md'))).toBe(true);

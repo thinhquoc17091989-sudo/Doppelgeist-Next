@@ -1,11 +1,16 @@
 {
   "name": "doppel",
-  "displayName": "Doppelgeist for Kiro",
+  "displayName": "DoppelGeist",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
   "version": "0.3.10",
   "publisher": "doppel",
   "icon": "icon.png",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thinhquoc17091989-sudo/DoppelGeist-Next.git",
+    "directory": "extension"
+  },
   "engines": {
     "vscode": "^1.75.0"
   },
@@ -23,51 +28,51 @@
     "commands": [
       {
         "command": "doppel.open",
-        "title": "Doppelgeist: Open architecture review"
+        "title": "DoppelGeist: Open architecture review"
       },
       {
         "command": "doppel.start",
-        "title": "Doppelgeist: Open where I left off"
+        "title": "DoppelGeist: Open where I left off"
       },
       {
         "command": "doppel.openGhosts",
-        "title": "Doppelgeist: Open ghosts (all your AI sessions)"
+        "title": "DoppelGeist: Open ghosts (all your AI sessions)"
       },
       {
         "command": "doppel.showHunt",
-        "title": "Doppelgeist: Show or close the Hunt under your chat"
+        "title": "DoppelGeist: Show or close the Hunt under your chat"
       },
       {
         "command": "doppel.openInBrowser",
-        "title": "Doppelgeist: Open architecture review in browser"
+        "title": "DoppelGeist: Open architecture review in browser"
       },
       {
         "command": "doppel.init",
-        "title": "Doppelgeist: Set up this project"
+        "title": "DoppelGeist: Set up this project"
       },
       {
         "command": "doppel.cleanArchitecture",
-        "title": "Doppelgeist: Clean the architecture (start over)…"
+        "title": "DoppelGeist: Clean the architecture (start over)…"
       },
       {
         "command": "doppel.addCliHooks",
-        "title": "Doppelgeist: Add hooks to a Kiro CLI agent…"
+        "title": "DoppelGeist: Add hooks to a Kiro CLI agent…"
       },
       {
         "command": "doppel.stop",
-        "title": "Doppelgeist: Stop the review server"
+        "title": "DoppelGeist: Stop the review server"
       },
       {
         "command": "doppel.showInArchitecture",
-        "title": "Doppelgeist: Show in architecture"
+        "title": "DoppelGeist: Show in architecture"
       },
       {
         "command": "doppel.copyLink",
-        "title": "Doppelgeist: Copy link to this part"
+        "title": "DoppelGeist: Copy link to this part"
       },
       {
         "command": "doppel.mapWithAnyAi",
-        "title": "Doppelgeist: Map this project with your AI"
+        "title": "DoppelGeist: Map this project with your AI"
       }
     ],
     "views": {
@@ -82,12 +87,12 @@
       ]
     },
     "configuration": {
-      "title": "Doppelgeist",
+      "title": "DoppelGeist",
       "properties": {
         "doppel.port": {
           "type": "number",
           "default": 5173,
-          "description": "Preferred port for the review server. Doppelgeist steps forward if it is taken."
+          "description": "Preferred port for the review server. DoppelGeist steps forward if it is taken."
         },
         "doppel.openIn": {
           "type": "string",
@@ -117,7 +122,7 @@
             "Always a Kiro CLI: the one running in a terminal, or a new one."
           ],
           "default": "auto",
-          "description": "Where Doppelgeist sends a request for Kiro (Generate, and Ask Kiro on the Platform tab)."
+          "description": "Where DoppelGeist sends a request for Kiro (Generate, and Ask Kiro on the Platform tab)."
         },
         "doppel.bringToFront": {
           "type": "boolean",
@@ -131,7 +136,7 @@
             "fullscreen"
           ],
           "default": "window",
-          "description": "How the review window opens when Doppelgeist uses its own window (Windows).",
+          "description": "How the review window opens when DoppelGeist uses its own window (Windows).",
           "enumDescriptions": [
             "A window of exactly 1920 × 1080, the size a screen recording wants: centred the first time, then where you last left it.",
             "True full screen, with nothing else showing. F11 leaves it."
