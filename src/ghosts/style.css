@@ -96,7 +96,7 @@ h1 { font-size: 19px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 .ask { margin-top: 18px; padding: 12px 14px; background: var(--ask); border: 1px solid var(--ask-rim); border-radius: 10px; }
 .ask b { display: block; margin-bottom: 4px; }
 .ask ul { margin-top: 6px !important; }
-.said .does { margin-top: 12px; }
+.said .does { margin-top: 12px; } .said small.judge { display: block; margin-top: 8px; } .said small.judge.ok { color: var(--go); font-weight: 600; }
 button.more { margin-top: 8px; padding: 4px 10px; font-size: 12px; }
 #panel h2 { font-size: 13px; margin: 20px 0 4px; color: var(--muted); }
 #panel p { margin: 0; overflow-wrap: anywhere; }

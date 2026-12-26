@@ -81,17 +81,20 @@ export const LUCKY_UPTO = 2;
 export const lands = (roll: number, weapon: number, ac: number, aim = 0): boolean => roll === 20 || (roll > 1 && roll + AIM[weapon]! + aim >= ac);
 export const chance = (weapon: number, ac: number, aim = 0): number => Math.max(1, Math.min(19, 21 - (ac - AIM[weapon]! - aim))) / 20;
 
-/** How a ghost is: a session works, or one waits for you; or nobody is awake and it is one of the three at the camp fire; or it sleeps. */
-export type Mood = 'works' | 'waits' | 'camps' | 'sleeps';
+/** How a ghost is: a session works, or one asks you something; its result waits to be looked at; it rests at the camp fire; or it went home. */
+export type Mood = 'works' | 'waits' | 'done' | 'camps' | 'sleeps';
 export const AT_FIRE = 3;
-export type Shift = { key: string; working: number; waiting: number; open: number; last: number };
+/** So long after its last work a ghost stays, in milliseconds. */
+export const STAYS = 8 * 3_600_000;
+/** `waiting` counts the questions, `result` says that something it made was not looked at yet. */
+export type Shift = { key: string; working: number; waiting: number; open: number; last: number; result?: boolean };
 /**
- * Who is awake. When nobody is, the three that were active last camp where they fought; those with an open session
- * come first, since the others went home.
+ * Who is awake. Who finished stays for eight hours: with its result, or at the fire once that was checked. The ones
+ * that were active last keep them company, up to three, also while others fight; those with an open session come first.
  */
-export function moodsOf(l: Shift[]): Map<string, Mood> {
-  const out = new Map(l.map((t): [string, Mood] => [t.key, t.working ? 'works' : t.waiting ? 'waits' : 'sleeps']));
-  if (l.every((t) => out.get(t.key) === 'sleeps')) for (const t of [...l].sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || b.last - a.last).slice(0, AT_FIRE)) out.set(t.key, 'camps');
+export function moodsOf(l: Shift[], now = Date.now()): Map<string, Mood> {
+  const out = new Map(l.map((t): [string, Mood] => [t.key, t.working ? 'works' : t.waiting ? 'waits' : now - t.last > STAYS ? 'sleeps' : t.result ? 'done' : 'camps'])), is = (m: Mood): Shift[] => l.filter((t) => out.get(t.key) === m);
+  for (const t of is('sleeps').sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || b.last - a.last).slice(0, Math.max(0, AT_FIRE - is('done').length - is('camps').length))) out.set(t.key, 'camps');
   return out;
 }
 /**

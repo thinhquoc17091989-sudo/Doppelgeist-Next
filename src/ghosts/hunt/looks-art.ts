@@ -2,6 +2,7 @@
  * What the feats look like: those that are only seen (looks.ts), and the moment a feat of strength does something. Only
  * drawing. Times are seconds; `u` is how large the monster is drawn, 1 for the usual one on the big field.
  */
+import { more } from './queue';
 import { heartAt, tune } from './arms-new';
 import { brush, ell, INKLINE, type Ctx, type P } from './brush';
 import type { ArmKey, ClassKey } from './classes';
@@ -144,7 +145,12 @@ export function striking(key: string, k: number, dx: number, dy: number, small: 
   if (key !== 'giant' || k < -1.05 || k > 0.95) return null; const big = small ? 1.7 : 2.5, there = dx - 40, j = clamp((k + 0.5) / 0.5), r = k < 0.45 ? j : 1 - ease(clamp((k - 0.45) / 0.45));
   return { ...HERE, grow: along(k, [-1.05, 1], [-0.65, big], [0.45, big], [0.85, 1]), dx: there * r, dy: dy * r - (k < 0 ? Math.sin(j * Math.PI) * (small ? 40 : 90) : 0) };
 }
-export function drawCommit(s: Stage, key: string, style: Style | undefined, k: number, front: boolean): void {
+/** A strike of several commits is larger: the bird and the ghost grow, and the rain is thicker. */
+export function drawCommit(s: Stage, key: string, style: Style | undefined, k: number, front: boolean, n = 1): void {
+  if (n > 1) {
+    const { g, fx, fy } = s, m = more(n), big = 1 + m * (key === 'phoenix' ? 0.12 : 0.04); g.save(); g.translate(fx, fy); g.scale(big, big); g.translate(-fx, -fy); drawCommit(s, key, style, k, front); g.restore();
+    if (style) for (const i of range(Math.ceil(m / 2))) drawCommit({ ...s, fx: fx + (i ? -11 : 10) * s.u }, key, style, k - 0.14 * (i + 1), front); return;
+  }
   const { g, fx, fy, u } = s;
   if (key === 'phoenix' && front && k > -1.05 && k < 1.2) {
     const speed = Math.max(430, (fx - s.left + 60) / 1.05), px = fx + k * speed, py = fy - 58 * u - Math.min(1, k * k) * 95, flap = Math.sin(k * 9 + 1) * 20, z = u > 0.8 ? 3 : 2, b = brush(g, z, ([c, d]) => [px / z + c, py / z + d]), wing = (l: number[][], o: number): P[] => l.map(([c, d]): P => [c! + (o ? 9 : 0), d! - (o ? 3 : 0)]); if (px > s.right + 120) return;

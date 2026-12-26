@@ -31,16 +31,18 @@ import { classHero, classPiece, FEET, MID } from './outfits';
 import { adds, begin, belongs, carry, charm, CHARMS, daysOf, NAME_MOST, open as openChest, RANKS, SIZES, TROPHIES_MOST, weak, wear, WEAR as WORN_BY, type CharmKey, type Found, type Quest, type Trophy } from './quest';
 import { sign, wiseSign } from './icons';
 import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, FRESH, forgeCost, forgeMost, bounty, goldFor, HITS, into, LEVEL_GAIN, might, levelOf, MONSTERS, NEED, perAttack, longer, ROUND, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WATCH_GAIN, WEAR, WISE, type Foe, type Hit, type Mood, type Slot } from './rules';
+import { join, more, nextUp, type Batch } from './queue';
 import { DARK, dim, dimmed, drawStrike, GONE, jump, LAND, OVER, squash, type Look } from './strike';
-import { fire, HOMES, rebuilt, village } from './village';
+import { board, campfire, campOf, hop, placesFor, roast, tend, walk, type Part } from './finished';
+import { HOMES, rebuilt, village } from './village';
 import { drawWave, light, SLAM, stone, thrown } from './slam';
 import { DANGERS, drawDanger, gloom, rear, SPENT, WIND, type Danger } from './danger';
 import { onward, rebalanced, settle, type Pace } from './fit';
 import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, dangerOdds, DOWN, healthAt, mend, REST, wound, type Blow, type Life } from './wounds';
 
 type Gear = Worn & { own: Worn; f?: number; feats?: string[]; stance?: string; epic?: number; /** The feats that are only seen. */ looks?: Shown['looks']; shows?: Shown['shows']; charm?: string; /** Its class, and the weapon of that class it chose. */ cls?: string; arm?: string };
-/** `rally` says until when a ghost hits harder; `struck` is the last commit that was dealt with. */
-type Game = { money: number; /** The monster in front, and its health. */ m: number; hp: number; /** The farthest one, while it waits for stronger ghosts, and since when the one in front is too hard. */ far?: { m: number; hp: number }; hard?: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; /** Until when a ghost is fresh, back at work after a rest. */ fresh?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; /** Ghosts that were retired, and how often gear was sold for that: the server counts it, to know a page that has not read it yet. */ retired?: Record<string, Retired>; sales?: number; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number; /** The village that burned before the first session: how many results had worked by then. */ village?: { from: number }; /** The pictures of the monsters whose special attack was seen. */ seen?: number[]; missed?: Missed; /** How loud the fight is, up to 1, and whether it is heard at all. */ sound?: { on: boolean; v: number } };
+/** `rally` says until when a ghost hits harder; `struck` is the last commit that was dealt with, and `hits` the last of each project since projects strike by themselves. */
+type Game = { hits?: Record<string, number>; money: number; /** The monster in front, and its health. */ m: number; hp: number; /** The farthest one, while it waits for stronger ghosts, and since when the one in front is too hard. */ far?: { m: number; hp: number }; hard?: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; /** Until when a ghost is fresh, back at work after a rest. */ fresh?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; /** Ghosts that were retired, and how often gear was sold for that: the server counts it, to know a page that has not read it yet. */ retired?: Record<string, Retired>; sales?: number; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number; /** The village that burned before the first session: how many results had worked by then. */ village?: { from: number }; /** The pictures of the monsters whose special attack was seen. */ seen?: number[]; missed?: Missed; /** How loud the fight is, up to 1, and whether it is heard at all. */ sound?: { on: boolean; v: number } };
 /** What was beaten while nobody could see it: since when, how many, the gold of it, and the last of them. */
 type Missed = { since: number; n: number; gold: number; last: { m: number; key: string; how: string }[] };
 type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'commit' | 'works' | 'wise'; xp: number; /** Its XP waits for a result, or it let as much count that had waited. */ waits?: boolean; freed?: number; way?: string; wise?: number };
@@ -49,7 +51,7 @@ type Week = { works: number; commit: number; proven: number };
 type Wise = { all: number; today: number; most: number; last: { at: number; tool: string; way: string; text: string; wise: number }[] };
 type Answer = { ok: boolean; lead?: boolean; led?: boolean; xp?: Record<string, number>; held?: Record<string, number>; week?: Record<string, Week>; worked?: number; game?: Partial<Game>; events?: Event[]; wise?: Wise };
 /** `small` is the strip in VS Code: the field alone, as wide and high as its place. */
-type Options = { pick: (key: string) => void; dress: (key: string) => void; say: (text: string) => void; changed: () => void; /** Shows a tool's quest. */ quest: (key: string) => void; small?: boolean };
+type Options = { /** With a session, that one is shown. */ pick: (key: string, id?: string) => void; dress: (key: string) => void; say: (text: string) => void; changed: () => void; /** Shows a tool's quest. */ quest: (key: string) => void; small?: boolean };
 type Planned = { id: string; key: string; title: string; kind: string; lane: string; arch: boolean };
 
 /** The size of the field and where things stand on it: the ground's edge, and the monster's feet. */
@@ -61,7 +63,8 @@ const ROLLING = 1.2;
 /** Shorter than this, in milliseconds, is not away. */
 const AWAY = 60_000;
 const REPLAY = 3, SHOWN = 'doppelgeist.hunt.shown', STAND = 'doppelgeist.hunt.houses';
-const PLACES: [number, number][] = [[70, 268], [185, 258], [300, 268], [128, 334], [250, 334]];
+/** So many ghosts fit on the field. In the strip they stand from left to right like this. */
+const ROOM = 5, ORDER: Part[] = ['rests', 'done', 'fights'];
 const ZONES: [string, string, string, string][] = [['#1f2b4a', '#2f5a52', '#3f7a52', '#6a4f38'], ['#1b1730', '#33285a', '#46367a', '#3a3350'], ['#2a2140', '#4a3f66', '#55606a', '#4a4438'], ['#3a1a28', '#7a2f2f', '#a8503a', '#3f2a2a']];
 /** The same places by day: clear morning, bright crystals, pale mist, and a warm evening on the fire hills. */
 const DAYS: typeof ZONES = [['#cbe6ea', '#b7d3ae', '#7fb07a', '#dcc89d'], ['#d3e4ea', '#dcc6c4', '#8cc3c6', '#dfcfb6'], ['#dbe3dc', '#c6cbb9', '#98a48e', '#d6cab0'], ['#fbd9b0', '#ecbd96', '#cf9068', '#dfb98f']];
@@ -127,6 +130,9 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Commits on their way to the monster, the first one in the air. `ns` are their numbers in the log. */
   type Strike = { key: string; text: string; ns: number[]; t: number; done: boolean; damage: number; foe: ReturnType<typeof foeAt>; /** Which monster that is. */ at: number; beaten: boolean; /** It goes for the tool's quest, and the monster in front is only hit along with it. */ boss: boolean };
   let strikes: Strike[] = [];
+  /** Commits that wait for the next strike of their project, and when each project struck last. */
+  const waiting: Batch[] = [], lastly = new Map<string, number>();
+  const dealt = (key: string, n: number): boolean => n <= Math.max(game.struck ?? 0, game.hits?.[key] ?? 0);
   /** The results that worked so far, how far each house of the village stands, and how many the person has seen stand. */
   let worked = 0, homes: number[] = HOMES.map((_, i) => Number(i < (Number(localStorage.getItem(STAND)) || 0)));
   /** A first ghost and what it was given, until the saved game is here to take it. */
@@ -158,7 +164,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Kept until the sessions are read again: it is asked for many times a frame. */
   let moods: Map<string, Mood> | null = null;
   const working = (t: Tool): number => t.sessions.filter((s) => s.live && runs(s.state)).length;
-  const mood = (key: string): Mood => (moods ??= moodsOf(tools.filter((t) => !t.hidden).map((t) => ({ key: t.key, working: working(t), waiting: t.needs, open: t.sessions.filter((s) => s.live).length, last: Math.max(0, ...t.sessions.map((s) => s.last || s.since)) })))).get(key) ?? 'sleeps';
+  const mood = (key: string): Mood => (moods ??= moodsOf(tools.filter((t) => !t.hidden).map((t) => ({ key: t.key, working: working(t), waiting: t.sessions.filter((s) => s.live && s.state === 'needs' && (s.asks ?? !!s.question)).length, result: t.needs > 0 || (later[t.key] ?? 0) > 0, open: t.sessions.filter((s) => s.live).length, last: Math.max(0, ...t.sessions.map((s) => s.last || s.since)) })))).get(key) ?? 'sleeps';
   /** In the preview everybody fights. */
   const effort = (t: Tool): number => Math.max(trial === null ? 0 : 1, strength(mood(t.key), working(t))) * (rallied(t.key) ? RALLY_GAIN : 1) * ((game.fresh?.[t.key] ?? 0) > Date.now() ? (has(worn(t.key), 'watch') ? WATCH_GAIN : 1) * (1 + helps(t.key, 'lantern') / 100) : 1);
   /** What the charm a ghost carries adds. */
@@ -172,18 +178,30 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const perTurn = (key: string, hard: number, build: Gear = worn(key), m = game.m): number => { const f = style(key, build), does = cls(key)?.power; if (does === 'cheer') f.mods.aim = (f.mods.aim ?? 0) + CHEER; /* It makes the next one better, which is worth as much */ return (does === 'again' ? 1 + AGAIN_ODDS * AGAIN : does === 'smite' ? 1 + SMITES * SMITE : 1) * f.strikes * perAttack(build, game.train, foeAt(m).ac, hard * power(key, m, build) * f.part, f.mods) * (has(build, 'cleave') ? 1 + CLEAVE_GAIN / 2 : 1); };
   /** The same without stances and feats: those ask who is on the field. */
   const bare = (t: Tool): number => perAttack(worn(t.key), game.train, foeAt(game.m).ac, (effort(t) || 0.01) * power(t.key)); // Who works comes first
-  /** Who is on the field: up to five ghosts that are not asleep or have an open session, the strongest first. */
+  /** Who gets a place first: work, a question, a result to look at, rest. */
+  const first = (key: string): number => ['works', 'waits', 'done', 'camps', 'sleeps'].indexOf(mood(key));
+  /** Who is on the field: up to five ghosts that did not go home, the strongest first. */
   function party(): Tool[] {
-    return tools.filter((t) => !t.hidden && (mood(t.key) !== 'sleeps' || t.sessions.some((s) => s.live))).sort((a, b) => bare(b) - bare(a) || a.name.localeCompare(b.name)).slice(0, PLACES.length).sort((a, b) => a.name.localeCompare(b.name));
+    return tools.filter((t) => !t.hidden && mood(t.key) !== 'sleeps').sort((a, b) => first(a.key) - first(b.key) || bare(b) - bare(a) || a.name.localeCompare(b.name)).slice(0, ROOM).sort((a, b) => a.name.localeCompare(b.name));
   }
   /** Who takes turns: those with a session at work that are not down. */
   const fighters = (): Tool[] => party().filter((t) => (trial !== null || mood(t.key) === 'works') && !down(t.key));
-  /** What the field does without work: it holds while a session waits for the person, and camps when nobody is awake. */
-  const quiet = (): 'holds' | 'camps' | null => { if (trial !== null || !loaded) return null; const l = party().map((t) => mood(t.key)); return l.includes('works') ? null : l.includes('waits') ? 'holds' : l.includes('camps') ? 'camps' : null; };
+  /** What the field does without work: it holds while a session waits for the person, shows the results that wait for a look, and camps when nobody is awake. */
+  const quiet = (): 'holds' | 'done' | 'camps' | null => { if (trial !== null || !loaded) return null; const l = party().map((t) => mood(t.key)); return l.includes('works') ? null : l.includes('waits') ? 'holds' : l.includes('done') ? 'done' : l.includes('camps') ? 'camps' : null; };
   /** Who is drawn: all of them, or in the strip as many as fit, this window's own first. */
-  const onField = (): Tool[] => { const p = party(); if (!small) return p; const n = Math.max(1, Math.floor((FX - 80) / 92)); return p.length <= n ? p : [...p].sort((a, b) => Number(b.here) - Number(a.here)).slice(0, n); };
-  /** Where a ghost stands. One that is not on the field comes in from the side, for its strike. */
-  const spot = (key: string): [number, number] => { const p = onField(), i = p.findIndex((t) => t.key === key); if (small) return i < 0 ? [FX - 150, FY] : [FX - 150 - (p.length - 1 - i) * Math.min(120, (FX - 200) / Math.max(1, p.length - 1)), FY - 2 - (i % 2) * 4]; return i < 0 ? [350, 334] : PLACES[i]!; };
+  const onField = (): Tool[] => { if (!loaded) return []; /* Who rests and who shows a result is known with the game */ const p = party(); if (!small) return p; const n = Math.max(1, Math.floor((FX - 80) / 92)); return p.length <= n ? p : [...p].sort((a, b) => Number(b.here) - Number(a.here)).slice(0, n); };
+  /** What a ghost on the field does there. In the preview all fight. */
+  const roleOf = (key: string): Part => { const m = mood(key); return trial !== null || m === 'works' || m === 'waits' ? 'fights' : m === 'done' ? 'done' : 'rests'; };
+  /** Where each stands now, on its way to its place, and since when one is glad. */
+  /** How large each is drawn: smaller in the far camp. */
+  const sizes = new Map<string, number>(), stands = new Map<string, [number, number]>(), glad = new Map<string, number>();
+  const spot = (key: string): [number, number] => stands.get(key) ?? placeOf(key);
+  function stroll(dt: number): void {
+    const l = onField(), camp = campOf(l.map((t) => roleOf(t.key))); for (const k of [...stands.keys()]) if (!l.some((t) => t.key === k)) { stands.delete(k); sizes.delete(k); }
+    for (const t of l) { const to = placeOf(t.key), at = stands.get(t.key); stands.set(t.key, !at || calm || small ? to : walk(at, to, dt)); const is = sizes.get(t.key), be = !small && roleOf(t.key) === 'rests' ? camp.size : 1; sizes.set(t.key, is === undefined || calm || Math.abs(be - is) <= dt * 0.4 ? be : is + Math.sign(be - is) * dt * 0.4); }
+  }
+  /** The place of a ghost. One that is not on the field comes in from the side, for its strike. */
+  const placeOf = (key: string): [number, number] => { const p = small ? [...onField()].sort((a, b) => ORDER.indexOf(roleOf(a.key)) - ORDER.indexOf(roleOf(b.key))) : onField(), i = p.findIndex((t) => t.key === key); if (small) return i < 0 ? [FX - 150, FY] : [FX - 150 - (p.length - 1 - i) * Math.min(120, (FX - 200) / Math.max(1, p.length - 1)), FY - 2 - (i % 2) * 4]; return i < 0 ? [350, 334] : placesFor(p.map((t) => roleOf(t.key)))[i]!; };
   const name = (key: string): string => tools.find((t) => t.key === key)?.name ?? '';
   const float = (text: string, x: number, y: number, c = '#ffd36b', late = 0, s = 11): void => { if (floats.length < 30) floats.push({ text, x, y, c, t: 1.4 + late, s }); };
   /** Average damage a second against the monster now. */
@@ -192,9 +210,9 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** The farthest monster they came to. */
   const far = (): number => game.far?.m ?? game.m;
   /** Seconds these ghosts need for a monster with a session at work each. */
-  const pace = (keys: string[], build = worn): Pace => (m) => foeAt(m).hp / (keys.map((k) => perTurn(k, 1, build(k), m)).sort((a, b) => b - a).slice(0, PLACES.length).reduce((n, d) => n + d, 0) / ROUND);
-  /** The ghosts that are awake: one that waits for you counts in full, or the monster would change with every question. */
-  const awake = (): Pace | null => { const l = tools.filter((t) => !t.hidden && ['works', 'waits'].includes(mood(t.key))).map((t) => t.key); return l.length ? pace(l) : null; };
+  const pace = (keys: string[], build = worn): Pace => (m) => foeAt(m).hp / (keys.map((k) => perTurn(k, 1, build(k), m)).sort((a, b) => b - a).slice(0, ROOM).reduce((n, d) => n + d, 0) / ROUND);
+  /** The ghosts that are awake: one that needs you counts in full, or the monster would change with every question. */
+  const awake = (): Pace | null => { const l = tools.filter((t) => !t.hidden && (mood(t.key) === 'works' || (t.needs > 0 && mood(t.key) !== 'sleeps'))).map((t) => t.key); return l.length ? pace(l) : null; };
   /** The strongest ghost there ever was, wherever it is now, by itself. A retired one counts with the gear it had. */
   const strongest: Pace = (m) => Math.min(...[...new Set([...Object.keys(game.gear), ...Object.keys(xp)])].map((k) => pace([k])(m)), ...Object.entries(game.retired ?? {}).map(([k, r]) => pace([k], () => ({ ...worn(k), ...r.gear }))(m)));
   /** The monster goes with the ghosts that are awake. With nobody awake it stays. */
@@ -282,7 +300,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Where a look takes a ghost right now. */
   function movedBy(key: string, x: number, y: number, u: number): Moved | null {
     const e = entered.get(key); if (e && clock - e.at < ENTERS) return entering(e.look.key, clock - e.at); const p = played.find((v) => v.who === key && v.tried), s = strikes[0];
-    if (s?.key === key) { const l = lookAt(key, 'commit'); return l ? striking(l.key, s.t - LAND, (s.boss ? BX() : FX) - x, (s.boss ? FLOOR : FY) - y, small) : null; }
+    if (s?.key === key) { const l = lookAt(key, 'commit'); const m = l ? striking(l.key, s.t - LAND, (s.boss ? BX() : FX) - x, (s.boss ? FLOOR : FY) - y, small) : null; return m && m.grow > 1.05 ? { ...m, grow: m.grow * (1 + 0.06 * more(s.ns.length)) } : m; }
     if (falls && !falls.again && falls.by === key && falls.t > 0 && falls.t < WON) { const l = lookAt(key, 'kill'); return l ? winning(l.key, falls.t, FX - x, u) : null; }
     return p?.look.group === 'kill' ? winning(p.look.key, clock - p.at, FX - x, u) : p?.look.group === 'commit' ? striking(p.look.key, clock - p.at - p.hit, FX - x, FY - y, small) : null;
   }
@@ -344,18 +362,13 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** What a commit does to the monster now. Several at once do that much more, and what is left goes to the next. */
   function strikeNow(key: string, n: number): number { return strikeDamage(worn(key), game.train, power(key) * (rallied(key) ? RALLY_GAIN : 1), foeAt(game.m).hp) * n * (1 + helps(key, 'quill') / 100); }
   /** Deals the strikes among `ns` that no page has dealt yet. Only the page that leads does. */
-  function deal(key: string, ns: number[]): number { const open = ns.filter((n) => n > (game.struck ?? 0)); if (!leads || !open.length) return 0; const d = strikeNow(key, open.length), q = quest(key), ours = q ? open.filter((n) => belongs(q, n)).length : 0; if (q && ours) wear(q, 'commit', ours); hurt(key, d, open.length > 1, { how: 'Commit Strike' }); game.struck = Math.max(...open); dirty = true; void persist(); return d; }
+  function deal(key: string, ns: number[], keep = true): number { const open = ns.filter((n) => !dealt(key, n)); if (!leads || !open.length) return 0; const d = strikeNow(key, open.length), q = quest(key), ours = q ? open.filter((n) => belongs(q, n)).length : 0; if (q && ours) wear(q, 'commit', ours); hurt(key, d, open.length > 1, { how: 'Commit Strike' }); (game.hits ??= {})[key] = Math.max(...open); dirty = true; if (keep) void persist(); return d; }
   let landed: { n: number; tool: string }[] = [];
   function strikeStep(dt: number): boolean {
+    if (!strikes.length) { const b = nextUp(waiting, lastly, clock); if (b) { lastly.set(b.key, clock); strikes.push({ ...b, t: 0, done: false, damage: 0, foe: foeAt(game.m), at: game.m, beaten: false, boss: false }); } }
     const s = strikes[0]; if (!s) return false; if (!s.t) { hear(STRIKE); back(s.key, 'its commit brought it back'); s.foe = foeAt(game.m); s.at = game.m; const q = quest(s.key); s.boss = !!q && !q.chest && s.ns.at(-1)! > q.since; } s.t += dt;
-    if (!s.done && s.t >= LAND) { s.done = true; const won = wins, would = strikeNow(s.key, s.ns.length); s.damage = deal(s.key, s.ns); if (!s.damage) { s.damage = would; landed.push(...s.ns.map((n) => ({ n, tool: s.key }))); } s.beaten = wins > won; if (s.boss) { float(`-${fmt(s.damage)}`, FX, small ? FY - 48 : 196, '#d5fff6'); o.changed(); } note(`${name(s.key)} → ${s.foe.name}`, `Commit Strike${s.text ? `: “${s.text}”` : ''}`, `${fmt(s.damage)} damage`, 'crit', [`${name(s.key)}: Commit Strike`, `${fmt(s.damage)} damage`]); }
+    if (!s.done && s.t >= LAND) { s.done = true; const won = wins, would = strikeNow(s.key, s.ns.length); s.damage = deal(s.key, s.ns); if (!s.damage) { s.damage = would; landed.push(...s.ns.map((n) => ({ n, tool: s.key }))); } s.beaten = wins > won; if (s.boss) { float(`-${fmt(s.damage)}`, FX, small ? FY - 48 : 196, '#d5fff6'); o.changed(); } note(`${name(s.key)} → ${s.foe.name}`, s.ns.length > 1 ? `Commit Strike of ${s.ns.length} commits` : `Commit Strike${s.text ? `: “${s.text}”` : ''}`, `${fmt(s.damage)} damage`, 'crit', [`${name(s.key)}: Commit Strike${s.ns.length > 1 ? ` ×${s.ns.length}` : ''}`, `${fmt(s.damage)} damage`]); }
     if (s.t >= OVER) strikes.shift(); return true;
-  }
-  /** New commits: the last few strike one by one, those before them together. */
-  function strike(l: Event[]): void {
-    const fresh = (e: Event[], text: string): Strike => ({ key: e.at(-1)!.tool, text, ns: e.map((x) => x.n), t: 0, done: false, damage: 0, foe: foeAt(game.m), at: game.m, beaten: false, boss: false });
-    const early = l.slice(0, Math.max(0, l.length - REPLAY)), by = new Map<string, Event[]>(); for (const e of early) by.set(e.tool, [...(by.get(e.tool) ?? []), e]);
-    strikes.push(...[...by.values()].sort((a, b) => a.at(-1)!.n - b.at(-1)!.n).map((e) => fresh(e, e.length > 1 ? `${e.length} commits` : e[0]!.text ?? '')), ...l.slice(early.length).map((e) => fresh([e], e.text ?? '')));
   }
   // ---- the monster strikes back ----
   /** The blow in the air: one roll for each ghost, dealt when the wave reaches it. */
@@ -500,16 +513,16 @@ export function createHunt(stage: HTMLElement, o: Options) {
     for (const [k, e] of entered) if (here(k)) drawEnter(stageFor(k, size), e.look.key, clock - e.at, front);
     for (const x of played) { const k = clock - x.at - x.hit, on = stageFor(x.who, size); if (!x.tried && (s || slammed?.danger)) continue; if (x.look.group === 'crit') drawCrit(on, x.look.key, x.look.style, k, front); else if (x.look.group === 'commit') drawCommit(on, x.look.key, x.look.style, k, front); else if (k < WON) drawWin(on, x.look.key, k, front); g.globalAlpha = 1; }
     if (falls && !falls.again && falls.by && falls.t > 0 && falls.t < WON && !s) { const l = lookAt(falls.by, 'kill'); if (l && here(falls.by)) drawWin(stageFor(falls.by, size), l.key, falls.t, front); }
-    if (s) { const l = lookAt(s.key, 'commit'); if (l) drawCommit(s.boss ? stageFor(s.key, bossSize(), [BX(), FLOOR]) : stageFor(s.key, sizeOf(s.foe.boss)), l.key, l.style, s.t - LAND, front); }
+    if (s) { const l = lookAt(s.key, 'commit'); if (l) drawCommit(s.boss ? stageFor(s.key, bossSize(), [BX(), FLOOR]) : stageFor(s.key, sizeOf(s.foe.boss)), l.key, l.style, s.t - LAND, front, s.ns.length); }
     if (!s) for (const m of moments) if (here(m.key) && (!m.to || here(m.to))) drawFeat(stageFor(m.key, size), m.what, clock - m.at, front, m.to ? spot(m.to) : undefined); g.globalAlpha = 1;
   }
   function paint(): void {
     g.setTransform(1, 0, 0, 1, OX, OY);
-    const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, fin = finishing(), ends = fin?.t.beaten ? fin.t.foe : undefined, foe = falls ? falls.foe : flat && flat.t < GONE ? flat.foe : ends ?? front(), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), rests = s ? null : quiet(), zone = Math.floor((falls ? falls.at : flat && flat.t < GONE ? flat.at : ends ? fin!.t.at! : s ? game.m : trial ?? game.m) / 6) % ZONES.length;
+    const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, fin = finishing(), ends = fin?.t.beaten ? fin.t.foe : undefined, foe = falls ? falls.foe : flat && flat.t < GONE ? flat.foe : ends ?? front(), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), tent = campOf(fighting.map((t) => roleOf(t.key))), camper = fighting.filter((t) => roleOf(t.key) === 'rests' && !down(t.key)), hearth: [number, number] = small ? [Math.min(FX, ...camper.map((t) => spot(t.key)[0])) - 64, FY + 4] : tent.fire, rests = s ? null : quiet(), zone = Math.floor((falls ? falls.at : flat && flat.t < GONE ? flat.at : ends ? fin!.t.at! : s ? game.m : trial ?? game.m) / 6) % ZONES.length;
     const striker = s && tools.find((t) => t.key === s.key), at = s ? spot(s.key) : null;
-    const look: Look | null = s && at ? { plain: !!lookAt(s.key, 'commit'), t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, ...(s.boss ? { to: [BX(), FLOOR] as [number, number], tall: 43 * bossSize() - SINK * (small ? 0.5 : 1), damage: `-${WORN_BY.commit * s.ns.length}`, mark: (small ? [BX(), 58] : [BX() - 104, 140]) as [number, number] } : { to: [FX, FY - 6] as [number, number], tall: 43 * sizeOf(s.foe.boss), damage: `-${fmt(s.damage)}` }) } : null;
+    const look: Look | null = s && at ? { plain: !!lookAt(s.key, 'commit'), t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, n: s.ns.length, ...(s.boss ? { to: [BX(), FLOOR] as [number, number], tall: 43 * bossSize() - SINK * (small ? 0.5 : 1), damage: `-${WORN_BY.commit * s.ns.length}`, mark: (small ? [BX(), 58] : [BX() - 104, 140]) as [number, number] } : { to: [FX, FY - 6] as [number, number], tall: 43 * sizeOf(s.foe.boss), damage: `-${fmt(s.damage)}` }) } : null;
     scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (game.village && !small && (zone === 0 || homes.some((h) => h < 1))) village(g, FLOOR, homes, clock); if (look) dim(g, look); if (slammed?.danger && !s) { g.globalAlpha = gloom(slammed.t); whole(DARK); g.globalAlpha = 1; } const veil = !s && slammed?.danger?.veil?.(slammed.t); if (fin) { g.globalAlpha = dusk(fin.k); whole(DARK); g.globalAlpha = 1; } const dark = look ? dimmed(look.t) : fin ? dusk(fin.k) : slammed?.danger && !s ? gloom(slammed.t) : 0; const shaded = (c: string): string => { const d = dark ? `color-mix(in srgb, ${DARK} ${Math.round(100 * dark)}%, ${c})` : c; return veil ? `color-mix(in srgb, ${veil[0]} ${(100 * veil[1]).toFixed(1)}%, ${d})` : d; }, flash = fin ? (fin.k > fin.move.hit && fin.k < fin.move.hit + 0.09 && !calm ? 'rgb(255,244,210) 18%' : '') : !s && !slammed && turn?.done && turn.crit && turn.t < turn.rolling + 0.15 ? 'rgb(255,230,140) 35%' : '', above = shaded(places()[zone]![0]); if (!small) document.body.classList.toggle('dusk', byDay() && dark > 0.25); stage.style.background = flash ? `color-mix(in srgb, ${flash}, ${above})` : above;
-    g.save(); if (s && s.t > LAND && s.t < LAND + 0.4 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 14 * (LAND + 0.4 - s.t)), Math.round(Math.cos(clock * 80) * 10 * (LAND + 0.4 - s.t)));
+    g.save(); if (s && s.t > LAND && s.t < LAND + 0.4 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 14 * (1 + 0.12 * more(s.ns.length)) * (LAND + 0.4 - s.t)), Math.round(Math.cos(clock * 80) * 10 * (LAND + 0.4 - s.t)));
     if (slammed?.danger && !s && slammed.t > WIND && slammed.t < WIND + 0.9 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 6 * (WIND + 0.9 - slammed.t)), Math.round(Math.cos(clock * 80) * 7 * (WIND + 0.9 - slammed.t)));
     if (slammed && !slammed.danger && slammed.way.kind === 'slam' && !s && slammed.t > SLAM && slammed.t < SLAM + 0.3 && !calm) g.translate(0, Math.round(Math.sin(clock * 90) * 12 * (SLAM + 0.3 - slammed.t)));
     if (fin && fin.k > fin.move.hit && fin.k < fin.move.hit + 0.3 && !calm) { const much = fin.move.shake * (small ? 0.5 : 1) * (1 - (fin.k - fin.move.hit) / 0.3); g.translate(Math.round(Math.sin(clock * 95) * much), Math.round(Math.cos(clock * 80) * much * 0.7)); }
@@ -537,38 +550,47 @@ export function createHunt(stage: HTMLElement, o: Options) {
     else if (flat.done) { rect(FX - long / 2, FY + 6, long, 7, INKLINE); rect(FX - long / 2 + 2, FY + 8, (long - 4) * Math.max(0, health), 3, foe.boss ? '#ff5a4a' : '#4fd79a'); }
     if (s && at && striker && !fighting.includes(striker)) { ell(g, at[0], at[1], 20, 5, 'rgba(0,0,0,.3)'); g.globalAlpha = Math.min(1, s.t * 4, (OVER - s.t) * 3); const m = movedBy(s.key, at[0], at[1], size / 3); if (m) grown(striker, 'plain', at[0] + m.dx, at[1] - 2 + m.dy, -1, m); else figure(striker, 'plain', s.t < 0.7, at[0], Math.round(at[1] - 2 - jump(s.t)), held(s.key, s.t)); write(striker.name.slice(0, 14), at[0], at[1] + 15, '#fff', 10); g.globalAlpha = 1; }
     if (swift?.way.kind === 'slam') drawWave(g, swift.t, FX, FY, small ? FY - 14 : 262, small ? FY : 334, (byDay() ? DAY_CLODS : CLODS)[zone]!, small);
+    const tags: (() => void)[] = []; // Names stand over everybody, and over the fire
     for (const t of [...fighting].sort((a, b) => spot(a.key)[1] - spot(b.key)[1])) {
-      const [x, y] = spot(t.key), m = movedBy(t.key, x, y, size / 3), its = s?.key === t.key ? s : undefined, mine = !s && turn?.key === t.key, swung = its ? its.t < 0.7 || (its.t > LAND && its.t < LAND + 0.5) : !!mine && turn!.done && turn!.t < turn!.rolling + 0.45, weapon = worn(t.key).w, kind = cls(t.key), star = kind && !its && mine ? stars(t.key) : null, ta = kind ? (m ? -1 : its ? held(t.key, its.t) : star ? star.t || -1 : mine ? swinging() : -1) : -1, behind = !!kind && mine && turn!.sneaks && !star && !m && ta >= 0 && swing(t.key).pose(swing(t.key).hits[0]!).far > 0.4 ? Math.min(1, ta * 6, Math.max(0, (swing(t.key).time - ta) * 5)) : 0, near = star ? Math.min(1, star.x) : 0, pose = star ? { far: near, up: (star.up * 43 * size) / 129 } : kind && !its && ta >= 0 ? swing(t.key).pose(ta) : null, lunge = m ? m.dx : behind ? FX + 30 * size - x : star && star.x > 1 ? FX - 20 * size - 32 - x + (star.x - 1) * (40 * size + 34) : pose ? pose.far * Math.max(0, FX - 20 * size - 32 - x) : !kind && swung && !its && weapon !== 4 && weapon !== 6 ? 34 : 0, is = mood(t.key), asleep = is === 'sleeps' || (is === 'camps' && trial === null), gone = down(t.key) && !its, dying = gone ? Math.min(1, (clock - (fell.get(t.key) ?? -9)) / 0.8) : 0, up = clock - (rose.get(t.key) ?? -9);
+      const [x, y] = spot(t.key), m = movedBy(t.key, x, y, size / 3), its = s?.key === t.key ? s : undefined, mine = !s && turn?.key === t.key, swung = its ? its.t < 0.7 || (its.t > LAND && its.t < LAND + 0.5) : !!mine && turn!.done && turn!.t < turn!.rolling + 0.45, weapon = worn(t.key).w, kind = cls(t.key), star = kind && !its && mine ? stars(t.key) : null, ta = kind ? (m ? -1 : its ? held(t.key, its.t) : star ? star.t || -1 : mine ? swinging() : -1) : -1, behind = !!kind && mine && turn!.sneaks && !star && !m && ta >= 0 && swing(t.key).pose(swing(t.key).hits[0]!).far > 0.4 ? Math.min(1, ta * 6, Math.max(0, (swing(t.key).time - ta) * 5)) : 0, near = star ? Math.min(1, star.x) : 0, pose = star ? { far: near, up: (star.up * 43 * size) / 129 } : kind && !its && ta >= 0 ? swing(t.key).pose(ta) : null, lunge = m ? m.dx : behind ? FX + 30 * size - x : star && star.x > 1 ? FX - 20 * size - 32 - x + (star.x - 1) * (40 * size + 34) : pose ? pose.far * Math.max(0, FX - 20 * size - 32 - x) : !kind && swung && !its && weapon !== 4 && weapon !== 6 ? 34 : 0, is = mood(t.key), does = roleOf(t.key), done = does === 'done' && !its, asleep = does === 'rests', joy = done || asleep ? Math.max(hop(clock - (glad.get(t.key) ?? -9)), falls && !falls.again ? hop(falls.t - 0.2) : 0) : 0, there = small || Math.hypot(...(([a, b]) => [a - x, b - y] as const)(placeOf(t.key))) < 2, can = asleep && there && !joy && !small ? tools.indexOf(t) % 3 : 0, fun = can === 1 && !(kind && weapon) ? 0 : can, turnedTo = asleep && there && x > hearth[0], gone = down(t.key) && !its, dying = gone ? Math.min(1, (clock - (fell.get(t.key) ?? -9)) / 0.8) : 0, up = clock - (rose.get(t.key) ?? -9);
+      const part = its ? 1 : sizes.get(t.key) ?? 1, tiny = part < 0.9; g.save(); if (part !== 1) { g.translate(x, y); g.scale(part, part); g.translate(-x, -y); } // Around its feet
       ell(g, star ? x + lunge : x, star ? y + near * (FY + 2 - y) : y, 20, 5, `rgba(0,0,0,${0.3 * (m ? m.see : behind || (star?.see ?? 1))})`); if (t.key === selected) ell(g, x, y + 1, 26, 7, 'rgba(255,211,107,.55)');
       const hot = rallied(t.key); if (hot) for (let k = 0; k < 14; k++) { const h = (clock * 60 + k * 17) % 58; rect(x - 28 + k * 4.2, y - h, 4, 6, h < 22 ? '#ffd36b' : h < 42 ? '#ff9a3c' : '#e0563f'); }
       const works = is === 'works' || trial !== null, aura = !gone && (works || tried?.who === t.key) && (m?.see ?? 1) > 0.5 ? lookAt(t.key, 'aura') : undefined, here = stageFor(t.key, size); if (aura) drawAura(here, aura.key, x + lunge, y + (m?.dy ?? 0), false);
       if (has(worn(t.key), 'watch') && (game.fresh?.[t.key] ?? 0) > Date.now() && works && !gone) { g.globalAlpha = 0.5; ell(g, x, y - 52, 50, 50, '#f6ecc4'); ell(g, x + 18, y - 64, 43, 43, byDay() ? HAZE : '#3a3a72'); g.globalAlpha = 1; }
       if (gone) { stone(g, x, y, colourOf(t.look).a, clock, 1 - (life(t.key).down ?? 0) / DOWN); write(`back in ${wait(until(t.key))}`, x, y - (small ? 61 : 74), '#d5dcff', small ? 9 : 11); }
-      if (up < 1) light(g, x, y, up); g.globalAlpha = gone ? 1 - dying : up < 0.5 ? up * 2 : m ? m.see : behind ? behind : star ? Math.min(1, star.see) : 1; if (star?.back || behind) { g.save(); g.translate(2 * Math.round(x + lunge), 0); g.scale(-1, 1); }
-      const mien: Face = its ? 'plain' : t.needs ? 'needs' : is === 'works' ? 'plain' : asleep ? 'rest' : 'tired', px = m ? x + m.dx : x + lunge - (swift && swift.way.kind !== 'slam' ? Math.round(thrown(clock - (threw.get(t.key) ?? -9)) * 0.4) : 0), py = m ? y - 2 + m.dy + Math.sin(clock * 3 + x) * 3 : Math.round((pose ? pose.far * (FY + 2 - y) - pose.up : 0) + (asleep ? y + 2 + Math.sin(clock + x) : y - 2 + Math.sin(clock * 3 + x) * 3 - (its ? jump(its.t) : 0)) - Math.round(thrown(clock - (threw.get(t.key) ?? -9)) + dying * 40));
+      if (done) board(g, x, y, (later[t.key] ?? 0) > 0 ? fmt(later[t.key]!) : '', small, calm ? 0 : clock);
+      if (up < 1) light(g, x, y, up); g.globalAlpha = gone ? 1 - dying : up < 0.5 ? up * 2 : m ? m.see : behind ? behind : star ? Math.min(1, star.see) : 1; if (star?.back || behind || turnedTo) { g.save(); g.translate(2 * Math.round(x + lunge), 0); g.scale(-1, 1); }
+      const mien: Face = its || done || joy || fun ? 'plain' : t.needs ? 'needs' : is === 'works' ? 'plain' : asleep ? 'rest' : 'tired', px = m ? x + m.dx : x + lunge - (swift && swift.way.kind !== 'slam' ? Math.round(thrown(clock - (threw.get(t.key) ?? -9)) * 0.4) : 0), py = m ? y - 2 + m.dy + Math.sin(clock * 3 + x) * 3 : Math.round((pose ? pose.far * (FY + 2 - y) - pose.up : 0) + (asleep ? y + 2 - joy + Math.sin(clock + x) : y - 2 + Math.sin(clock * 3 + x) * 3 - (its ? jump(its.t) : joy)) - Math.round(thrown(clock - (threw.get(t.key) ?? -9)) + dying * 40));
       if (!gone || dying < 1) { if (m) grown(t, mien, px, py, -1, m); else { if (mine && turn!.of > 1 && ta > 0.05 && kind && !star) { const seen = g.globalAlpha; for (const [back, a] of [[0.12, 0.32], [0.24, 0.16]] as const) if (ta > back) { g.globalAlpha = seen * a; figure(t, mien, false, px - ((pose?.far ?? 0) - swing(t.key).pose(ta - back).far) * Math.max(0, FX - 20 * size - 32 - x), py, ta - back); } g.globalAlpha = seen; } figure(t, mien, swung, px, py, ta); } }
       const glows = !gone && kind && weapon && !asleep && (m?.see ?? 1) > 0.5 && !(star?.back || behind) ? lookAt(t.key, 'weapon') : undefined;
       if (glows) { const img = classHero(t.look, kind!.key, armIn(t.key), worn(t.key), mien, ta, clock), none = classHero(t.look, kind!.key, armIn(t.key), { ...worn(t.key), w: 0 }, mien, -1, 0), big = m?.grow ?? 1, cell = ([a, b]: [number, number]): [number, number] => [px + (a - MID) * big * (m?.flip ? -1 : 1), py - 18 + (b - FEET) * big]; if (img.height === none.height || swing(t.key).wide) drawWeapon(here, glows.key, weaponOn(img, none), cell, ta >= 0, !works && tried?.who !== t.key); }
-      if (star?.back || behind) g.restore(); if (aura) drawAura(here, aura.key, x + lunge, y + (m?.dy ?? 0), true); g.globalAlpha = 1;
+      if (star?.back || behind || turnedTo) g.restore(); if (aura) drawAura(here, aura.key, x + lunge, y + (m?.dy ?? 0), true); g.globalAlpha = 1;
       if (hot) write('RALLY ×2', x, y - (small ? 78 : 98), '#ffb04a', small ? 11 : 13);
-      if (asleep && !gone) for (let k = 0; k < 3; k++) { const a = (clock * 0.4 + k / 3 + x / 50) % 1; g.globalAlpha = 1 - a; write('z', x + 20 + a * 14 + Math.sin(a * 9) * 2, y - 62 - a * 30, '#d5dcff', 9 + Math.round(a * 5)); g.globalAlpha = 1; }
+      if (fun === 2 && !gone) roast(g, x, y, [x + (hearth[0] - x) / part, y + (hearth[1] - y) / part]);
+      if (fun === 1 && !gone) { const img = classHero(t.look, kind!.key, armIn(t.key), worn(t.key), mien, ta, clock), none = classHero(t.look, kind!.key, armIn(t.key), { ...worn(t.key), w: 0 }, mien, -1, 0), way = turnedTo ? -1 : 1; if (img.height === none.height || swing(t.key).wide) tend(g, armIn(t.key), weaponOn(img, none).map(([a, b]) => [px + (a - MID) * way, py - 18 + b - FEET]), x, way, colourOf(t.look).t, calm ? 0.4 : clock); }
+      if (asleep && !gone && !joy && !fun) for (let k = 0; k < 3; k++) { const a = (clock * 0.4 + k / 3 + x / 50) % 1; g.globalAlpha = 1 - a; write('z', x + 20 + a * 14 + Math.sin(a * 9) * 2, y - 62 - a * 30, '#d5dcff', 9 + Math.round(a * 5)); g.globalAlpha = 1; }
       if (mine && !small && !gone) { const yy = y - 92 + Math.sin(clock * 6) * 3; for (let j = 0; j < 8; j++) rect(x - 8 + j, yy + j, 17 - j * 2, 1, '#ffd36b'); }
       if (!kind && !gone) { rect(x - 38, y - (small ? 80 : 102), 14, 18, '#8ab4ff'); write('?', x - 31, y - (small ? 66 : 88), INKLINE, 14); }
-      if (t.needs && !gone) { rect(x + 22, y - 82, 14, 18, '#ff9a4a'); write('!', x + 29, y - 68, '#fff', 14); }
+      if (t.needs && !gone && !done) { rect(x + 22, y - 82, 14, 18, '#ff9a4a'); write('!', x + 29, y - 68, '#fff', 14); }
       // its open sessions: green works, amber waits for you, grey rests
       if (!small) t.sessions.filter((s) => s.live).slice(0, 3).forEach((s, k) => {
         const c = runs(s.state) ? ['rgba(79,215,154,.35)', '#d5ffe9'] : s.state === 'needs' ? ['rgba(255,176,46,.35)', '#ffe0a8'] : ['rgba(160,168,200,.25)', '#9aa2c0'], wx = x - 34 + k * 34 * (k === 2 ? 0 : 2), wy = y - (k === 2 ? 92 : 66) + Math.sin(clock * 2 + k * 2 + x) * 4;
         ell(g, wx, wy, 7, 7, c[0]!); ell(g, wx, wy, 4, 4, c[1]!); rect(wx - 2, wy - 1, 1, 2, INKLINE); rect(wx + 1, wy - 1, 1, 2, INKLINE);
       });
+      tags.push(() => {
+      if (tiny) { const over = y < tent.fire[1] - 20; g.font = 'bold 9px Consolas, monospace'; const named = t.name.slice(0, 12), wide = g.measureText(named).width + 6, top = over ? y - 76 : y + 3; plate(x - wide / 2, top, wide, 12); write(named, x, top + 9, '#fff', 9); return; } // Only a name in the far camp: over the one behind the fire
       const { level: n, xp: have, next: need } = levelOf(xp[t.key] ?? 0), label = `${t.name.slice(0, 14)} Lv${n}${picks(t.key, n) ? ' ★' : ''}`;
       g.font = 'bold 10px Consolas, monospace'; const wide = g.measureText(label).width + 8; plate(x - wide / 2, y + 4, wide, 14); write(label, x, y + 15, '#fff', 10);
       const h = life(t.key).h; rect(x - 25, y + 18, 50, 6, INKLINE); if (h > 0) rect(x - 24, y + 19, Math.max(1, 48 * h), 4, h > 0.5 ? '#4fd79a' : h > 0.25 ? '#ffb02e' : '#ff5a4a');
       if (!small) { rect(x - 25, y + 24, 50, 3, INKLINE); rect(x - 24, y + 24, (48 * have) / need, 2, '#8ab4ff'); }
+      });
       // how long a rally lasts, or how long an answer still counts as a quick one
       const left = hot ? (game.rally![t.key]! - Date.now()) / RALLY : Math.max(0, ...t.sessions.filter((v) => v.live && v.state === 'needs').map((v) => 1 - (Date.now() - waitsSince(v)) / QUICK));
-      if (left > 0) { rect(x - 25, y - (small ? 74 : 94), 50, 5, INKLINE); rect(x - 24, y - (small ? 73 : 93), 48 * Math.min(1, left), 3, hot ? '#ffb04a' : '#ff9a4a'); }
+      if (left > 0 && !done) { rect(x - 25, y - (small ? 74 : 94), 50, 5, INKLINE); rect(x - 24, y - (small ? 73 : 93), 48 * Math.min(1, left), 3, hot ? '#ffb04a' : '#ff9a4a'); }
+      g.restore();
     }
-    if (rests === 'camps') { const l = fighting.filter((t) => !down(t.key)).map((t) => spot(t.key)); if (l.length) fire(g, small ? Math.min(...l.map(([x]) => x)) - 46 : 189, small ? FY + 6 : 334, small ? 22 : 34, small ? 26 : 42, 1, calm ? 0 : clock); }
+    if (camper.length) { const k = small ? 1 : tent.burns; g.save(); g.translate(hearth[0], hearth[1]); g.scale(k, k); campfire(g, 0, 0, small ? 0.6 : 1, calm ? 0 : clock); g.restore(); } for (const f of tags) f();
     if (passes) beast(); if (swift && blown && swift.way.kind !== 'slam') { g.save(); g.scale(blown.u, blown.u); KINDS[swift.way.kind]!.draw(g, swift.t, blown.o, swift.way.c); g.restore(); g.globalAlpha = 1; }
     if (hits?.danger) {
       const k = hits.t, d = hits.danger; if (veil) { g.globalAlpha = veil[1]; whole(veil[0]); g.globalAlpha = 1; } drawDanger(g, d, { k, x: FX, y: FY + lift, s: size, to: hits.hits.map((h) => spot(h.key)), w: W, h: H, small }); g.globalAlpha = Math.min(1, k * 5, Math.max(0, (SPENT - k) * 3)); write(d.name, FX, small ? Math.max(16, top - 18) : 78, '#ff8a4a', small ? 15 : 26); g.globalAlpha = 1;
@@ -580,8 +602,8 @@ export function createHunt(stage: HTMLElement, o: Options) {
       swing(by.key).fx(g, ta, [x + 38, y - 22], [FX - 4 + (wide ? (arm === 'staff' ? 74 : 30) : 0), FY - (small ? 20 * size : 62) - (wide && arm !== 'staff' ? 76 : 0)], worn(by.key).w - 1, !by.ok, clock); g.globalAlpha = 1;
       const how = lookAt(by.key, 'weapon'), aim: [number, number] = [FX - 4, FY - (small ? 20 * size : 62)]; if (how) trail(stageFor(by.key, size), how.key, (c) => swing(by.key).fx(c, ta, [x + 38, y - 22], aim, worn(by.key).w - 1, false, clock));
     }
-    if (rests && !small && !falls) write(rests === 'holds' ? 'Holding the line' : 'Resting', 200, 150, '#fff', 15);
-    if (!fighting.length && !s && small) write('No session is open', (FX - 60) / 2, FY - 30, '#fff', 11);
+    if (rests && !small && !falls) write(rests === 'camps' ? 'Resting' : 'Holding the line', rests === 'camps' ? 200 : FX, rests === 'camps' ? 150 : 150, '#fff', 15);
+    if (loaded && !fighting.length && !s && small) write('No session is open', (FX - 60) / 2, FY - 30, '#fff', 11);
     if (fin) {
       const { k, move, t } = fin, [x, y] = spot(t.key), colours = tint(worn(t.key).w - 1); move.draw(g, { k, x: FX, y: FY - 6, tall: 43 * size, from: [x + 38, y - 22], w: W, h: H, tint: colours, small, calm, tier: worn(t.key).w - 1, left: -OX, right: WIDE - OX, top: -OY }); g.globalAlpha = 1;
       if (k > move.hit && k < move.hit + 0.09 && !calm) whole('rgba(255,244,210,.18)');
@@ -863,7 +885,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const camp = el('div', 'camp'); camp.hidden = true; camp.onclick = (e) => e.stopPropagation(); if (!small) field.append(camp);
   let camped = '', starting = false;
   function drawCamp(): void {
-    const on = quiet() === 'camps' && recap.hidden && !replays.length && !strikes.length; if (!on) { camp.hidden = true; return; } void readPlanned();
+    const on = (quiet() === 'camps' || quiet() === 'done') && recap.hidden && !replays.length && !strikes.length && !waiting.length; if (!on) { camp.hidden = true; return; } void readPlanned();
     const order = tools.filter((t) => !t.hidden).sort((a, b) => Number(b.key === selected) - Number(a.key === selected) || Math.max(0, ...b.sessions.map((s) => s.last || s.since)) - Math.max(0, ...a.sessions.map((s) => s.last || s.since))).map((t) => t.key), l = (planned ?? []).filter((i) => order.includes(i.key) && (i.lane === 'check' || i.lane === 'next')).sort((a, b) => Number(b.lane === 'check') - Number(a.lane === 'check') || order.indexOf(a.key) - order.indexOf(b.key)), i = l[0];
     camp.hidden = !i; const now = JSON.stringify([i, starting]); if (!i || now === camped) return; camped = now;
     const go = i.lane === 'check' ? (() => { const a = el('a', 'go', 'Look at it') as HTMLAnchorElement; a.href = `backlog.html?tool=${encodeURIComponent(i.key)}`; return a; })() : button(starting ? 'Starting…' : 'Start', () => void startOn(i), 'main'); if (go instanceof HTMLButtonElement) { go.disabled = starting; go.title = 'Starts a session on it'; }
@@ -892,13 +914,13 @@ export function createHunt(stage: HTMLElement, o: Options) {
         // A page that leads keeps its own game; one that follows, or just took over, has the saved one
         if (at === touched && !unsaved) { if (!loaded || !leads || !a.lead) { const l = game.gear; game = { ...fresh(), ...a.game }; game.gear = into(l, game.gear); dirty = rebalanced(game); show.checked = game.dice; showSound(); if (!loaded) turn = null; loaded = true; const away = a.lead && game.at ? (Date.now() - game.at) / 1000 : 0; if (away > 30) rest(away); } leads = !!a.lead; }
         const before = Object.fromEntries(Object.keys(a.xp ?? {}).map((k) => [k, level(k)])), had = Object.keys(xp).length > 0;
-        xp = a.xp ?? {}; later = a.held ?? {}; week = a.week ?? {}; worked = a.worked ?? 0; give(); if (a.wise) { if (JSON.stringify(a.wise) !== JSON.stringify(wise)) { wise = a.wise; drawParty(); } }
+        xp = a.xp ?? {}; later = a.held ?? {}; moods = null; week = a.week ?? {}; worked = a.worked ?? 0; give(); if (a.wise) { if (JSON.stringify(a.wise) !== JSON.stringify(wise)) { wise = a.wise; drawParty(); } }
         const all = (a.events ?? []).filter((e) => e.n > shown), first = !shown; if (all.length) { shown = all.at(-1)!.n; localStorage.setItem(SHOWN, String(shown)); }
         if (leads) for (const e of all) { const q = quest(e.tool); if (e.what === 'test' && q && belongs(q, e.n) && e.n > (q.tested ?? 0)) { wear(q, 'test'); q.tested = e.n; dirty = true; } }
         const commits = all.filter((e) => e.what === 'commit');
         // A strike that landed while no page could deal it is dealt now
-        if (leads) { for (const e of landed.filter((x) => x.n > (game.struck ?? 0))) deal(e.tool, [e.n]); landed = []; } strike(commits.filter((e) => !first || e.n > (game.struck ?? 0)));
-        for (const e of all) { if (e.what === 'wise') { if (e.wise) { const at = onField().some((x) => x.key === e.tool) ? spot(e.tool) : [FX - 150, FY]; float(`+${e.wise} Wisdom`, at[0]!, at[1]! - 96, '#cfcaff'); if (!small) o.say(`+${e.wise} Wisdom: ${DID[e.way ?? ''] ?? ''} ${e.text ?? ''}`); } note(name(e.tool) || 'You', `${DID[e.way ?? ''] ?? ''} “${e.text ?? ''}”`, e.wise ? `+${e.wise} Wisdom` : 'enough for today', 'xp'); continue; } const t = onField().find((x) => x.key === e.tool); if (t) { const [x, y] = spot(t.key); if (has(worn(t.key), 'study') && !moments.some((m) => m.what === 'study' && m.key === t.key)) moment('study', t.key); float(e.waits ? `+${e.xp} XP waits` : `+${fmt(e.xp + (e.freed ?? 0))} XP`, x, y - 96, e.waits ? '#d5dcff' : '#c8ffdf'); } note(name(e.tool), e.title ? `“${e.title}” ${WORK[e.what]}` : `you ${WORK[e.what]}`, e.waits ? `${e.xp} XP waits` : `+${fmt(e.xp + (e.freed ?? 0))} XP`, 'xp'); }
+        if (leads) { for (const e of landed.filter((x) => !dealt(x.tool, x.n))) deal(e.tool, [e.n]); landed = []; } for (const e of commits) if (!first || !dealt(e.tool, e.n)) join(waiting, { key: e.tool, text: e.text ?? '', n: e.n });
+        for (const e of all) { if (e.what === 'works') glad.set(e.tool, clock); if (e.what === 'wise') { if (e.wise) { const at = onField().some((x) => x.key === e.tool) ? spot(e.tool) : [FX - 150, FY]; float(`+${e.wise} Wisdom`, at[0]!, at[1]! - 96, '#cfcaff'); if (!small) o.say(`+${e.wise} Wisdom: ${DID[e.way ?? ''] ?? ''} ${e.text ?? ''}`); } note(name(e.tool) || 'You', `${DID[e.way ?? ''] ?? ''} “${e.text ?? ''}”`, e.wise ? `+${e.wise} Wisdom` : 'enough for today', 'xp'); continue; } const t = onField().find((x) => x.key === e.tool); if (t) { const [x, y] = spot(t.key); if (has(worn(t.key), 'study') && !moments.some((m) => m.what === 'study' && m.key === t.key)) moment('study', t.key); float(e.waits ? `+${e.xp} XP waits` : `+${fmt(e.xp + (e.freed ?? 0))} XP`, x, y - 96, e.waits ? '#d5dcff' : '#c8ffdf'); } note(name(e.tool), e.title ? `“${e.title}” ${WORK[e.what]}` : `you ${WORK[e.what]}`, e.waits ? `${e.xp} XP waits` : `+${fmt(e.xp + (e.freed ?? 0))} XP`, 'xp'); }
         if (had) for (const k of Object.keys(xp)) if (level(k) > (before[k] ?? 0) && name(k)) o.say(`${name(k)} reached level ${level(k)}${featSlots(level(k)) + epicSlots(level(k)) > featSlots(before[k] ?? 0) + epicSlots(before[k] ?? 0) ? ': a feat to pick' : lookSlots(level(k)) > lookSlots(before[k] ?? 0) ? ': a look to pick' : NEED.includes(level(k)) ? ': new gear to buy' : ''}`);
         o.changed();
       }
@@ -927,12 +949,16 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const crown = (): void => { const m = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'); if (m && document.body.classList.contains('one-scene')) m.content = places()[Math.floor(game.m / 6) % ZONES.length]![0]; };
   if (!small) window.addEventListener('doppel-theme', crown);
   if (small) { fit(); new ResizeObserver(fit).observe(canvas); } else { spread(); new ResizeObserver(() => { spread(); paint(); }).observe(field); window.addEventListener('resize', spread); }
+  /** The session whose result waits: one that asks for a look, or else the last one. */
+  const resultOf = (t: Tool): string | undefined => [...t.sessions].sort((a, b) => Number(b.state === 'needs') - Number(a.state === 'needs') || (b.last || b.since) - (a.last || a.since))[0]?.id;
   field.onclick = (e) => {
     if (log.contains(e.target as Node)) return; const r = field.getBoundingClientRect(), scale = Math.min(r.width / W, r.height / H), x = (e.clientX - r.left - (r.width - W * scale) / 2) / scale, y = (e.clientY - r.top - (r.height - H * scale)) / scale;
-    const t = onField().find((n) => { const [a, b] = spot(n.key); return Math.abs(a - x) < 36 && y > b - 70 && y < b + 24; }); if (t) { o.pick(t.key); return; }
+    const t = onField().find((n) => { const [a, b] = spot(n.key), up = roleOf(n.key) === 'done'; return Math.abs(a - x) < (up ? 46 : 36) && y > b - (up ? (small ? 106 : 150) : 70) && y < b + 24; }); if (t) { o.pick(t.key, roleOf(t.key) === 'done' ? resultOf(t) : undefined); return; }
     const key = questShown(), bx = BX(); if (key && (y < (small ? 24 : 40) || (Math.abs(x - bx) < 24 * bossSize() && y < FLOOR) || (quest(key)?.chest && Math.abs(x - CHEST()) < 40 && y > FLOOR))) o.quest(key);
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { ears.stop(); hid = Date.now(); void persist(); } });
+  // What still waits to strike counts when the page closes: it is not shown again
+  window.addEventListener('pagehide', () => { for (const b of [...strikes.filter((s) => !s.done), ...waiting.splice(0)]) deal(b.key, b.ns, false); void persist(); });
   let last = performance.now(), drew = last, saved = 0, filled = 0;
   window.setInterval(() => {
     const now = performance.now(); let left = Math.min(30, (now - last) / 1000); last = now; // A window in the back is slowed: it catches up
@@ -942,10 +968,10 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (saved > 5) { saved = 0; void persist(); }
     if (document.hidden) return;
     if (!small) beat();
-    build(Math.min(0.1, (now - drew) / 1000)); drew = now; paint();
+    const gone = Math.min(0.1, (now - drew) / 1000); build(gone); if (now - drew > 1000) { stands.clear(); sizes.clear(); } /* Nobody looked: who went elsewhere is there already */ stroll(gone); drew = now; paint();
     const a = rate(); gold.textContent = `${fmt(game.money)} gold`; purse.textContent = `${wisdom()} Wisdom`;
-    info.textContent = trial !== null ? `Preview · monster ${trial + 1} of ${MONSTERS} · nothing counts` : a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}${game.far ? ` · ${foeAt(game.far.m).name} waits` : ''}` : quiet() === 'holds' ? 'The fight holds until you answer' : quiet() === 'camps' ? 'Resting until a session works' : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
-    canvas.setAttribute('aria-label', `${party().map((t) => `${t.name}, level ${level(t.key)}, ${down(t.key) ? 'down' : { works: 'working', waits: 'waiting for you', camps: 'resting', sleeps: 'asleep' }[mood(t.key)]}`).join('; ')} ${quiet() ? 'before' : 'fighting'} ${foeAt(game.m).name}`);
+    info.textContent = trial !== null ? `Preview · monster ${trial + 1} of ${MONSTERS} · nothing counts` : a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}${game.far ? ` · ${foeAt(game.far.m).name} waits` : ''}` : quiet() === 'holds' ? 'The fight holds until you answer' : quiet() === 'done' ? 'The fight holds until a session works' : quiet() === 'camps' ? 'Resting until a session works' : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
+    canvas.setAttribute('aria-label', `${party().map((t) => `${t.name}, level ${level(t.key)}, ${down(t.key) ? 'down' : { works: 'working', waits: 'waiting for you', done: 'finished, its result waits for you', camps: 'resting', sleeps: 'asleep' }[mood(t.key)]}`).join('; ')} ${quiet() ? 'before' : 'fighting'} ${foeAt(game.m).name}`);
     if (!small) window.doppelTheme?.place(Math.floor(game.m / 6) % ZONES.length);
     if (filled > 1) { filled = 0; fillShelf(); if (!small) { placeLog(); welcome(); drawCamp(); for (const f of common) if (!shared.hidden) f(); } }
   }, BEAT);
@@ -959,6 +985,8 @@ export function createHunt(stage: HTMLElement, o: Options) {
     },
     select(key: string): void { if (key !== selected) { seen = {}; looked = gazed = letting = ''; other = ''; page = 'now'; } selected = key; },
     /** Says when what `character` shows is out of date. */
+    /** The XP that waits for a commit or a word that it works. */
+    held: (key: string): number => later[key] ?? 0,
     stamp: (key: string): string => `${xp[key] ?? 0}${JSON.stringify([later[key], week[key], page, side, gazed, letting, other, buyable(key), game.gear[key], wise, game.spent, game.train, seen, looked, fighters().length, game.quests?.[key], game.charms, Object.values(game.gear).map((g) => g.charm), size, loot, planned?.filter((i) => i.key === key).map((i) => [i.id, i.title, i.lane])])}`,
     level,
     /** How many things a tool's ghost has waiting to be chosen: feats, and its class. */

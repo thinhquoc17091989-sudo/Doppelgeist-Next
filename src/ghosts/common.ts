@@ -1,7 +1,7 @@
 /** What the ghosts page and the watch window share. */
 import { portrait, type State } from './sprite';
 
-export type Session = { id: string; title: string; live: boolean; chat?: boolean; app?: string; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null; thinks?: boolean; last?: number; model?: string; effort?: string };
+export type Session = { id: string; title: string; live: boolean; chat?: boolean; app?: string; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null; /** It stopped in the middle, for an answer. */ asks?: boolean; thinks?: boolean; last?: number; model?: string; effort?: string };
 export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[]; project?: { arch: Arch; drawing: boolean; next: number; ideas: number; check: number; reqs?: { n: number; need: number } } };
 /** Whether a project has an architecture: approved, waiting to be looked at, or none. */
 export type Arch = 'on' | 'check' | 'no';

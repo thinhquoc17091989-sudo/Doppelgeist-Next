@@ -168,7 +168,7 @@ export function readSessions({ home = CLAUDE(), days = 7, now = Date.now(), isAl
         const mark = `${st.mtimeMs}:${st.size}`; let t = cache.get(path); if (t?.mark !== mark) { t = { mark, ...readTranscript(path) }; cache.set(path, t); }
         if (!t.folder || (!live && !t.title && !t.asked)) continue; run.delete(id); // Opened and never used
         const s = { id, status: live?.status ?? 'ended', since: live?.since ?? st.mtimeMs, kind: t.kind, question: live ? t.question : null };
-        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, app: live?.app ?? '', since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question, thinks: s.status === 'busy' && t.thinks, last: t.last, model: t.model, effort: t.effort });
+        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, app: live?.app ?? '', since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question, asks: !!s.question || s.status === 'waiting', thinks: s.status === 'busy' && t.thinks, last: t.last, model: t.model, effort: t.effort });
       } catch { /* gone since it was listed */ }
     }
   }

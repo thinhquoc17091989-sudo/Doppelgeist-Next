@@ -1,5 +1,5 @@
 /** The ghosts page: every tool on this computer, its ghost on the hunt, and a click to the session that needs you. */
-import { $, active, ago, backlogOf, button, doing, el, line, mini, openWatch as openSessions, runs, type Answer, type Tool } from './common';
+import { $, active, ago, backlogOf, button, doing, el, line, mini, openWatch as openSessions, runs, type Answer, type Session, type Tool } from './common';
 import { openProject, setUp } from './setup';
 import { createFirst } from './first';
 import { rail } from './rail';
@@ -9,6 +9,8 @@ import { pen } from './rename';
 import { label } from './how';
 import { portrait } from './sprite';
 import { createHunt } from './hunt/view';
+import type { Output } from './made';
+import { toOpen, type Review } from './review';
 import { words } from './words';
 
 let tools: Tool[] = [], looks: string[] = [], picked = '', session = '', editing = false, drawn = '', offline = false, busy = false;
@@ -48,14 +50,14 @@ const openWatch = (id: string): void => openSessions(id, toast);
 function nextNeeding(): void { const l = onTrack().filter((t) => t.needs > 0), i = l.findIndex((t) => t.key === picked), t = l[(i + 1) % l.length]; if (t) pick(t.key); }
 
 const bar = rail({ mode: 'ghosts', feeds: true, tool: () => picked });
-const hunt = createHunt($('hunt'), { pick: (key) => pick(key), dress: (key) => { pick(key); show('gear'); }, quest: (key) => { pick(key); show('quest'); }, say: toast, changed: () => draw() });
+const hunt = createHunt($('hunt'), { pick: (key, id) => pick(key, id), dress: (key) => { pick(key); show('gear'); }, quest: (key) => { pick(key); show('quest'); }, say: toast, changed: () => draw() });
 const first = createFirst($('first'), { call: (path, body) => call(path, body), say: toast, began: (key) => hunt.begin(key), armed: (key, cls) => hunt.begin(key, cls), done: (key, id) => { turn++; void call().then((a) => { turn++; if (a.ok) take(a); pick(key, id); }); } }); // `turn`: an older answer must not take the session away again
 
 function draw(force = false): void {
   const l = onTrack(), needs = l.filter((t) => t.needs > 0).length;
   if (!tool()) { picked = ''; session = ''; editing = false; } bar.draw(); // Then the panel shows all of them
   // The page is built again only when it says something new, so focus, scrolling and typing survive the polls.
-  const now = JSON.stringify([tools, picked, session, every, whole, tab, editing, showHidden, offline, busy, hunt.stamp(picked), Math.floor(Date.now() / 60000)]); if (now === drawn || ((editing || document.activeElement?.closest('#panel input')) && !force)) return; drawn = now;
+  const now = JSON.stringify([tools, picked, session, every, whole, tab, editing, showHidden, offline, busy, result, hunt.stamp(picked), Math.floor(Date.now() / 60000)]); if (now === drawn || ((editing || document.activeElement?.closest('#panel input')) && !force)) return; drawn = now;
   $('sum').textContent = offline ? 'Not connected' : l.length ? `${l.length} ${l.length === 1 ? 'tool' : 'tools'}, ${l.reduce((n, t) => n + t.sessions.filter((s) => s.live).length, 0)} open sessions` : '';
   const n = $('needs'); n.hidden = !needs; n.textContent = needs === 1 ? '1 needs you' : `${needs} need you`;
   const e = $('empty'); e.hidden = l.length > 0 || (!offline && !tools.length); e.textContent = offline ? 'Doppelgeist is not running any more. Open it again from VS Code.' : tools.length ? 'All your ghosts are hidden. Open “Hidden” on the right to show one again.' : '';
@@ -94,17 +96,33 @@ function drawPanel(): void {
   keepFocus(box, () => box.replaceChildren(el('div', 'one', el('div', 'name', back, el('h1', '', t.name), edit), ...(editing ? [] : [tabs])), one));
   const long = box.querySelector<HTMLElement>('.said .text'), all = box.querySelector<HTMLElement>('.said .whole'); if (long && all && !whole) { all.hidden = long.scrollHeight <= long.clientHeight + 4; long.classList.toggle('cut', !all.hidden); }
 }
+/** The result of the finished session that is shown: whether it works for you, asked where its ghost holds up its sign. */
+let result: { of: string; id: string; r: Review | null; made?: Output } | null = null;
+function resultOf(s: Session): { r: Review; made?: Output } | null {
+  if (s.question || s.asks || runs(s.state)) return null; const of = `${s.id} ${s.since} ${s.last ?? 0}`; if (result?.of !== of) { result = { of, id: s.id, r: null }; void readResult(s.id, of); }
+  return result.r ? { r: result.r, ...(result.made ? { made: result.made } : {}) } : null;
+}
+async function readResult(id: string, of: string): Promise<void> {
+  const a = await call(`/watch?ids=${encodeURIComponent(id)}`) as Answer & { reviews?: Record<string, Review | null>; outputs?: Record<string, Output[]> }, r = a.reviews?.[id] ?? null; if (result?.of !== of) return; if (!a.ok) { result = null; return; }
+  const made = r ? toOpen(r, a.outputs?.[id] ?? []) : undefined; result = { of, id, r, ...(made ? { made } : {}) }; draw(true);
+}
+function judge(t: Tool, s: Session): HTMLElement[] {
+  const x = resultOf(s), late = hunt.held(t.key); if (!x) return late && !runs(s.state) && !s.question && result?.id === s.id ? [el('small', 'judge', `${late} XP waits. A commit makes it count.`)] : [];
+  const { r, made } = x, b = (text: string, k: string, f: () => void, cls = ''): HTMLButtonElement => { const e = button(text, f, cls); e.dataset.k = `judge ${k}`; e.disabled = busy; return e; }; if (r.done === 'ok') return [el('small', 'judge ok', '✓ Works')]; if (r.tests === 'failed') return [el('small', 'judge', 'Its tests fail. “Watch” lets it fix them.')];
+  const say = async (what: 'ok' | 'wrong', done = ''): Promise<void> => { if (await send('/review', { id: s.id, end: r.end, what }, done)) { result = null; if (what === 'wrong') openWatch(s.id); draw(true); } }, text = r.tests === 'text';
+  return [el('div', 'does judge', ...(made ? [b('Open the result', 'open', () => void send('/open', { id: s.id, file: made.file }), 'main')] : []), b(text ? 'It is right' : 'It works', 'ok', () => void say('ok', `Well done, ${t.name}!`), made ? '' : 'main'), b('Not right', 'wrong', () => void say('wrong'))), ...(late ? [el('small', 'judge', `“${text ? 'It is right' : 'It works'}” gives 10 XP and the ${late} that ${late === 1 ? 'waits' : 'wait'}`)] : [])];
+}
 /** Its sessions in one line each, then what the picked one says. */
 function talk(t: Tool): HTMLElement[] {
   if (!t.sessions.length) { const b = button('New session', () => openWatch(`${NEW}${t.key}`), 'main'); b.dataset.k = 'go'; return [el('p', '', 'No session yet. It starts with your first message.'), el('div', 'does', b), ...(t.project ? [project(t, t.project)] : [])]; }
   const all = active(t.sessions), s = all.find((x) => x.id === session) ?? all[0]!, out: HTMLElement[] = [], part = (title: string, x: HTMLElement): void => { out.push(el('h2', '', title), x); }, rest = all.slice(FEW).filter((x) => x !== s);
   out.push(el('div', 'sessions', ...(every ? all : all.filter((y) => !rest.includes(y))).map((x) => { const b = button('', () => { const fold = every; session = x.id; every = whole = false; if (fold) $('panel').scrollTop = 0; draw(true); }, `session ${x.state === 'needs' || x.state === 'rest' ? x.state : 'runs'}`); b.dataset.k = x.id; b.title = x.title; b.setAttribute('aria-pressed', String(x === s)); b.append(el('b', '', x.title), el('span', '', x.state === 'needs' ? (x.question ? 'Asks you' : 'Needs you') : x.state === 'rest' ? (x.live ? 'Resting' : ago(x.since)) : doing(x))); return b; })));
   if (rest.length) { const n = rest.filter((x) => x.state === 'needs').length, b = button(every ? 'Show fewer' : `${rest.length} more${n ? `, ${n} ${n === 1 ? 'needs' : 'need'} you` : ''}`, () => { every = !every; draw(true); }, 'more'); b.dataset.k = 'more'; b.setAttribute('aria-expanded', String(every)); out.push(b); }
-  const go = s.chat ? button(s.question ? 'Answer it' : 'Open its chat', () => openWatch(s.id), 'main') : button(s.question ? 'Answer in VS Code' : s.live ? 'Go to this session' : 'Open this session again', () => void send('/jump', { id: s.id }, 'Opening it in VS Code…'), 'main'), does = el('div', 'does', go); go.dataset.k = 'go'; go.disabled = busy;
+  const go = s.chat ? button(s.question ? 'Answer it' : 'Open its chat', () => openWatch(s.id), 'main') : button(s.question ? 'Answer in VS Code' : s.live ? 'Go to this session' : 'Open this session again', () => void send('/jump', { id: s.id }, 'Opening it in VS Code…'), 'main'), judged = judge(t, s), does = el('div', 'does', go); go.dataset.k = 'go'; go.disabled = busy; if (judged.some((x) => x.querySelector('.main'))) go.classList.remove('main');
   if (s.state === 'needs' && !s.question) { const r = button('Let it rest', () => void send('/rest', { id: s.id })); r.dataset.k = 'rest'; r.title = 'It stops asking for you until it does something new'; r.disabled = busy; does.append(r); }
   const see = button(s.live ? 'Watch' : 'Continue here', () => openWatch(s.id)); see.dataset.k = 'watch'; see.title = 'See and chat with it in its own window, beside up to two others'; if (!s.chat) does.append(see);
   const text = s.question ? el('div', 'text words', el('p', '', s.question.text), ...(s.question.options.length ? [el('ul', '', ...s.question.options.map((o) => el('li', '', o)))] : [])) : s.said ? el('div', 'text', words(s.said)) : null, more = button(whole ? 'Show less' : 'Show all of it', () => { whole = !whole; draw(true); }, 'whole'); more.dataset.k = 'whole'; more.hidden = !whole; if (whole) text?.classList.add('open');
-  out.push(el('div', `said ${s.state}`, el('div', 'titled', el('b', '', s.title), pen(s, (name) => rename(s.id, name))), el('small', '', [line(s), label(s)].filter(Boolean).join(' · ')), ...(text ? [text, more] : []), does));
+  out.push(el('div', `said ${s.state}`, el('div', 'titled', el('b', '', s.title), pen(s, (name) => rename(s.id, name))), el('small', '', [line(s), label(s)].filter(Boolean).join(' · ')), ...(text ? [text, more] : []), ...judged, does));
   if (s.asked) part('You asked', el('p', '', s.asked)); if (s.steps.length) part('Latest steps', el('ul', '', ...s.steps.map((x) => el('li', '', x)))); if (s.question && s.said) part('It said', words(s.said));
   if (t.project) out.push(project(t, t.project)); return out;
 }

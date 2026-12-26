@@ -5,6 +5,7 @@ import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
 import { commitsIn, countWork, LEASE, LED, readHunt, saveGame, subjectOf, workIn, earnWisdom } from '../dev/hunt.mjs';
 import { canTake, epicSlots, epicToPick, featSlots, fighting, forget, nextEpicLevel, nextFeatLevel, stanceOf, swapCost, toPick } from '../src/ghosts/hunt/feats';
+import { campOf, CHEERS, hop, placesFor, walk, type Part } from '../src/ghosts/hunt/finished';
 import { attack, bounty, canForge, perAttack, chance, foeAt, forgeCost, forgeMost, goldFor, HITS, needs, lands, levelOf, might, MONSTERS, moodsOf, quick, QUICK, strength, STRIKE_PART, strikeDamage, type Shift } from '../src/ghosts/hunt/rules';
 import { MORE } from '../src/ghosts/hunt/foes-more';
 
@@ -230,10 +231,20 @@ describe('the rules', () => {
   it('fights only while a session works', () => {
     expect([strength('works', 1), strength('works', 2), strength('works', 5), strength('waits'), strength('camps'), strength('sleeps')]).toEqual([1, 1.25, 1.5, 0, 0, 0]);
   });
-  it('lets the last three active ghosts camp only when nobody is awake', () => {
-    const t = (key: string, last: number, working = 0, waiting = 0, open = 1): Shift => ({ key, last, working, waiting, open }), moods = (...l: Shift[]): string => l.map((x) => moodsOf(l).get(x.key)).join(' ');
-    expect(moods(t('a', 1), t('b', 5), t('c', 3), t('d', 4), t('e', 2))).toBe('sleeps camps camps camps sleeps');
-    expect([moods(t('a', 9), t('b', 5, 1), t('c', 8)), moods(t('a', 9), t('b', 5, 0, 1), t('c', 8, 1, 1))]).toEqual(['sleeps works sleeps', 'sleeps waits works']);
-    expect([moods(t('a', 9, 0, 0, 0), t('b', 5), t('c', 8, 0, 0, 0), t('d', 7, 0, 0, 0)), moods(t('a', 1)), moods()]).toEqual(['camps camps camps sleeps', 'camps', '']); // an open one first
+  it('keeps who finished on the field for eight hours: with its result, or at the fire', () => {
+    const h = 3_600_000, now = 100 * h, t = (key: string, ago: number, o: Partial<Shift> = {}): Shift => ({ key, last: now - ago * h, working: 0, waiting: 0, open: 1, ...o }), moods = (...l: Shift[]): string => l.map((x) => moodsOf(l, now).get(x.key)).join(' ');
+    expect(moods(t('a', 0, { working: 1 }), t('b', 1, { result: true }), t('c', 7), t('d', 9, { result: true }), t('e', 90))).toBe('works done camps camps sleeps');
+    expect(moods(t('a', 0, { working: 1 }), t('b', 2), t('c', 23), t('d', 27), t('e', 88))).toBe('works camps camps camps sleeps'); // They stay while one fights
+    expect(moods(t('a', 0, { waiting: 1, result: true }), t('b', 1, { working: 1, waiting: 1, open: 0 }), t('c', 2, { open: 0, result: true }))).toBe('waits works done');
+    // The last ones keep them company, up to three, an open one first
+    expect(moods(t('a', 30), t('b', 20), t('c', 40), t('d', 25), t('e', 35))).toBe('camps camps sleeps camps sleeps');
+    expect([moods(t('a', 1, { result: true }), t('b', 20, { open: 0 }), t('c', 30), t('d', 21, { open: 0 })), moods(t('a', 9)), moods()]).toEqual(['done camps camps sleeps', 'camps', '']);
+  });
+  it('gives everybody a place of its own, the fighters nearest to the monster and the resting at the fire', () => {
+    const all: Part[] = ['fights', 'done', 'rests'], mixes = (n: number): Part[][] => (n ? mixes(n - 1).flatMap((l) => all.map((p) => [...l, p])) : [[]]);
+    for (const n of [1, 2, 3, 4, 5]) for (const l of mixes(n)) { const p = placesFor(l); expect(new Set(p.map(String)).size).toBe(n); for (const [x, y] of p) expect(x > 40 && x < 390 && y > 225 && y < 345).toBe(true); }
+    const [a, b, c] = placesFor(['rests', 'fights', 'done']); expect(a![0] < c![0] && c![0] < b![0]).toBe(true);
+    expect([campOf(['rests', 'rests']).size, campOf(['rests', 'fights']).size < 1, campOf(['rests', 'done']).size < 1]).toEqual([1, true, true]); // In front only with nobody else
+    expect(walk([0, 0], [100, 0], 0.1)).toEqual([13, 0]); expect(walk([95, 0], [100, 0], 0.1)).toEqual([100, 0]); expect([hop(-1), hop(CHEERS)]).toEqual([0, 0]); expect(hop(0.2)).toBeGreaterThan(5);
   });
 });

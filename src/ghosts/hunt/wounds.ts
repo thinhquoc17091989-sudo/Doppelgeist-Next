@@ -38,9 +38,9 @@ export function blow(m: number, boss: boolean, ac: number, most: number, random:
 /** How long a ghost is down when no session is awake. */
 export const DOWN = 180;
 /** How much faster than that it comes back: a working session six times, one that waits for you twice. */
-export const comesBack = (mood: Mood, working = 1): number => ({ works: 6 * Math.min(1.5, 0.75 + 0.25 * working), waits: 2, camps: 1, sleeps: 1 })[mood];
+export const comesBack = (mood: Mood, working = 1): number => ({ works: 6 * Math.min(1.5, 0.75 + 0.25 * working), waits: 2, done: 2, camps: 1, sleeps: 1 })[mood];
 /** The part of its health a ghost gets back a second. */
-export const heals = (mood: Mood, working = 1): number => ({ works: 0.0045 * Math.min(1.5, 0.75 + 0.25 * working), waits: 0.0016, camps: 0.0012, sleeps: 0.0012 })[mood];
+export const heals = (mood: Mood, working = 1): number => ({ works: 0.0045 * Math.min(1.5, 0.75 + 0.25 * working), waits: 0.0016, done: 0.0016, camps: 0.0012, sleeps: 0.0012 })[mood];
 /** What every ghost still up gets back when a monster is beaten. */
 export const REST = 0.2;
 
