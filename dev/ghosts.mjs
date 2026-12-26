@@ -11,7 +11,8 @@ import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
-import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, yieldTo } from './chat.mjs';
+import { commandsOf, usageOf } from './skills.mjs';
+import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, withWaiting, yieldTo } from './chat.mjs';
 import { countWork, earnWisdom, LED, saveGame } from './hunt.mjs';
 import { firstOf, pickFolder, startFirst } from './first.mjs';
 import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
@@ -143,7 +144,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     const known = new Map(tools.flatMap((t) => t.sessions.map((s) => [s.id, [t, s]]))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
     // A card only for one that has finished its turn; one you answered keeps its line
     const review = (id) => { const [t, s] = known.get(id); const r = s.question || !['needs', 'rest'].includes(s.state) ? null : reviewOf(s, t.folder, { home: options.home, file: REVIEWS(options), others: t.sessions.filter((x) => x.id !== id && Date.now() - (x.last || x.since) < 864e5) }); return r && (s.state === 'needs' || r.done) ? r : null; };
-    send(200, { ok: true, tools, reviews: Object.fromEntries(ids.map((id) => [id, review(id)])), feeds: Object.fromEntries(ids.map((id) => [id, readFeed(id, options)])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
+    send(200, { ok: true, tools, reviews: Object.fromEntries(ids.map((id) => [id, review(id)])), feeds: Object.fromEntries(ids.map((id) => [id, withWaiting(id, readFeed(id, options))])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
   }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
   let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
@@ -164,6 +165,10 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     } catch (e) { hint = `That could not be saved: ${e.message}`; }
     send(200, hint ? { ok: false, hint } : { ok: true }); return true;
   }
+  if (path === '/api/ghosts/commands') { // The skills a session can use, or a new one in a tool's folder
+    const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), r = t ? await commandsOf(t.folder, options.claude ? { claude: options.claude } : {}) : { hint: 'That session is gone.' }; send(200, { ok: !r.hint, ...r }); return true;
+  }
+  if (path === '/api/ghosts/usage') { const r = await usageOf(options.claude ? { claude: options.claude } : {}); send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);
     const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures, mode: body.mode, model: body.model, effort: body.effort }, options); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;

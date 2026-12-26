@@ -52,6 +52,7 @@ const INCLUDE = [
   'dev/outputs.mjs',            // the mockups and pictures a session made
   'dev/first.mjs',              // the first session of somebody who has none yet
   'dev/chat.mjs',               // chatting with a session from the watch window
+  'dev/skills.mjs',             // the skills behind “/” in that chat
   'dev/backlog.mjs',            // the backlog: its items, on the person's own computer
   'dev/board.mjs',              // the backlog page, and giving an item to a session
   'dev/backlog-tool.mjs',       // the tool that lets a session save to it

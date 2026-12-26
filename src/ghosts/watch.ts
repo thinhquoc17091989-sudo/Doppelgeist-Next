@@ -58,8 +58,13 @@ function summary(id: string, x: Item): HTMLElement {
   const key = `${id} sum ${x.at}`, d = el('details', 'steps sum', el('summary', '', 'Chat compacted: Claude summed up everything above')) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
   const fill = (): void => { if (d.open && d.children.length < 2) d.append(words(x.text)); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
 }
+/** Another Claude session wrote to this one: one line with its name and its first words, which opens. */
+function peer(id: string, x: Item): HTMLElement {
+  const key = `${id} peer ${x.at}`, all = x.text.includes('\n') || x.text.length > 60, name = el('b', '', x.from ?? 'Another session'), about = x.waits ? 'Not read yet' : ''; if (!all) return el('div', 'peer', el('span', 'line', name, el('span', '', x.text), ...(about ? [el('small', '', about)] : [])));
+  const d = el('details', 'peer', el('summary', 'line', name, el('span', '', x.text.split('\n')[0]!), ...(about ? [el('small', '', about)] : [])), el('div', 'whole', x.text)) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key; d.open = opened.has(key); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); }; return d;
+}
 function item(id: string, x: Item): HTMLElement {
-  if (x.kind === 'sum') return summary(id, x);
+  if (x.kind === 'sum') return summary(id, x); if (x.kind === 'peer') return peer(id, x);
   if (x.kind === 'you') return el('div', 'you', x.text, ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') return el('div', x.kind, x.kind === 'said' ? words(x.text, (p) => { const o = outputAt(p, outputs[id] ?? []); return o && (() => show(id, o)); }) : x.text);
   const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', x.output)); return e;
 }
@@ -152,7 +157,7 @@ const free = (): HTMLElement => el('section', 'col add', loaded && !tools.length
 
 const shown = new Map<string, string>(), ends = new Map<string, number>();
 function draw(): void {
-  const cols = $('cols'), all = watched(); page = pageOf(all, null, page); const ids = inView(), keys = ids.length < SIDE ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
+  const cols = $('cols'), all = watched(); page = pageOf(all, null, page); const ids = inView(), keys = ids.length < 2 ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
   for (const c of [...cols.children] as HTMLElement[]) if (!keys.includes(c.dataset.id!)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }
   const low = [...cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')].filter((f) => f.scrollHeight - f.scrollTop - f.clientHeight < 40).map((f) => f.dataset.scroll);
   for (const k of ids) box.update(k, find(k)?.[1], chats[k]); // The message box stays while the rest is built again: what you type is yours

@@ -2,6 +2,7 @@
 import { button, el, type Answer, type Session } from './common';
 import { choose, chosenFor, howButton, sent } from './how';
 import { pictureRow } from './pictures';
+import { slashMenu, type Command } from './slash';
 
 /** The id of a session that has not started: this and the tool's key. */
 export const NEW = 'new:';
@@ -39,8 +40,9 @@ export function chatBox(ask: Send, started: (was: string, id: string) => void): 
   const make = (id: string): Box => {
     const text = el('textarea') as HTMLTextAreaElement, root = el('div', 'compose'), note = el('p', 'note'), b: Box = { root, asks: el('div', 'asks'), pics: pictureRow(root, (t) => { note.textContent = t; }), text, note, send: button('Send', () => void send(id, b), 'main'), stop: button('Stop', () => void ask('stop', { id })), how: howButton(id, id.startsWith(NEW), () => (id.startsWith(NEW) ? undefined : ask('mode', { id, ...sent(id) }))), go: button('', () => void ask('jump', { id }, 'Opening it in VS Code…')), save: button('', () => void save(id, b)), copies: false, busy: false };
     named(b.save, '[To ]backlog'); b.save.title = 'Save to backlog: it writes the ideas, tasks and bugs of this chat to your backlog, with their background'; text.rows = 3; text.value = sessionStorage.getItem(DRAFT + id) ?? ''; text.oninput = () => keep(id, text.value); text.ariaLabel = 'Your message'; b.note.setAttribute('role', 'status');
+    const menu = slashMenu(text, () => ask('commands', id.startsWith(NEW) ? { key: id.slice(NEW.length) } : { id }) as Promise<{ commands?: Command[]; hint?: string }>, () => keep(id, text.value)); // Before Enter sends
     text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(id, b); } });
-    b.root.append(b.asks, b.note, b.pics.root, text, el('div', 'does', b.send, b.stop, b.save, b.go, b.how.root)); return b;
+    b.root.append(b.asks, b.note, b.pics.root, menu, text, el('div', 'does', b.send, b.stop, b.save, b.go, b.how.root)); return b;
   };
   /** One request. It stays as it is while you decide, whatever else is redrawn. */
   const card = (id: string, a: Ask): HTMLElement => {
@@ -62,7 +64,7 @@ export function chatBox(ask: Send, started: (was: string, id: string) => void): 
       const b = get(id), fresh = id.startsWith(NEW), asks = c?.asks ?? []; b.root.hidden = !fresh && !s; b.copies = !fresh && !!s?.live && !c?.mine;
       for (const x of [...b.asks.children] as HTMLElement[]) if (!asks.some((a) => a.rid === x.dataset.rid)) x.remove(); for (const a of asks) if (![...b.asks.children].some((x) => (x as HTMLElement).dataset.rid === a.rid)) b.asks.append(card(id, a));
       if (c?.note) b.note.textContent = c.note; else if (!b.copies) b.note.textContent = '';
-      b.text.placeholder = `${fresh ? 'What should it do?' : b.copies ? 'Write to this session. It is open in VS Code, so your message is copied and you paste it there.' : s?.live ? 'Write to this session.' : 'Continue this session here.'} Ctrl+V adds a picture.`; b.how.update(s, b.copies);
+      b.text.placeholder = `${fresh ? 'What should it do?' : b.copies ? 'Write to this session. It is open in VS Code, so your message is copied and you paste it there.' : s?.live ? 'Write to this session.' : 'Continue this session here.'} Ctrl+V adds a picture, / a skill.`; b.how.update(s, b.copies);
       named(b.send, b.copies ? 'Copy[ and go]' : 'Send'); b.stop.hidden = !c?.mine || !c.busy; b.save.hidden = fresh; b.go.hidden = fresh || (!!c?.mine && c.busy); named(b.go, c?.mine ? '[Move to ]VS Code' : s?.question ? '[Answer in ]VS Code' : s?.live ? 'Go to it' : '[Open in ]VS Code'); b.go.title = b.copies ? 'Shows it in VS Code. To chat with it here, close its tab there' : c?.mine ? 'You go on with it there' : '';
     },
   };

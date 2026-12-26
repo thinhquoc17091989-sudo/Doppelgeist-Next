@@ -54,7 +54,7 @@ export function readRows(rows) {
   const out = { asked: '', steps: [], said: '', kind: 'read', question: null, model: '', effort: '' }, open = new Map(); let kind = null, mid = '', last = 0;
   for (const r of rows) {
     if (r.isSidechain) continue; // A helper agent's own work
-    if (r.type === 'last-prompt' && typeof r.lastPrompt === 'string' && r.lastPrompt !== out.asked) { out.asked = r.lastPrompt; mid = ''; } mid = midway(r) || mid;
+    if (r.type === 'last-prompt' && typeof r.lastPrompt === 'string' && r.lastPrompt !== out.asked && !peerOf(r.lastPrompt)) { out.asked = r.lastPrompt; mid = ''; } mid = midway(r) || mid;
     if (r.type === 'user' || r.type === 'assistant') last = Date.parse(r.timestamp) || last;
     if (r.type === 'assistant' && typeof r.message?.model === 'string' && r.message.model !== '<synthetic>') { out.model = clip(r.message.model, 60); out.effort = typeof r.effort === 'string' ? clip(r.effort, 20) : ''; }
     const c = r.message?.content; if (!Array.isArray(c)) continue;
@@ -91,21 +91,35 @@ export function readTranscript(path, bytes = 262144) {
 }
 
 /** The page shows a person's own words, not what the editor or Claude Code added around them. */
-const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim();
+const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim() || slash(s);
+/** A skill or command someone used, the way they typed it. */
+function slash(s) { const t = String(s ?? ''), n = /<command-name>\s*(\/[^<\s]{1,80})\s*<\/command-name>/.exec(t)?.[1]; return n ? `${n} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1] ?? ''}`.trim() : ''; }
+/** What Claude Code itself answered to a command, such as /context. */
+const printed = (r) => (r.type === 'system' && r.subtype === 'local_command' ? (/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/.exec(String(r.content ?? ''))?.[1] ?? '').replace(/\u001b\[[\d;]*m/g, '').replace(/^\(no content\)$/, '').trim() : '');
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => x.text).join('\n') : '');
+/** What another Claude session wrote to this one, or a notice about it: nobody typed that here. { from, text }, without what Claude Code puts around it. */
+export function peerOf(s) {
+  const t = String(s ?? '').trim(), m = /^(?:Another Claude session sent a message[^\n]*\n)?\s*<cross-session-message\b([^>]*)>([\s\S]*?)(?:<\/cross-session-message>|$)/.exec(t);
+  if (m) return { from: (/\bfrom-name="([^"]*)"/.exec(m[1])?.[1] ?? '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, 80) || 'Another session', text: m[2].replace(/<artifact-content-authored-by-others\/>[\s\S]*$/, '').trim() };
+  const n = /^\[Cross-session [\w ]*notice\]\s*([\s\S]+)$/.exec(t); if (!n) return null; const from = /"([^"\n]{1,80})"/.exec(n[1])?.[1] ?? 'Another session'; return { from, text: /\bis idle now\b/.test(n[1]) ? 'Is idle now.' : n[1].trim() };
+}
 /** What a person wrote while the session was working. It is stored as an attachment, once the session has seen it. */
-function midway(r) { const a = r.type === 'attachment' && r.attachment; return a?.type === 'queued_command' && a.commandMode === 'prompt' && a.origin?.kind === 'human' ? own(textOf(a.prompt)) || 'Sent a picture' : ''; }
+function midway(r) { const a = r.type === 'attachment' && r.attachment; return a?.type === 'queued_command' && a.commandMode === 'prompt' && (a.origin?.kind ?? 'human') === 'human' ? own(textOf(a.prompt)) || 'Sent a picture' : ''; }
 const pictures = (c) => (Array.isArray(c) ? c.filter((x) => x?.type === 'image').length : 0);
 /** What happened in a session, oldest first: what you asked, what it said, and every step with its command and the end of its output. */
 export function feedOf(rows, most = 200) {
+  const names = new Map(), peerIn = (t) => { const p = peerOf(t), pipe = p && /<cross-session-message from="([^"]+)" from-name="/.exec(t)?.[1]; if (pipe) names.set(pipe, p.from); return p && { ...p, from: names.get(p.from) ?? (/^\w+:/.test(p.from) ? 'Another session' : p.from) }; }; // A notice may name a session by its address
   const out = [], steps = new Map(); let queue = []; const drop = (l) => { queue = queue.filter((q) => !l.includes(q)); for (const q of l) out.splice(out.indexOf(q), 1); };
   for (const r of rows) {
     if (r.type === 'queue-operation') { // Sent while it works: shown at once, and marked until the session has seen it
-      const text = own(r.content); if (r.operation === 'enqueue' && text) { const q = { kind: 'you', at: Date.parse(r.timestamp) || 0, text: cut(text, 4000), waits: true }; queue.push(q); out.push(q); }
+      const p = peerIn(r.content), text = p ? p.text : own(r.content); if (r.operation === 'enqueue' && text) { const q = { ...(p ? { kind: 'peer', from: p.from } : { kind: 'you' }), at: Date.parse(r.timestamp) || 0, text: cut(text, 4000), waits: true }; queue.push(q); out.push(q); }
       if (r.operation === 'popAll') drop(queue); if (r.operation === 'remove' && r.reason !== 'absorbed_mid_turn') drop(queue.filter((q) => q.text === cut(text, 4000)).slice(0, 1)); continue;
     }
+    const by = r.isSidechain ? null : peerIn(r.type === 'user' ? textOf(r.message?.content) : r.type === 'attachment' && r.attachment?.type === 'queued_command' ? textOf(r.attachment.prompt) : '');
+    if (by) { const text = cut(by.text, 4000), q = queue.find((x) => x.kind === 'peer' && x.from === by.from && x.text === text); if (q) { q.waits = false; queue = queue.filter((x) => x !== q); } else if (text) out.push({ kind: 'peer', from: by.from, at: Date.parse(r.timestamp) || 0, text }); continue; }
     const seen = r.isSidechain ? '' : midway(r); if (seen) { const text = cut(seen, 4000), q = queue.find((x) => x.text === text); if (q) { q.waits = false; q.pictures = pictures(r.attachment.prompt); queue = queue.filter((x) => x !== q); } else out.push({ kind: 'you', at: Date.parse(r.timestamp) || 0, text, pictures: pictures(r.attachment.prompt) }); continue; }
+    const answer = r.isSidechain ? '' : printed(r); if (answer) { out.push({ kind: 'said', at: Date.parse(r.timestamp) || 0, text: cut(answer, 12000) }); continue; }
     if (r.isSidechain || r.isMeta || (r.type !== 'user' && r.type !== 'assistant')) continue;
     if (r.isCompactSummary) { const text = String(textOf(r.message?.content)).trim(); if (text) out.push({ kind: 'sum', at: Date.parse(r.timestamp) || 0, text: cut(text, 12000) }); continue; } // Written by Claude Code in a person's place, when a chat is compacted
     const at = Date.parse(r.timestamp) || 0, c = r.message?.content, parts = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? [...c] : [], pics = r.type === 'user' ? pictures(c) : 0; let told = false;

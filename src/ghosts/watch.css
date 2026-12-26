@@ -26,6 +26,17 @@ a.brand { color: inherit; text-decoration: none; }
 .steps > .step { padding: 0 11px 9px; }
 .steps.sum { border-style: dashed; }
 .steps.sum .words { max-height: 420px; overflow: auto; padding: 0 11px 11px; }
+/* From another Claude session: one quiet line, which opens. */
+.peer { font-size: 13px; color: var(--muted); border-left: 3px solid var(--wise); border-radius: 0 8px 8px 0; background: var(--soft); }
+.peer .line { display: flex; align-items: baseline; gap: 8px; padding: 6px 11px; }
+.peer summary { cursor: pointer; list-style: none; }
+.peer summary::after { content: "▾"; margin-left: auto; }
+.peer[open] summary::after { content: "▴"; }
+.peer b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.peer .line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peer small { flex: none; font-size: 12px; }
+.peer[open] .line span { visibility: hidden; }
+.peer .whole { padding: 0 11px 9px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bad { color: var(--bad); font-weight: 600; }
 .step.failed > span { color: var(--bad); font-weight: 600; }
 pre { margin: 4px 0 0; padding: 7px 9px; border-radius: 7px; background: var(--faint); color: var(--text); font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; max-height: 11em; }
@@ -109,6 +120,17 @@ button.link:hover { background: var(--ask); }
 .howpop .seg button:hover:enabled { background: var(--soft); }
 .howpop .seg button[aria-pressed="true"], .howpop .seg button[aria-pressed="true"]:hover { background: var(--main); color: var(--main-text); opacity: 1; }
 .howpop .link { margin-top: 14px; }
+.used .limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 18px; }
+.limit span { display: block; font-size: 12px; color: var(--muted); }
+.limit .much { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.limit .much strong { font-size: 16px; }
+.limit .bar { position: relative; height: 8px; margin: 5px 0 6px; border-radius: 4px; background: var(--soft); }
+.limit .bar i { display: block; height: 100%; border-radius: 4px; background: var(--wise); }
+.limit .bar u { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
+.limit.early .bar i { background: var(--hot); }
+.limit.full .bar i { background: var(--bad); }
+.limit.early .says, .limit.full .says { font-weight: 600; color: var(--text); }
+.used .wait { min-height: 92px; }
 .mood { display: flex; align-items: center; gap: 8px; min-height: 36px; overflow: hidden; color: var(--go); font-weight: 600; }
 .mood .portrait { flex: none; width: 42px; height: 36px; animation: float 1.8s ease-in-out infinite; }
 .mood .word { white-space: nowrap; }
@@ -157,3 +179,10 @@ button.link:hover { background: var(--ask); }
 .review .hint { flex: 1 0 100%; min-width: 0; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--text); }
 .review .quote { display: -webkit-box; margin: 6px 0 0; padding-left: 10px; overflow: hidden; border-left: 3px solid var(--line); color: var(--muted); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .review textarea.rule { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; resize: vertical; }
+/* The skills behind “/” (slash.ts) */
+.slash { max-height: 250px; overflow: auto; margin-bottom: 8px; padding: 4px; border: 1px solid var(--rim); border-radius: 8px; background: var(--card); }
+.slash p { padding: 6px 8px; color: var(--muted); }
+.skill { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.skill:hover { background: var(--faint); } .skill[aria-selected="true"] { background: var(--on); }
+.skill i { grid-column: 2; font-style: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .skill .from { grid-column: 3; color: var(--muted); }
+.skill span { grid-column: 1 / -1; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

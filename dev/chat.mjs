@@ -53,25 +53,32 @@ export function askOf(rid, tool, input = {}) {
 }
 
 /** What the window shows of one session, beside its transcript. */
-export const chatOf = (id) => { const c = chats.get(id); return { mine: !!c, busy: !!c?.busy, later: !!c?.change, asks: c ? [...c.asks.values()].map((a) => askOf(a.rid, a.tool, a.input)) : [], note: notes.get(id) ?? '' }; };
+export const chatOf = (id) => { const c = chats.get(id); return { mine: !!c, busy: !!c?.busy, later: !!c?.change, waiting: c?.waiting.length ?? 0, asks: c ? [...c.asks.values()].map((a) => askOf(a.rid, a.tool, a.input)) : [], note: notes.get(id) ?? '' }; };
+/** A session's feed with what you sent since and it has not read yet. The transcript names such a message only once it is read. */
+export function withWaiting(id, feed) {
+  const l = (chats.get(id)?.waiting ?? []).filter((w) => !feed.some((x) => x.kind === 'you' && x.at >= w.at - 1000 && x.text === (w.text || 'Sent a picture')));
+  return l.length ? [...feed, ...l.map((w) => ({ kind: 'you', at: w.at, text: w.text || 'Sent a picture', waits: true, ...(w.pictures ? { pictures: w.pictures } : {}) }))] : feed;
+}
 /** Marks the sessions run here. One that waits for a permission needs you. */
 export function withChats(sessions) {
   const new1 = [...chats.values()].filter((c) => !sessions.some((s) => s.id === c.id)).map((c) => ({ id: c.id, title: 'New session', folder: c.folder, live: true, app: '', since: c.at, state: 'read', asked: '', steps: [], said: '', question: null })); // Started a moment ago
   return [...sessions, ...new1].map((s) => { const c = chats.get(s.id); if (!c) return s; const a = [...c.asks.values()][0], ask = a && askOf(a.rid, a.tool, a.input); return { ...s, chat: true, ...(ask ? { state: 'needs', question: s.question ?? { text: ask.title ?? ask.questions[0]?.text ?? 'It asks you something.', options: [] } } : {}) }; });
 }
 
-function env() { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(ELECTRON_|VSCODE_|CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_AGENT_SDK_|CLAUDE_CODE_(SESSION|CHILD|ENTRYPOINT|MESSAGING|SSE_PORT|EXECPATH|HOST|STARTER))/.test(k)) delete e[k]; return e; } // What belongs to the session Doppelgeist itself may have been started from
+export function env() { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(ELECTRON_|VSCODE_|CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_AGENT_SDK_|CLAUDE_CODE_(SESSION|CHILD|ENTRYPOINT|MESSAGING|SSE_PORT|EXECPATH|HOST|STARTER))/.test(k)) delete e[k]; return e; } // What belongs to the session Doppelgeist itself may have been started from
 
 function begin(id, folder, resume, [exe, ...first], mode, extra, design) {
-  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio', ...FREE, ...(design ? DESIGN : []), ...extra, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
-  const c = { id, folder, p, mode, extra, busy: false, at: Date.now(), stopping: false, asks: new Map(), timer: null, err: '' }; chats.set(id, c); notes.delete(id);
+  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--replay-user-messages', '--permission-prompt-tool', 'stdio', ...FREE, ...(design ? DESIGN : []), ...extra, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
+  const c = { id, folder, p, mode, extra, busy: false, at: Date.now(), stopping: false, asks: new Map(), waiting: [], timer: null, err: '' }; chats.set(id, c); notes.delete(id);
   c.send = (o) => { if (p.stdin.writable) p.stdin.write(`${JSON.stringify(o)}\n`); };
   c.rest = () => { clearTimeout(c.timer); c.timer = setTimeout(() => void leave(id), IDLE); c.timer.unref?.(); }; // Left alone it ends, so the session can be opened elsewhere
   c.gone = new Promise((done) => {
-    const over = (why) => { if (chats.get(id) === c) chats.delete(id); clearTimeout(c.timer); if (why && !c.leaving) notes.set(id, why); done(); };
+    const over = (why) => { if (chats.get(id) === c) chats.delete(id); clearTimeout(c.timer); clearTimeout(c.settle); const lost = c.waiting.map((w) => `“${w.text.slice(0, 200)}”`).join(' '); if ((why || lost) && !c.leaving) notes.set(id, `${why || 'Claude Code stopped.'}${lost ? ` It had not read this yet, send it again: ${lost}` : ''}`); done(); };
     p.once('error', (e) => over(`Claude Code did not start: ${e.message}`)); p.once('exit', (code) => over(code ? c.err || `Claude Code stopped (code ${code}).` : ''));
   });
   p.stdin.on('error', () => {}); p.stderr.on('data', (d) => { const t = String(d).trim(); if (t) c.err = t.slice(-400); });
+  /** The turn is over and nothing waits: only now may it rest, or start anew with another model. */
+  const idle = () => { c.waiting = []; c.busy = false; c.rest(); if (c.change) void leave(id); };
   createInterface({ input: p.stdout }).on('line', (l) => {
     let m; try { m = JSON.parse(l); } catch { return; }
     if (m.type === 'control_cancel_request') c.asks.delete(m.request_id);
@@ -79,8 +86,9 @@ function begin(id, folder, resume, [exe, ...first], mode, extra, design) {
       if (m.request?.subtype === 'can_use_tool') c.asks.set(m.request_id, { rid: m.request_id, tool: String(m.request.tool_name), input: m.request.input ?? {} });
       else c.send({ type: 'control_response', response: { subtype: 'error', request_id: m.request_id, error: 'Not supported here.' } });
     }
-    if (m.type === 'system' && m.subtype === 'init') { c.busy = true; clearTimeout(c.timer); if (mode === 'auto' && m.permissionMode && m.permissionMode !== 'auto') notes.set(id, 'Auto is not available for this session, so it asks you.'); }
-    if (m.type === 'result') { c.busy = false; c.reply = typeof m.result === 'string' ? m.result : ''; c.asks.clear(); if (m.is_error && !c.stopping) notes.set(id, plainly(m.result || m.errors?.join(' ') || 'It stopped with an error.').slice(0, 400)); c.stopping = false; c.rest(); if (c.change) void leave(id); }
+    if (m.type === 'user' && m.uuid) c.waiting = c.waiting.filter((w) => w.uuid !== m.uuid); // It has read this one
+    if (m.type === 'system' && m.subtype === 'init') { c.busy = true; clearTimeout(c.settle); clearTimeout(c.timer); if (mode === 'auto' && m.permissionMode && m.permissionMode !== 'auto') notes.set(id, 'Auto is not available for this session, so it asks you.'); }
+    if (m.type === 'result') { c.reply = typeof m.result === 'string' ? m.result : ''; c.asks.clear(); if (m.is_error && !c.stopping) notes.set(id, plainly(m.result || m.errors?.join(' ') || 'It stopped with an error.').slice(0, 400)); c.stopping = false; clearTimeout(c.settle); if (c.waiting.length) { c.settle = setTimeout(idle, 5000); c.settle.unref?.(); } else idle(); } // What waits is its next turn, which begins at once
   });
   return c;
 }
@@ -93,13 +101,15 @@ export function picturesOf(l) {
 /** Sends a message. A closed session is continued here; `folder` alone starts a new one. Returns { id } or { hint }. */
 export function say({ id, folder, live = false, text, pictures, mode, model, effort, design = false }, { claude = [findClaude()] } = {}) {
   const t = String(text ?? '').trim(), pics = picturesOf(pictures); if (!pics) return { hint: 'A picture could not be sent. Up to four fit, as PNG, JPEG or WebP.' }; if (!t && !pics.length) return { hint: 'Write a message first.' }; let c = id && chats.get(id);
+  if (/^\/(clear|reset|new)(\s|$)/.test(t)) return { hint: 'To begin with an empty chat, start a new session. This one stays as it is.' }; // It would go on under another id
   if (c?.leaving) return { hint: 'One moment, it is changing over. Send it again.' };
   if (!c) {
     if (live) return { hint: 'This session is open somewhere else. Close it there first, or answer it there.' };
     if (!claude[0]) return { hint: 'Claude Code was not found. Install its VS Code extension first.' }; if (!existsSync(folder)) return { hint: `${folder} is gone.` };
     c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask', withOf({ model, effort }), design);
   }
-  c.busy = true; clearTimeout(c.timer); notes.delete(c.id); c.send({ type: 'user', message: { role: 'user', content: [...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), ...(t ? [{ type: 'text', text: t }] : [])] }, parent_tool_use_id: null, session_id: c.id }); return { id: c.id };
+  const uuid = randomUUID(); if (c.busy) c.waiting.push({ uuid, text: t.slice(0, 4000), pictures: pics.length, at: Date.now() }); // Written while it works: read after its step, or as its next turn
+  c.busy = true; clearTimeout(c.timer); notes.delete(c.id); c.send({ type: 'user', uuid, message: { role: 'user', content: [...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), ...(t ? [{ type: 'text', text: t }] : [])] }, parent_tool_use_id: null, session_id: c.id }); return { id: c.id };
 }
 /** Allows or refuses one request, or answers its questions. Returns why not, or null. */
 export function decide({ id, rid, allow, answers }) {

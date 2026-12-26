@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { askOf, chatOf, picturesOf, decide, findClaude, leave, say, setMode, stop, withChats, yieldTo } from '../dev/chat.mjs';
+import { askOf, chatOf, withWaiting, picturesOf, decide, findClaude, leave, say, setMode, stop, withChats, yieldTo } from '../dev/chat.mjs';
 // @ts-expect-error plain JavaScript without types
 import { savePictures } from '../dev/ghosts.mjs';
 
@@ -35,6 +35,14 @@ describe('chatting with a session', () => {
 it('lets go of a session that was opened elsewhere, after its turn', async () => {
   const id = tell('long'), other = { id, pid: 1, app: 'claude-vscode' }; yieldTo([{ ...other, app: 'sdk-cli' }, { ...other, id: 'x' }]); expect(chatOf(id)).toMatchObject({ mine: true, later: false }); yieldTo([other]); expect(chatOf(id).mine).toBe(true); stop(id); await until(id, (c) => !c.mine);
   const b = tell('hi'); await until(b, (c) => !c.busy); yieldTo([{ ...other, id: b }]); expect(say({ id: b, folder, text: 'more' }, { claude }).hint).toMatch(/One moment/); await until(b, (c) => !c.mine);
+});
+
+describe('a message sent while it works', () => {
+  it('is shown at once, and read before the session starts anew with another mode', async () => {
+    const id = tell('long'); expect(withWaiting(id, [])).toEqual([]); tell('and this', { id }); expect(withWaiting(id, [{ kind: 'you', at: 0, text: 'long' }])).toMatchObject([{ text: 'long' }, { kind: 'you', text: 'and this', waits: true }]);
+    expect(withWaiting(id, [{ kind: 'you', at: Date.now(), text: 'and this' }])).toHaveLength(1); await setMode(id, 'auto'); expect(chatOf(id).mine).toBe(true); stop(id); expect((await until(id, (c) => !c.mine)).note).toBe('read and this'); expect(withWaiting(id, [])).toEqual([]);
+  });
+  it('is given back when the session ends before it read it', async () => { const id = tell('long'); tell('and this', { id }); tell('die', { id }); expect((await until(id, (c) => !c.mine)).note).toMatch(/not read this yet, send it again: “and this”/); });
 });
 
 describe('auto', () => {
