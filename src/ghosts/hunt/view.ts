@@ -45,9 +45,9 @@ type Gear = Worn & { own: Worn; f?: number; feats?: string[]; stance?: string; e
 type Game = { hits?: Record<string, number>; money: number; /** The monster in front, and its health. */ m: number; hp: number; /** The farthest one, while it waits for stronger ghosts, and since when the one in front is too hard. */ far?: { m: number; hp: number }; hard?: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; /** Until when a ghost is fresh, back at work after a rest. */ fresh?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; /** Ghosts that were retired, and how often gear was sold for that: the server counts it, to know a page that has not read it yet. */ retired?: Record<string, Retired>; sales?: number; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number; /** The village that burned before the first session: how many results had worked by then. */ village?: { from: number }; /** The pictures of the monsters whose special attack was seen. */ seen?: number[]; missed?: Missed; /** How loud the fight is, up to 1, and whether it is heard at all. */ sound?: { on: boolean; v: number } };
 /** What was beaten while nobody could see it: since when, how many, the gold of it, and the last of them. */
 type Missed = { since: number; n: number; gold: number; last: { m: number; key: string; how: string }[] };
-type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'commit' | 'works' | 'wise'; xp: number; /** Its XP waits for a result, or it let as much count that had waited. */ waits?: boolean; freed?: number; way?: string; wise?: number };
+type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'talk' | 'commit' | 'works' | 'wise'; xp: number; /** Its XP waits for a result, or it let as much count that had waited. */ waits?: boolean; freed?: number; way?: string; wise?: number };
 /** What the XP of the week came from. */
-type Week = { works: number; commit: number; proven: number };
+type Week = { works: number; commit: number; proven: number; talk: number };
 type Wise = { all: number; today: number; most: number; last: { at: number; tool: string; way: string; text: string; wise: number }[] };
 type Answer = { ok: boolean; lead?: boolean; led?: boolean; xp?: Record<string, number>; held?: Record<string, number>; week?: Record<string, Week>; worked?: number; game?: Partial<Game>; events?: Event[]; wise?: Wise };
 /** `small` is the strip in VS Code: the field alone, as wide and high as its place. */
@@ -82,13 +82,15 @@ function inked(c: string): string {
 const CLODS = ['#a9825c', '#8f86c4', '#a39a86', '#c07a5a'];
 const UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
 const fmt = (n: number): string => { if (n < 1000) return String(Math.floor(n)); const e = Math.floor(Math.log10(n) / 3), v = n / 1000 ** e; return e < UNITS.length ? (v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v)) + UNITS[e]! : n.toExponential(1); };
+/** XP as it flies up: a message gives half a one, which must not show as none. */
+const part = (n: number): string => (n < 1000 ? String(Math.floor(n * 10) / 10) : fmt(n));
 const times = (n: number): string => `×${n < 10 ? Math.round(n * 100) / 100 : fmt(n)}`;
 const wait = (s: number): string => (s < 90 ? `${Math.ceil(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 360) / 10} h` : 'days');
 const signed = (n: number): string => (n < 0 ? `− ${-n}` : `+ ${n}`);
 /** What gives Wisdom, as the person reads it (dev/wisdom.mjs gives it). */
-const WAYS: [string, string, number][] = [['proven', 'A requirement you agreed to passes all its checks', 2], ['approve', 'Approve a changed design, once a week in a project', 2], ['confirm', 'Look at a design again: still right, once a week', 1], ['fixed', 'Say what is wrong with a result, until it works, once a day in a project', 2], ['works', 'Try a result and say that it works, once a day in a project', 1], ['rule', 'Keep what you said as a rule, once a day in a project', 1], ['agree', 'Decide about requirements, once a day in a project', 1]];
-const DID: Record<string, string> = { agree: 'you agreed to', decide: 'you decided about', confirm: 'still right:', proven: 'now proven:', approve: 'you approved', review: 'you reviewed', fixed: 'works now, thanks to you:', works: 'you tried', rule: 'a rule from' };
-const WORK = { edit: 'changed files', test: 'passed a check', commit: 'made a commit', works: 'works, you tried it' };
+const WAYS: [string, string, number][] = [['proven', 'A requirement you agreed to passes all its checks', 2], ['approve', 'Approve a changed design, once a week in a project', 2], ['confirm', 'Look at a design again: still right, once a week', 1], ['fixed', 'What you said was wrong works now, or a failing test passes after your message, once a day in a project', 2], ['works', 'Try a result and say that it works, once a day in a project', 1], ['rule', 'Keep a rule, or commit a change to CLAUDE.md or a steering file, once a day in a project', 1], ['kept', 'Commit your work, once a day in a project', 1], ['agree', 'Decide about requirements, once a day in a project', 1]];
+const DID: Record<string, string> = { agree: 'you agreed to', decide: 'you decided about', confirm: 'still right:', proven: 'now proven:', approve: 'you approved', review: 'you reviewed', fixed: 'works now, thanks to you:', works: 'you tried', rule: 'a rule from', kept: 'you kept' };
+const WORK = { edit: 'changed files', test: 'passed a check', talk: 'answered you', commit: 'made a commit', works: 'works, you tried it' };
 
 /** Monsters that float, by picture. */
 const FLOATS = new Set([1, 7, 12, 25, 26, 28]);
@@ -133,7 +135,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Commits that wait for the next strike of their project, and when each project struck last. */
   const waiting: Batch[] = [], lastly = new Map<string, number>();
   const dealt = (key: string, n: number): boolean => n <= Math.max(game.struck ?? 0, game.hits?.[key] ?? 0);
-  /** The results that worked so far, how far each house of the village stands, and how many the person has seen stand. */
+  /** The days with a commit and the results that worked so far, how far each house of the village stands, and how many the person has seen stand. */
   let worked = 0, homes: number[] = HOMES.map((_, i) => Number(i < (Number(localStorage.getItem(STAND)) || 0)));
   /** A first ghost and what it was given, until the saved game is here to take it. */
   let gift: { key: string; cls?: ClassKey } | null = null;
@@ -144,7 +146,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** The houses, on their way up. One that was built while nobody looked goes up when the page is seen again. */
   function build(dt: number): void {
     if (!game.village || small || document.hidden) return; const n = rebuilt(worked, game.village.from), i = homes.findIndex((h, k) => k < n && h < 1); if (i < 0) return; const was = homes[i]!; homes[i] = Math.min(1, was + dt / 2);
-    if (homes[i] === 1) { localStorage.setItem(STAND, String(i + 1)); o.say(i + 1 < HOMES.length ? `It works, so a house stands again: ${i + 1} of ${HOMES.length}` : 'It works, and the whole village stands again'); }
+    if (homes[i] === 1) { localStorage.setItem(STAND, String(i + 1)); o.say(i + 1 < HOMES.length ? `Your work holds, so a house stands again: ${i + 1} of ${HOMES.length}` : 'Your work holds, and the whole village stands again'); }
   }
 
   let wise: Wise = { all: 0, today: 0, most: 10, last: [] };
@@ -844,11 +846,11 @@ export function createHunt(stage: HTMLElement, o: Options) {
   function nowOf(t: Tool, c: Class): HTMLElement[] {
     const key = t.key, w = worn(key), n = level(key), aim = style(key).mods.aim ?? 0, health = el('b'), hits = el('b'), vital = el('small', 'vital'), fact = (b: HTMLElement, text: string, title = ''): HTMLElement => { const d = el('div', '', b, el('small', '', text)); d.title = title; return d; };
     shelf.push(() => { const l = life(key), b = blowOf(game.m, foeAt(game.m).boss); health.textContent = `${Math.ceil(l.h * most(key))}/${most(key)}`; hits.textContent = fmt(perTurn(key, 1)); hits.title = `against ${foeAt(game.m).name}`; vital.textContent = l.down ? `Down · back in ${wait(until(key))}${mood(key) === 'works' ? '' : ', sooner with a working session'}` : `${foeAt(game.m).name} hits it ${Math.round(100 * Math.max(0.05, Math.min(0.95, (21 + b.aim - guard(key)) / 20)))}% of the time`; });
-    const x = { works: 0, commit: 0, proven: 0, ...week[key] }, rows: [string, number, string][] = [['You said it works', x.works, ''], ['Commits', x.commit, ''], ['Checks and edits, proven', x.proven, ''], ['Checks and edits, waiting', later[key] ?? 0, 'held']], top = Math.max(1, ...rows.map((r) => r[1]));
+    const x = { works: 0, commit: 0, proven: 0, talk: 0, ...week[key] }, rows: [string, number, string][] = [['You said it works', x.works, ''], ['Commits', x.commit, ''], ['Messages', x.talk, ''], ['Checks and edits, proven', x.proven, ''], ['Checks and edits, waiting', later[key] ?? 0, 'held']], top = Math.max(1, ...rows.map((r) => r[1]));
     const free = toPick(w, n) + epicToPick(w, n), unseen = looksToPick(w, n), can = buyable(key), sight = new Image(), choice = button('Choose', () => { side = 'looks'; turnTo('feats'); }, 'main'), pick = button('Choose', () => { side = 'strength'; turnTo('feats'); }, 'main'), sign1 = new Image(); pick.dataset.k = 'to feats'; sign1.src = sign('focus'); sign1.alt = ''; choice.dataset.k = 'to looks'; sight.src = sign('dragon'); sight.alt = '';
     const next = [...(free ? [el('div', 'offer', sign1, el('span', '', el('b', '', `${free} ${free === 1 ? 'feat' : 'feats'} to pick`), el('small', '', 'Its level gave it')), pick)] : []), ...(unseen ? [el('div', 'offer', sight, el('span', '', el('b', '', `${unseen} ${unseen === 1 ? 'look' : 'looks'} to pick`), el('small', '', 'Only for the eye')), choice)] : []), ...can.map((k) => (k === 'forge' ? forge(t, c, true) : sale(t, c, k, w.own[k] + 1, true)))].slice(0, 3);
     return [el('div', 'facts', fact(health, 'Health'), fact(el('b', '', String(guard(key))), 'Armor class'), fact(el('b', '', signed(AIM[w.w]! + aim).replace(' ', '')), 'To hit'), fact(hits, 'Damage a turn', `${dice(DICE[w.w]!, AIM[w.w]! + WEAR[w.h]! + WEAR[w.a]! + game.train)}, times its level, forging and feats`)), vital,
-      el('section', 'from', el('h3', '', 'XP this week'), ...rows.map(([text, v, k]) => { const i = el('i', k); i.style.width = `${(100 * v) / top}%`; return el('div', '', el('span', '', text), el('span', 'line', i), el('b', '', String(Math.floor(v)))); }), el('small', '', 'Checks and edits count when a commit or your “It works” proves them.')),
+      el('section', 'from', el('h3', '', 'XP this week'), ...rows.map(([text, v, k]) => { const i = el('i', k); i.style.width = `${(100 * v) / top}%`; return el('div', '', el('span', '', text), el('span', 'line', i), el('b', '', part(v))); }), el('small', '', 'Checks and edits count when a commit or your “It works” proves them.')),
       el('section', '', el('h3', '', 'Next'), ...(next.length ? next : [el('small', '', 'Nothing to choose or buy right now.')]))];
   }
   function gearOf(t: Tool, c: Class): HTMLElement[] {
@@ -920,7 +922,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
         const commits = all.filter((e) => e.what === 'commit');
         // A strike that landed while no page could deal it is dealt now
         if (leads) { for (const e of landed.filter((x) => !dealt(x.tool, x.n))) deal(e.tool, [e.n]); landed = []; } for (const e of commits) if (!first || !dealt(e.tool, e.n)) join(waiting, { key: e.tool, text: e.text ?? '', n: e.n });
-        for (const e of all) { if (e.what === 'works') glad.set(e.tool, clock); if (e.what === 'wise') { if (e.wise) { const at = onField().some((x) => x.key === e.tool) ? spot(e.tool) : [FX - 150, FY]; float(`+${e.wise} Wisdom`, at[0]!, at[1]! - 96, '#cfcaff'); if (!small) o.say(`+${e.wise} Wisdom: ${DID[e.way ?? ''] ?? ''} ${e.text ?? ''}`); } note(name(e.tool) || 'You', `${DID[e.way ?? ''] ?? ''} “${e.text ?? ''}”`, e.wise ? `+${e.wise} Wisdom` : 'enough for today', 'xp'); continue; } const t = onField().find((x) => x.key === e.tool); if (t) { const [x, y] = spot(t.key); if (has(worn(t.key), 'study') && !moments.some((m) => m.what === 'study' && m.key === t.key)) moment('study', t.key); float(e.waits ? `+${e.xp} XP waits` : `+${fmt(e.xp + (e.freed ?? 0))} XP`, x, y - 96, e.waits ? '#d5dcff' : '#c8ffdf'); } note(name(e.tool), e.title ? `“${e.title}” ${WORK[e.what]}` : `you ${WORK[e.what]}`, e.waits ? `${e.xp} XP waits` : `+${fmt(e.xp + (e.freed ?? 0))} XP`, 'xp'); }
+        for (const e of all) { if (e.what === 'works') glad.set(e.tool, clock); if (e.what === 'wise') { if (e.wise) { const at = onField().some((x) => x.key === e.tool) ? spot(e.tool) : [FX - 150, FY]; float(`+${e.wise} Wisdom`, at[0]!, at[1]! - 96, '#cfcaff'); if (!small) o.say(`+${e.wise} Wisdom: ${DID[e.way ?? ''] ?? ''} ${e.text ?? ''}`); } note(name(e.tool) || 'You', `${DID[e.way ?? ''] ?? ''} “${e.text ?? ''}”`, e.wise ? `+${e.wise} Wisdom` : 'enough for today', 'xp'); continue; } const t = onField().find((x) => x.key === e.tool); if (t) { const [x, y] = spot(t.key); if (has(worn(t.key), 'study') && !moments.some((m) => m.what === 'study' && m.key === t.key)) moment('study', t.key); float(e.waits ? `+${e.xp} XP waits` : `+${part(e.xp + (e.freed ?? 0))} XP`, x, y - 96, e.waits ? '#d5dcff' : '#c8ffdf'); } note(name(e.tool), e.title ? `“${e.title}” ${WORK[e.what]}` : `you ${WORK[e.what]}`, e.waits ? `${e.xp} XP waits` : `+${part(e.xp + (e.freed ?? 0))} XP`, 'xp'); }
         if (had) for (const k of Object.keys(xp)) if (level(k) > (before[k] ?? 0) && name(k)) o.say(`${name(k)} reached level ${level(k)}${featSlots(level(k)) + epicSlots(level(k)) > featSlots(before[k] ?? 0) + epicSlots(before[k] ?? 0) ? ': a feat to pick' : lookSlots(level(k)) > lookSlots(before[k] ?? 0) ? ': a look to pick' : NEED.includes(level(k)) ? ': new gear to buy' : ''}`);
         o.changed();
       }

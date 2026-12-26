@@ -13,6 +13,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { ownTool } from './backlog-tool.mjs';
 
 const ASK = JSON.stringify({ permissions: { ask: ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit'] } });
 /** Saving to the person's own backlog needs no permission: what comes in is marked as new there (mcp/backlog.mjs). */
@@ -69,7 +70,7 @@ export function withChats(sessions) {
 export function env() { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(ELECTRON_|VSCODE_|CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_AGENT_SDK_|CLAUDE_CODE_(SESSION|CHILD|ENTRYPOINT|MESSAGING|SSE_PORT|EXECPATH|HOST|STARTER))/.test(k)) delete e[k]; return e; } // What belongs to the session Doppelgeist itself may have been started from
 
 function begin(id, folder, resume, [exe, ...first], mode, extra, design) {
-  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--replay-user-messages', '--permission-prompt-tool', 'stdio', ...FREE, ...(design ? DESIGN : []), ...extra, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
+  const p = spawn(exe, [...first, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--replay-user-messages', '--permission-prompt-tool', 'stdio', ...ownTool(), ...FREE, ...(design ? DESIGN : []), ...extra, ...(mode === 'auto' ? ['--permission-mode', 'auto'] : ['--permission-mode', 'manual', '--settings', ASK]), resume ? '--resume' : '--session-id', id], { cwd: folder, env: env(), windowsHide: true, stdio: 'pipe' });
   const c = { id, folder, p, mode, extra, busy: false, at: Date.now(), stopping: false, asks: new Map(), waiting: [], timer: null, err: '' }; chats.set(id, c); notes.delete(id);
   c.send = (o) => { if (p.stdin.writable) p.stdin.write(`${JSON.stringify(o)}\n`); };
   c.rest = () => { clearTimeout(c.timer); c.timer = setTimeout(() => void leave(id), IDLE); c.timer.unref?.(); }; // Left alone it ends, so the session can be opened elsewhere

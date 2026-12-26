@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { addItem, briefOf, changeItem, handOver, keepItem, keyOf, missing, moveItem, pictureOf, readBacklog, readItem, removeItem } from './backlog.mjs';
-import { hasTool, installTool } from './backlog-tool.mjs';
+import { findNode, hasTool, installTool } from './backlog-tool.mjs';
 import { chatOf, picturesOf, say } from './chat.mjs';
 import { archOf, ASK_MAP, prepare } from './projects.mjs';
 import { countReqs } from './requirements.mjs';
@@ -42,7 +42,7 @@ export async function boardAct(what, b, { tools, items = readBacklog, dir, home,
   const send = (to, text, pictures) => { const s = sessions.find((x) => x.id === to); return say({ id: s?.id, folder: i?.folder ?? folder, live: s?.live, text, pictures, mode: b.mode }, o); };
   if (what === 'tool') return { hint: install({ home }) ?? undefined };
   if (what === 'save') { // From the session window: this chat's results. A session open in VS Code gets the words to paste
-    const s = sessions.find((x) => x.id === b.session); if (!s) return { hint: 'That session is gone.' }; if (!hasTool({ home })) return { hint: 'Sessions cannot save yet. Open the backlog and turn it on there.' }; return s.live && !s.chat ? { text: SAVE } : say({ id: s.id, folder: tools.find((t) => t.sessions.includes(s)).folder, live: s.live, text: SAVE, mode: b.mode, model: b.model, effort: b.effort }, o);
+    const s = sessions.find((x) => x.id === b.session); if (!s) return { hint: 'That session is gone.' }; if (!hasTool({ home }) && ((s.live && !s.chat) || !findNode())) return { hint: s.live && !s.chat ? 'A session open in VS Code or a terminal cannot save yet. Open the backlog and turn it on there.' : 'Saving needs Node.js. Install it from nodejs.org, then try again.' }; return s.live && !s.chat ? { text: SAVE } : say({ id: s.id, folder: tools.find((t) => t.sessions.includes(s)).folder, live: s.live, text: SAVE, mode: b.mode, model: b.model, effort: b.effort }, o);
   }
   if (what === 'add') { const pictures = picturesOf(b.pictures); if (!folder) return { hint: 'Choose a tool first.' }; if (!pictures) return { hint: 'A picture could not be added. Up to four fit, as PNG, JPEG or WebP.' }; const n = addItem(b.item, { folder, pictures, dir }); return n ? { id: n.id } : { hint: 'Write what it is about first.' }; }
   if (what === 'map') { // The first map of a project's architecture is work like any other: it stands on the board and has a session
@@ -58,7 +58,7 @@ export async function boardAct(what, b, { tools, items = readBacklog, dir, home,
     if (i.arch) { const hint = await prepare(i.folder); if (hint) return { hint }; } const r = send(b.where === 'chat' ? i.chat : '', i.arch ? ASK_MAP : briefOf(i), pictures); if (r.hint) return r; handOver(id, r.id, { dir }); return { id: r.id };
   }
   if (what === 'ask' || what === 'talk') {
-    if (!hasTool({ home })) return { hint: 'Turn on “Sessions can save here” on this page first, so the answer can be written into the item.' };
+    if (!hasTool({ home }) && !findNode()) return { hint: 'The answer is written into the item with Node.js. Install it from nodejs.org, then try again.' };
     if (what === 'talk') return send('', TALK(i, 'I want to complete this item of my backlog before anyone works on it.')); if (!sessions.some((s) => s.id === i.chat)) return { hint: 'That chat is more than a week old, or was removed. Talk it through instead.' }; const r = send(i.chat, TALK(i, `This item of my backlog came from our chat, and something is missing: ${missing(i) || 'its background'}. Fill in what you still know, and ask me the rest.`)); return r.hint ? { hint: `${r.hint} Or talk it through in a new session.` } : r;
   }
   return null;

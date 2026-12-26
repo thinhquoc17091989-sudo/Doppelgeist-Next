@@ -7,7 +7,7 @@ import type { Ctx } from './brush';
 /** Where the houses stand on the ground: x, how far below its edge, width, height, roof, and what makes each ruin its own. */
 export type Home = { x: number; y: number; w: number; h: number; roof: string; seed: number };
 export const HOMES: Home[] = [{ x: 14, y: 22, w: 76, h: 50, roof: '#b5483a', seed: 3 }, { x: 106, y: 14, w: 62, h: 44, roof: '#4a78a8', seed: 11 }, { x: 184, y: 17, w: 72, h: 47, roof: '#c08a3a', seed: 23 }];
-/** How many stand again: the results that worked since the village burned. */
+/** How many stand again: the days with a commit, and the results that worked, since the village burned. */
 export const rebuilt = (worked: number, from: number): number => Math.max(0, Math.min(HOMES.length, Math.floor(worked - from)));
 
 export const noise = (n: number): number => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };

@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findClaude } from './chat.mjs';
 
@@ -15,6 +15,10 @@ const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..'), FILES = ['m
 
 /** Whether Claude Code knows the tool. Its settings are only read. */
 export function hasTool({ home = homedir() } = {}) { try { return !!JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')).mcpServers?.[NAME]; } catch { return false; } }
+/** Node.js by its full path: a name alone could be found in the project's folder first. */
+export function findNode({ path = process.env.PATH ?? '', platform = process.platform, exists = existsSync } = {}) { return path.split(delimiter).filter((d) => isAbsolute(d)).map((d) => join(d, platform === 'win32' ? 'node.exe' : 'node')).find((p) => exists(p)) ?? null; }
+/** What gives a session Doppelgeist starts the tool, with nothing written to the person's settings. Empty when they turned it on for every session, or without Node.js. */
+export function ownTool({ home = homedir(), node = findNode() } = {}) { return hasTool({ home }) || !node ? [] : ['--mcp-config', JSON.stringify({ mcpServers: { [NAME]: { command: node, args: [join(HERE, FILES[0])] } } })]; }
 /** Writes the tool's files where they differ. */
 export function copyTool({ home = homedir() } = {}) { for (const f of FILES) { const to = join(place(home), f), now = readFileSync(join(HERE, f), 'utf8'); if (existsSync(to) && readFileSync(to, 'utf8') === now) continue; mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, now); } return join(place(home), FILES[0]); }
 export function refreshTool(o = {}) { try { if (hasTool(o)) copyTool(o); } catch { /* the older copy still works */ } }

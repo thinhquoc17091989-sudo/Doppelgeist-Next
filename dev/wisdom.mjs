@@ -8,8 +8,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DIR, fileOf, readAll } from './requirements.mjs';
 
-/** Agreeing to a requirement, deciding about a change to one, one whose checks all pass, an approved design, one looked at again that is still right, a result you tried that works, one that works after you said what was wrong, and a rule kept from that. Nobody has to read code for it. */
-export const WISE = { agree: 1, decide: 1, proven: 2, approve: 2, confirm: 1, works: 1, fixed: 2, rule: 1 };
+/** Agreeing to a requirement, deciding about a change to one, one whose checks all pass, an approved design, one looked at again that is still right, work you committed and so kept, a result you tried that works, one that works after you said what was wrong (or a failing test that passes after your message), and a rule kept from that (or a commit that changes the project's rules). Nobody has to read code for it. */
+export const WISE = { agree: 1, decide: 1, proven: 2, approve: 2, confirm: 1, kept: 1, works: 1, fixed: 2, rule: 1 };
 /** Little, so that it stands for many good days: a session writes twenty requirements at once, and agreeing to them is twenty clicks. */
 export const DAY_MOST = 4;
 const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {}), arr = (l) => (Array.isArray(l) ? l : []);
@@ -20,7 +20,7 @@ export const dayOf = (now) => { const d = new Date(now); return `${d.getFullYear
 /** The Monday of a day's week. */
 export const weekOf = (now) => { const d = new Date(now); return dayOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7), 12).getTime()); };
 /** What something counts as: a proven requirement once for the same words, a word about a result, a rule and a word about requirements once a day in a project, and about its design once a week. */
-export const idOf = (what, key, about, now) => createHash('sha256').update(JSON.stringify([what === 'decide' ? 'agree' : what, key, what === 'agree' || what === 'decide' || ['works', 'fixed', 'rule'].includes(what) ? dayOf(now) : what === 'approve' || what === 'confirm' ? weekOf(now) : about])).digest('hex').slice(0, 16);
+export const idOf = (what, key, about, now) => createHash('sha256').update(JSON.stringify([what === 'decide' ? 'agree' : what, key, what === 'agree' || what === 'decide' || ['kept', 'works', 'fixed', 'rule'].includes(what) ? dayOf(now) : what === 'approve' || what === 'confirm' ? weekOf(now) : about])).digest('hex').slice(0, 16);
 
 /** Gives Wisdom for one thing. Null when it counted before; else how much it was, 0 once the day is full. */
 export function give(s, { key, what, about = '', text = '' }, now) {

@@ -24,7 +24,14 @@ describe('the work that makes a ghost grow', () => {
       call('4', 'Bash', { command: 'npm test' }), result('4'), call('5', 'Bash', { command: 'npx vitest run' }), result('5', true),
       call('6', 'Bash', { command: 'git -C x commit -m "fix"' }), result('6'), call('7', 'Bash', { command: 'git commit -m no' }), result('7', true),
       asked, call('8', 'Edit'), result('8')];
-    expect(workIn(rows, {})).toEqual(['edit', 'test', 'commit', 'edit']);
+    expect(workIn(rows, {})).toEqual(['talk', 'edit', 'test', 'commit', 'talk', 'edit']);
+  });
+  it('counts a message of the person once it is answered, and nothing Claude Code writes in their place', () => {
+    const reply = { type: 'assistant', message: { content: [{ type: 'text', text: 'Yes' }] } }, said = (content: string, more: object = {}): object => ({ type: 'user', message: { content }, ...more }), mark = {};
+    expect(workIn([asked], mark)).toEqual([]); // Not answered yet
+    expect(workIn([reply, reply], mark)).toEqual(['talk']);
+    expect(workIn([said('[Request interrupted by user]'), reply, said('<command-name>/model</command-name>'), reply, said('A task is done', { origin: { kind: 'task-notification' } }), reply, said('This session is being continued', { isCompactSummary: true }), reply], mark)).toEqual([]);
+    expect(workIn([said('<pasted_content id="1">x</pasted_content> why?', { origin: { kind: 'human' } }), reply], mark)).toEqual(['talk']);
   });
   it('counts a check only after a change, and only when it really passed', () => {
     const test = (id: string, output = '5 passed', command = 'npx vitest run | tail -3'): object[] => [call(id, 'Bash', { command }), { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } }], edit = (id: string): object[] => [call(id, 'Edit'), result(id)], count = (...rows: object[][]): number => workIn(rows.flat(), {}).filter((x: string) => x === 'test').length;
@@ -32,6 +39,16 @@ describe('the work that makes a ghost grow', () => {
     expect(count(edit('1'), test('2', '1 failed | 4 passed'), test('3', '1 failed | 4 passed'))).toBe(0); expect(count(edit('1'), test('2', '1 failed | 4 passed'), edit('3'), test('4'))).toBe(1);
     expect(count(test('1'), test('2', '5 passed', "python - <<'E'\nx\nE\nnpx vitest run"))).toBe(2); // It changes and checks in one command
     const mark = {}; expect(workIn([...edit('1'), ...test('2')], mark)).toEqual(['edit', 'test']); expect(workIn(test('3'), mark)).toEqual([]);
+  });
+  it('tells of a failed test that passes after the person spoke, and of a commit that changed the rules', () => {
+    const ran = (id: string, output: string, command = 'npm test'): object[] => [call(id, 'Bash', { command }), { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } }], edit = (id: string, file_path: string): object[] => [call(id, 'Edit', { file_path }), result(id)];
+    const wise = (...rows: (object | object[])[]): string[] => workIn(rows.flat(), {}).filter((x: string) => x === 'fixed' || x === 'rule');
+    expect(wise(ran('1', '1 failed | 4 passed'), asked, edit('2', 'a.ts'), ran('3', '5 passed'), ran('4', '5 passed'))).toEqual(['fixed']);
+    expect(wise(ran('1', '1 failed'), edit('2', 'a.ts'), ran('3', '5 passed'), asked)).toEqual([]); // Fixed before anything was said
+    expect(wise([call('1', 'Bash', { command: 'npm test' }), result('1', true)], asked, ran('2', '5 passed'))).toEqual([]); // It did not report its tests
+    const commit = ran('9', '[main 1a2b] x', 'git commit -m x');
+    expect(wise(edit('1', 'D:\\bikes\\CLAUDE.md'), commit)).toEqual(['rule']); expect(wise(edit('1', '/b/.kiro/steering/tech.md'), commit)).toEqual(['rule']);
+    expect(wise(edit('1', 'docs/NOT-CLAUDE.md'), commit)).toEqual([]); expect(wise(edit('1', 'CLAUDE.md'))).toEqual([]); // Not kept yet
   });
   it('waits for the result of a call, over two reads', () => {
     const mark = {};
@@ -53,8 +70,8 @@ describe('counting from the transcripts', () => {
     writeFileSync(path(), lines([call('1', 'Edit'), result('1')]));
     expect(count(Date.now() + 60_000)).toMatchObject({ xp: {}, events: [] });
     appendFileSync(path(), lines([asked, call('2', 'Bash', { command: 'git commit -m x' }), result('2')]));
-    expect(count()).toMatchObject({ xp: { bikes: 10 }, events: [{ tool: 'bikes', title: 'Fix the lock', what: 'commit', xp: 10 }] });
-    expect(count()).toMatchObject({ xp: { bikes: 10 }, events: [] });
+    expect(count()).toMatchObject({ xp: { bikes: 10.5 }, events: [{ what: 'talk', xp: 0.5 }, { tool: 'bikes', title: 'Fix the lock', what: 'commit', xp: 10 }, { what: 'wise', way: 'kept', wise: 1 }] });
+    expect(count()).toMatchObject({ xp: { bikes: 10.5 }, events: [] });
   });
   it('reads a line only when it is whole', () => {
     writeFileSync(path(), ''); count(Date.now() + 60_000);
@@ -64,9 +81,13 @@ describe('counting from the transcripts', () => {
   });
   it('lets checks and edits wait until a commit or a result that works proves them', () => {
     writeFileSync(path(), ''); count(Date.now() + 60_000); appendFileSync(path(), lines([asked, call('1', 'Edit'), result('1'), call('2', 'Bash', { command: 'npm test' }), result('2')]));
-    const a = countWork({ tools, home, file }); expect(a).toMatchObject({ xp: {}, week: {} }); const waits = a.held.bikes; expect(waits).toBeGreaterThan(0); expect(a.events.every((e: { waits?: boolean }) => e.waits)).toBe(true);
-    earnWisdom({ key: 'bikes', what: 'works', text: 'It', work: { title: 'It' } }, { file }); const s = readHunt(file); expect(s).toMatchObject({ xp: { bikes: 10 + waits }, held: {}, worked: 1, week: { by: { bikes: { works: 10, commit: 0, proven: waits } } } }); expect(s.log.at(-2)?.freed ?? s.log.at(-1)?.freed).toBe(waits);
+    const a = countWork({ tools, home, file }); expect(a).toMatchObject({ xp: { bikes: 0.5 } }); const waits = a.held.bikes; expect(waits).toBeGreaterThan(0); expect(a.events.every((e: { what: string; waits?: boolean }) => e.what === 'talk' || e.waits)).toBe(true);
+    earnWisdom({ key: 'bikes', what: 'works', text: 'It', work: { title: 'It' } }, { file }); const s = readHunt(file); expect(s).toMatchObject({ xp: { bikes: 10.5 + waits }, held: {}, worked: 1, week: { by: { bikes: { works: 10, commit: 0, proven: waits } } } }); expect(s.log.at(-2)?.freed ?? s.log.at(-1)?.freed).toBe(waits);
     saveGame({ money: 1 }, { file }); expect(readHunt(file).week).toEqual(s.week); expect(countWork({ tools, home, file, now: Date.now() + 8 * 86_400_000 }).week).toEqual({}); // A new week starts empty
+  });
+  it('gives half a point for an answered message at once, and leaves the waiting work waiting', () => {
+    writeFileSync(path(), ''); count(Date.now() + 60_000); appendFileSync(path(), lines([asked, call('1', 'Edit'), result('1')]));
+    expect(countWork({ tools, home, file })).toMatchObject({ xp: { bikes: 0.5 }, held: { bikes: 1 }, week: { bikes: { talk: 0.5, proven: 0 } } });
   });
   it('keeps the game beside the count', () => {
     writeFileSync(path(), ''); count();
@@ -94,7 +115,7 @@ describe('commits', () => {
   });
   it('counts the person’s own commits, but none from before', () => {
     expect(count().events).toEqual([]);
-    git('Mine'); expect(count()).toMatchObject({ xp: { bikes: 10 }, events: [{ text: 'Mine', title: '' }] });
+    git('Mine'); expect(count()).toMatchObject({ xp: { bikes: 10 }, events: [{ text: 'Mine', title: '' }, { what: 'wise', way: 'kept' }] });
     expect(count().events).toEqual([]);
   });
   it('counts a session’s commit once, whichever of Git and the transcript shows it first', () => {
@@ -103,10 +124,14 @@ describe('commits', () => {
     say('2', 'Two'); expect(count().events).toMatchObject([{ text: 'Two', title: 'Fix the lock' }]); git('Two'); expect(count().xp).toEqual({ bikes: 20 });
     git('Two'); expect(count().xp).toEqual({ bikes: 30 }); // The same words again, but a new commit
   });
+  it('gives Wisdom for work that was kept, once a day, and a house for each day with a commit', () => {
+    git('One'); git('Two'); count(); expect(readHunt(file)).toMatchObject({ wise: { all: 1 }, worked: 1 });
+    git('Three', Date.now() + 86_400_000); count(); expect(readHunt(file).worked).toBe(2);
+  });
   it('keeps what happened for every page that asks', () => {
-    git('One'); git('Two'); const [a, b] = count({ after: 0 }).events;
+    git('One'); git('Two'); const commits = (after: number) => (count({ after }).events as { n: number; text?: string; title: string; what?: string }[]).filter((e) => e.what === 'commit'), [a, b] = commits(0);
     expect([a!.text, b!.text, b!.n > a!.n]).toEqual(['One', 'Two', true]);
-    expect(count({ after: a!.n }).events).toEqual([b]);
+    expect(commits(a!.n)).toEqual([b]);
   });
 });
 
@@ -116,7 +141,7 @@ describe('a file that cannot be written for a moment', () => {
     mkdirSync(join(folder, '.git', 'logs'), { recursive: true }); writeFileSync(log, ''); ask();
     appendFileSync(log, '0 1 A <a@b> 1798164870 +0700\tcommit: Fix it\n'); mkdirSync(`${file}.new`); // Nothing can be written now
     expect(ask()).toMatchObject({ xp: {}, events: [] }); const why = saveGame({ money: 1 }, { file, me: 'a' }); expect(why).toBeTruthy(); expect(why).not.toBe(LED);
-    rmSync(`${file}.new`, { recursive: true }); expect(ask()).toMatchObject({ xp: { bikes: 10 }, events: [{ text: 'Fix it' }] }); expect(ask().events).toHaveLength(1);
+    rmSync(`${file}.new`, { recursive: true }); expect(ask()).toMatchObject({ xp: { bikes: 10 }, events: [{ text: 'Fix it' }, { what: 'wise', way: 'kept' }] }); expect(ask().events).toHaveLength(2);
   });
 });
 

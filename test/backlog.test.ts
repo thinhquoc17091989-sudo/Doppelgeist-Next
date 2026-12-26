@@ -3,13 +3,13 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
 import { addItem, briefOf, changeItem, handOver, keyOf, missing, moveItem, readBacklog, readItem, removeItem } from '../dev/backlog.mjs';
 // @ts-expect-error plain JavaScript without types
 import { board, boardAct, standing, withProjects } from '../dev/board.mjs';
 // @ts-expect-error plain JavaScript without types
-import { hasTool, installTool, refreshTool } from '../dev/backlog-tool.mjs';
+import { findNode, hasTool, installTool, ownTool, refreshTool } from '../dev/backlog-tool.mjs';
 // @ts-expect-error plain JavaScript without types
 import { chatOf, endChats } from '../dev/chat.mjs';
 // @ts-expect-error plain JavaScript without types
@@ -57,9 +57,15 @@ describe('the board', () => {
     await expect.poll(() => chatOf(r.id!).note, { timeout: 10_000 }).toMatch(/^1 picture, Idea: run/); // What the session was given
   });
   it('starts nothing in a folder that is gone, and leaves the item where it was', async () => { const i = add({ title: 'A' }, { folder: join(home, 'gone'), lane: 'next' }); expect((await act('start', { id: i.id })).hint).toMatch(/gone/); expect(readItem(i.id, dir).lane).toBe('next'); });
+  it('gives a session it starts the tool, without writing to the person’s settings', () => {
+    const node = findNode()!, [flag, json] = ownTool({ home, node }); expect(flag).toBe('--mcp-config'); const s = JSON.parse(json!).mcpServers['doppelgeist-backlog']; expect(s.command).toBe(node); expect(existsSync(s.args[0])).toBe(true); expect(existsSync(join(home, '.claude.json'))).toBe(false);
+    expect(ownTool({ home, node: null })).toEqual([]); expect(findNode({ path: ['.', 'bin'].join(delimiter), exists: () => true })).toBeNull(); // Never one from the folder it works in
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { 'doppelgeist-backlog': {} } })); expect(ownTool({ home, node })).toEqual([]);
+  });
   it('shows a folder that only has items left', () => { add({ title: 'A' }, { folder: join(home, 'old') }); expect(board({ tools: [tool()], settings: { tools: {} }, looks: ['x'], dir, home }).tools.map((t: { name: string }) => t.name)).toEqual(['bikes', 'old']); });
   it('asks the chat an item came from, or a new one, only when it can save the answer', async () => {
-    const i = add({ title: 'Bell', kind: 'bug' }, { chat: 'chat-1' }), s = [{ id: 'chat-1', live: false, state: 'rest', steps: [], title: 'Bells' }]; expect((await act('ask', { id: i.id }, s)).hint).toMatch(/Turn on/); writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { 'doppelgeist-backlog': {} } }));
+    const i = add({ title: 'Bell', kind: 'bug' }, { chat: 'chat-1' }), s = [{ id: 'chat-1', live: false, state: 'rest', steps: [], title: 'Bells' }]; expect(await act('ask', { id: i.id }, s)).toEqual({ id: 'chat-1' }); // A session run here has the tool already
+    expect((await act('save', { session: 'chat-2' }, [{ ...s[0], id: 'chat-2', live: true }])).hint).toMatch(/Turn it on|turn it on/); writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { 'doppelgeist-backlog': {} } }));
     expect(await act('ask', { id: i.id }, s)).toEqual({ id: 'chat-1' }); expect((await act('talk', { id: i.id }, s)).id).not.toBe('chat-1'); expect((await act('ask', { id: i.id })).hint).toMatch(/Talk it through/); expect(readItem(i.id, dir).lane).toBe('idea');
     expect((await act('save', { session: 'chat-2' }, [{ ...s[0], id: 'chat-2', live: true }])).text).toMatch(/add_to_backlog/);
   });

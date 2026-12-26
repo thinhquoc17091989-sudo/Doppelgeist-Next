@@ -1,7 +1,7 @@
 /**
  * The server's side of the Hunt on the ghosts page. A tool's ghost gains experience only from real work in its
  * sessions: a turn that changed files, a check that passed, a commit that was made; and from the person's own
- * commits in its folder. Reading and chatting give nothing. Counting starts the first time the page is opened, so
+ * commits in its folder. Each message the person writes and Claude answers gives a little too. Reading gives nothing. Counting starts the first time the page is opened, so
  * every ghost begins plain. The game itself (gold, gear, the monster) is kept beside the count, in the person's
  * home folder: ~/.doppelgeist/hunt.json.
  *
@@ -19,8 +19,10 @@ import { DAY_MOST, dayOf, give, proven, readWise, weekOf } from './wisdom.mjs';
  * `works` is a result the person tried and found right: worth as much as a commit. A check is worth little, for a session
  * runs dozens a day by itself, and what it gives waits (`held`) until a commit or a result that works shows it was good for
  * something: only then does it count. Nothing of it is lost. A day has no limit: who works a lot grows a lot.
+ * `talk` is a message of the person that was answered: it counts at once and proves nothing about the work that waits.
+ * It has no limit either: that each level takes more than the last keeps it in balance.
  */
-export const XP = { edit: 1, test: 1, commit: 10, works: 10 };
+export const XP = { edit: 1, test: 1, talk: 0.5, commit: 10, works: 10 };
 /** What the Clear Crystal adds to the XP of its ghost, in percent, by its rank (src/ghosts/hunt/quest.ts, the same). */
 export const CRYSTAL = [5, 10, 15, 25];
 /** A page that was not heard of for this long does not lead any more. */
@@ -30,13 +32,18 @@ const plain = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
 /** A command that writes files before it checks them. */
 const ALSO = /<<-?\s*['"]?\w+|\bsed -i\b/, saidIn = (c) => (typeof c === 'string' ? c : some(c).map((x) => x.text ?? '').join('\n'));
 const COMMIT = /\bgit\b[^\n;&|]*?\scommit\b/;
+/** The files that hold the rules every session of a project reads. */
+const RULES = /(^|[\\/])(CLAUDE\.md|\.kiro[\\/]steering[\\/][^\\/]+\.md)$/i;
+/** What Claude Code writes in the person's place. */
+const NOT_SAID = /^\s*(\[Request interrupted|<(command-|local-command-|bash-|task-notification|system-reminder))/;
+const spoke = (r, c) => !r.isCompactSummary && (!r.origin?.kind || r.origin.kind === 'human') && !NOT_SAID.test(typeof c === 'string' ? c : c.filter((x) => x?.type === 'text').map((x) => x.text).join(' '));
 
 /** What the XP of this week came from, by tool: results, commits, and the checks and edits those proved. */
 const readWeek = (o) => ({ from: String(plain(o).from ?? ''), by: plain(plain(o).by) });
 const some = (l) => (Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []);
 export function readHunt(file = FILE()) {
   let s = {}; try { s = plain(JSON.parse(readFileSync(file, 'utf8'))); } catch { /* not there yet */ }
-  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), held: plain(s.held), week: readWeek(s.week), worked: Number(s.worked) || 0, game: plain(s.game), log: some(s.log), made: some(s.made), wise: readWise(s.wise), owner: s.owner ? plain(s.owner) : null };
+  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), held: plain(s.held), week: readWeek(s.week), worked: Number(s.worked) || 0, built: Array.isArray(s.built) ? s.built : [], game: plain(s.game), log: some(s.log), made: some(s.made), wise: readWise(s.wise), owner: s.owner ? plain(s.owner) : null };
 }
 const rest = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /** Runs `work` while no other window's server writes the file; null when it stays busy. */
@@ -71,28 +78,38 @@ export function subjectOf(command) {
  * The work in some new lines of a transcript, oldest first. `mark` carries what is still open between two reads:
  * the calls that have no result yet, whether this request has already counted a change, and whether something changed
  * since the last check that counted: the same check again proves nothing new. The time and message of each commit are
- * added to `commits`.
+ * added to `commits`. Two things give Wisdom and no XP: `fixed`, a test that failed and passes after the person said
+ * something, and `rule`, a commit after a change to the project's rules. A check counts for `fixed` only when its
+ * output reports the tests, so that any other command that failed is left out.
  */
 export function workIn(rows, mark, commits = []) {
   const out = [], open = (mark.open = plain(mark.open));
   for (const r of rows) {
     if (r.isSidechain) continue; // A helper agent's own work
     const c = r.message?.content;
-    if (r.type === 'user' && !r.isMeta && (typeof c === 'string' || (Array.isArray(c) && c.some((x) => x?.type === 'text')))) mark.edited = false; // A new request
+    if (r.type === 'user' && !r.isMeta && (typeof c === 'string' || (Array.isArray(c) && c.some((x) => x?.type === 'text')))) { mark.edited = false; if (spoke(r, c)) { mark.said = true; if (mark.failed) mark.told = true; } } // A new request
     if (!Array.isArray(c)) continue;
+    if (mark.said && r.type === 'assistant' && !r.isApiErrorMessage && c.some((x) => x.type === 'text' || x.type === 'tool_use')) { mark.said = false; out.push('talk'); } // Answered
     for (const x of c) {
       if (r.type === 'assistant' && x.type === 'tool_use') {
         const shell = x.name === 'Bash' || x.name === 'PowerShell', what = shell && COMMIT.test(String(x.input?.command ?? '')) ? 'commit' : { build: 'edit', test: 'test' }[kindOf(x.name, x.input)];
-        if (what) open[x.id] = what === 'commit' ? `commit ${subjectOf(x.input?.command)}` : what === 'test' && ALSO.test(String(x.input?.command ?? '')) ? 'test new' : what;
+        if (what) open[x.id] = what === 'commit' ? `commit ${subjectOf(x.input?.command)}` : what === 'test' && ALSO.test(String(x.input?.command ?? '')) ? 'test new' : what === 'edit' && RULES.test(String(x.input?.file_path ?? x.input?.path ?? '')) ? 'edit rules' : what;
       }
       if (r.type === 'user' && x.type === 'tool_result') {
         const call = open[x.tool_use_id]; if (!call) continue; delete open[x.tool_use_id]; const what = String(call).split(' ')[0];
         if (what === 'edit' || call === 'test new') { if (what === 'test' || x.is_error !== true) mark.stale = false; }
+        if (call === 'edit rules' && x.is_error !== true) mark.ruled = true;
+        if (what === 'test') {
+          const ok = resultOf(saidIn(x.content), false)?.ok;
+          if (ok === false) { mark.failed = true; mark.told = false; }
+          else if (ok && x.is_error !== true) { if (mark.failed && mark.told) out.push('fixed'); mark.failed = mark.told = false; }
+        }
         if (x.is_error === true || (what === 'edit' && mark.edited)) continue;
         if (what === 'test') { if (mark.stale || resultOf(saidIn(x.content), false)?.ok === false) continue; mark.stale = true; } // Many failures look like a success, because the command ended in a pipe
         if (what === 'edit') mark.edited = true;
         if (what === 'commit') commits.push({ at: Date.parse(r.timestamp) || 0, text: String(call).slice(7) });
         out.push(what);
+        if (what === 'commit' && mark.ruled) { mark.ruled = false; out.push('rule'); }
       }
     }
   }
@@ -157,11 +174,11 @@ const tenth = (n) => Math.round((Number(n) || 0) * 10) / 10;
 /** Adds the XP of one piece of work to a ghost, and tells the log. That of a check or an edit waits; a commit or a result that works lets all of it count. */
 function gain(s, key, what, about, now) {
   const { feats, charm } = plain(plain(s.game.gear)[key]), quick = (Array.isArray(feats) && feats.includes('study') ? 1.2 : 1) * (charm === 'crystal' ? 1 + (CRYSTAL[plain(s.game.charms).crystal] ?? 0) / 100 : 1); // The Quick Study feat, and the Clear Crystal
-  const xp = tenth(XP[what] * quick), waits = what === 'edit' || what === 'test', freed = waits ? 0 : tenth(s.held[key]);
+  const xp = tenth(XP[what] * quick), waits = what === 'edit' || what === 'test', frees = what === 'commit' || what === 'works', freed = frees ? tenth(s.held[key]) : 0;
   if (waits) s.held[key] = tenth(tenth(s.held[key]) + xp);
   else {
-    s.xp[key] = tenth(tenth(s.xp[key]) + xp + freed); delete s.held[key]; const from = weekOf(now); if (s.week.from !== from) s.week = { from, by: {} };
-    const w = s.week.by[key] = { works: 0, commit: 0, proven: 0, ...plain(s.week.by[key]) }; w[what] = tenth(w[what] + xp); w.proven = tenth(w.proven + freed);
+    s.xp[key] = tenth(tenth(s.xp[key]) + xp + freed); if (frees) delete s.held[key]; const from = weekOf(now); if (s.week.from !== from) s.week = { from, by: {} };
+    const w = s.week.by[key] = { works: 0, commit: 0, proven: 0, talk: 0, ...plain(s.week.by[key]) }; w[what] = tenth(w[what] + xp); w.proven = tenth(w.proven + freed);
   }
   if (what === 'works') s.worked++; // Each one builds a house of the village again (src/ghosts/hunt/village.ts)
   const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp, ...(waits ? { waits } : freed ? { freed } : {}) }; s.log.push(e); return e; // The number is a time, so it grows even when the file was started anew
@@ -171,6 +188,9 @@ function count({ tools, home, file, now, me, rank, answer, reqs }) {
   let changed = !s.since; s.since ||= now;
   const [lead, asked] = leads(s, me, rank, now); changed ||= asked;
   const earn = (key, what, about) => { events.push(gain(s, key, what, about, now)); };
+  const wisely = (key, what, text) => { const e = give(s, { key, what, text }, now); if (e) events.push(e); };
+  /** A commit is work the person kept: Wisdom, and a house of the village for each day that has one. */
+  const kept = (key, text, at) => { wisely(key, 'kept', text); const day = dayOf(at); if (!s.built.includes(day)) { s.built = [...s.built, day].slice(-60); s.worked++; } };
   let folders = []; try { folders = readdirSync(join(home, 'projects'), { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { /* no transcripts yet */ }
   for (const d of folders) {
     let names = []; try { names = readdirSync(join(home, 'projects', d.name)); } catch { continue; }
@@ -185,8 +205,9 @@ function count({ tools, home, file, now, me, rank, answer, reqs }) {
         const rows = newRows(path, mark, st.size); changed = true;
         const commits = [];
         for (const what of workIn(rows, mark, commits)) {
+          if (what === 'fixed' || what === 'rule') { wisely(who.key, what, who.title); continue; }
           const c = what === 'commit' ? commits.shift() : null; if (c && !isNew(s, 'session', { ...c, at: c.at || now })) continue;
-          earn(who.key, what, { id, title: who.title, ...(c ? { text: c.text } : {}) });
+          earn(who.key, what, { id, title: who.title, ...(c ? { text: c.text } : {}) }); if (c) kept(who.key, c.text || who.title, c.at || now);
         }
       } catch { /* gone since it was listed */ }
     }
@@ -202,12 +223,12 @@ function count({ tools, home, file, now, me, rank, answer, reqs }) {
       if (size === from) continue;
       const fd = openSync(path, 'r'); let text = '';
       try { const b = Buffer.alloc(Math.min(size - from, 1e6)), got = readSync(fd, b, 0, b.length, from), end = b.lastIndexOf(10, got - 1); if (end < 0) continue; text = b.toString('utf8', 0, end); s.repos[path] = from + end + 1; } finally { closeSync(fd); }
-      changed = true; for (const c of commitsIn(text)) if (isNew(s, 'git', c)) earn(t.key, 'commit', { title: '', text: c.text });
+      changed = true; for (const c of commitsIn(text)) if (isNew(s, 'git', c)) { earn(t.key, 'commit', { title: '', text: c.text }); kept(t.key, c.text, c.at); }
     } catch { /* no commit yet */ }
   }
   for (const path of Object.keys(s.repos)) if (!seen.has(path)) { delete s.repos[path]; changed = true; }
   const wiser = proven(s, tools, { dir: reqs, now }); if (wiser) { changed = true; events.push(...wiser); }
-  s.log = s.log.filter((e, i, l) => e.what !== 'edit' || i >= l.length - 40).slice(-200); // Commits and checks wear a quest down, even those made while no page was open
+  s.log = s.log.filter((e, i, l) => (e.what !== 'edit' && e.what !== 'talk') || i >= l.length - 40).slice(-200); // Commits and checks wear a quest down, even those made while no page was open
   if (changed) try { save(s, file); } catch { return answer(readHunt(file), lead, []); } // Counted again next time, so nothing of it is told now: a commit would strike twice
   return answer(s, lead, events);
 }
