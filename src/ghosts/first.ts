@@ -21,7 +21,7 @@ type Options = {
   /** The scene is over: the page shows this session. */
   done: (key: string, id: string) => void;
 };
-const WEAPON: Record<ClassKey, string> = { fighter: 'Sword', ranger: 'Bow', mage: 'Wand' }, CARRIES = { w: 1, h: 0, a: 0 };
+const WEAPON: Record<ClassKey, string> = { fighter: 'Sword', ranger: 'Bow', mage: 'Wand', rogue: 'Daggers', cleric: 'Mace', bard: 'Lute', monk: 'Fists', paladin: 'Greatsword' }, CARRIES = { w: 1, h: 0, a: 0 };
 const W = 640, H = 400, F = 288, FX = 480, FY = 356, HX = 215, HY = 350, LANDED = 1.4, FIGHT = 3, ROUND = 2.6;
 const clamp = (n: number): number => Math.max(0, Math.min(1, n));
 const mix = (a: string, b: string, q: number): string => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - q) + parseInt(b.slice(i, i + 2), 16) * q).toString(16).padStart(2, '0')).join('')}`;

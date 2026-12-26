@@ -4,27 +4,20 @@
  */
 import { ell, INKLINE, type Ctx, type P } from './brush';
 import type { ArmKey } from './classes';
+import { NEW_CRITS } from './crit-new';
+import { bar, bits, clamp, dot, ease, faded, ring, some, spring } from './stuff';
 
 /** How long a move takes when there is time for it; in a short turn it goes faster. */
 export const CRIT = 1.4;
-/** `y` is the ground under the monster, `tall` its height, `from` the weapon. `tint` are the tier's two colours. */
-export type Blow = { k: number; x: number; y: number; tall: number; from: P; w: number; h: number; tint: [string, string]; small: boolean; calm: boolean };
-/** How the monster is drawn meanwhile: stretched, moved, cut in two (how far apart), or lit up. */
-export type Pain = { wide: number; tall: number; dx: number; dy: number; split: number; lit: boolean };
+/** `y` is the ground under the monster, `tall` its height, `from` the weapon. `tint` are the tier's two colours, `tier` counts from 0. `left`, `right` and `top` are the edges of the picture. */
+export type Blow = { k: number; x: number; y: number; tall: number; from: P; w: number; h: number; tint: [string, string]; small: boolean; calm: boolean; tier?: number; left?: number; right?: number; top?: number };
+/** How the monster is drawn meanwhile: stretched, moved, cut in two (how far apart; `split` upright, `cut` aslant), leaning, or lit up. */
+export type Pain = { wide: number; tall: number; dx: number; dy: number; split: number; cut: number; lean: number; lit: boolean };
+/** Where the ghost is meanwhile, for moves in which it takes part: `x` runs from its place (0) to the monster (1) and behind it (2), `up` is pixels off the ground, `see` how clearly it is seen, `back` whether it faces us the other way round, `t` the moment of its attack it is drawn in. */
+export type Hero = { x: number; up: number; see: number; back: boolean; t: number };
 /** `hit` is the moment it lands, `shake` how hard the field trembles then. */
-export type Move = { name: string; hit: number; shake: number; pain: (k: number) => Partial<Pain>; draw: (g: Ctx, b: Blow) => void };
+export type Move = { name: string; hit: number; shake: number; pain: (k: number) => Partial<Pain>; hero?: (k: number) => Partial<Hero>; draw: (g: Ctx, b: Blow) => void };
 
-const clamp = (n: number): number => Math.max(0, Math.min(1, n)), ease = (n: number): number => { const p = clamp(n); return p * p * (3 - 2 * p); };
-/** A number that looks random and is the same every time. */
-const some = (n: number): number => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5; return v - Math.floor(v); };
-const spring = (k: number, much: number): number => (k < 0 ? 0 : much * Math.exp(-6 * k) * Math.cos(k * 18));
-const dot = (g: Ctx, x: number, y: number, s: number, c: string): void => { g.fillStyle = c; g.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), Math.round(s), Math.round(s)); };
-const bar = (g: Ctx, a: P, b: P, w: (q: number) => number, c: string): void => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)); for (let i = 0; i <= n; i++) { const q = i / n, s = w(q); if (s >= 1) dot(g, a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, s, c); } };
-const faded = (g: Ctx, a: number, fn: () => void): void => { if (a <= 0) return; g.globalAlpha = Math.min(1, a); fn(); g.globalAlpha = 1; };
-/** Bits that fly off and fall. */
-const bits = (g: Ctx, k: number, x: number, y: number, n: number, far: number, cs: string[], size: number, floor: number): void => { if (k < 0 || k > 0.8) return; faded(g, (0.8 - k) * 3, () => { for (let i = 0; i < n; i++) { const vx = (some(i) - 0.5) * 2 * far, up = far * (0.5 + some(i + 50)); dot(g, x + vx * k * 1.6, Math.min(floor, y - up * k * 2 + far * 3.4 * k * k), size * (0.6 + some(i + 9) * 0.8), cs[i % cs.length]!); } }); };
-/** A ring that runs along the ground, or stands when `flat` is 1. */
-const ring = (g: Ctx, x: number, y: number, r: number, flat: number, size: number, c: string, n = 40): void => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; dot(g, x + Math.cos(a) * r, y + Math.sin(a) * r * flat, size, c); } };
 const bolt = (g: Ctx, x: number, top: number, end: number, seed: number, w: number, [a, b]: [string, string]): void => {
   const pts: P[] = Array.from({ length: 9 }, (_, i): P => [x + (i === 8 ? 0 : (some(seed + i) - 0.5) * w * 4.4), top + ((end - top) * i) / 8]);
   for (const [s, c] of [[w * 1.9, b], [w * 1.2, a], [w * 0.5, '#fff']] as [number, string][]) for (let i = 1; i < pts.length; i++) bar(g, pts[i - 1]!, pts[i]!, () => s, c);
@@ -139,8 +132,11 @@ export const CRITS: Record<ArmKey, Move> = {
       if (t < 0.6) faded(g, 1 - t / 0.6, () => { for (let i = 0; i < 3; i++) ring(g, x, mid, tall * (0.1 + t * (2.6 - i * 0.6)), 0.8, 8 - i * 2, [a, '#fff', b][i]!, 64); const long = tall * 1.3 * ease(t / 0.1), thick = 12 * (1 - t / 0.6); for (const d of [[1, 0], [0, 0.7]] as P[]) bar(g, [x - d[0] * long, mid - d[1] * long], [x + d[0] * long, mid + d[1] * long], (p) => Math.sin(p * Math.PI) * thick, '#fff'); });
       if (t < 0.16) ell(g, x, mid, tall * 0.4 * (1 - t / 0.16), tall * 0.4 * (1 - t / 0.16), '#fff'); bits(g, t, x, mid, 30, tall * 1.1, ['#fff', a, b], 5, h);
     } },
+  ...NEW_CRITS,
 };
 /** How the monster looks at a moment of the move, all filled in. */
-export const painOf = (arm: ArmKey, k: number, calm: boolean): Pain => { const p = { wide: 1, tall: 1, dx: 0, dy: 0, split: 0, lit: false, ...CRITS[arm].pain(k) }; return calm ? { ...p, dx: 0, lit: false } : p; };
+export const painOf = (arm: ArmKey, k: number, calm: boolean): Pain => { const p = { wide: 1, tall: 1, dx: 0, dy: 0, split: 0, cut: 0, lean: 0, lit: false, ...CRITS[arm].pain(k) }; return calm ? { ...p, dx: 0, lean: 0, lit: false } : p; };
+/** Where the ghost is at a moment of the move; null when it goes on with its attack. */
+export const heroOf = (move: Move, k: number): Hero | null => (move.hero ? { x: 0, up: 0, see: 1, back: false, t: 0, ...move.hero(k) } : null);
 /** How dark it gets round about. */
 export const dusk = (k: number): number => 0.42 * clamp(k / 0.1) * clamp((CRIT - k) / 0.3);

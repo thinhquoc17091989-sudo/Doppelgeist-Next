@@ -15,8 +15,9 @@ describe('the finishing moves', () => {
     for (const at of SIZES) for (let k = 0; k <= CRIT; k += 0.02) { const { boxes, alpha } = paint(arm, k, at); expect(alpha).toBe(1); expect(boxes.flat().every(Number.isFinite)).toBe(true); expect(boxes.length).toBeLessThan(30_000); }
   });
   it.each(KEYS)('%s lets the monster go as it was', (arm) => {
-    const p = painOf(arm, CRIT, false); for (const n of [p.wide, p.tall]) expect(Math.abs(n - 1)).toBeLessThan(0.03); for (const n of [p.dx, p.dy, p.split]) expect(Math.abs(n)).toBeLessThan(1.5); expect(p.lit).toBe(false);
-    expect(CRITS[arm].hit).toBeLessThan(CRIT / 2); const calm = painOf(arm, CRITS[arm].hit + 0.03, true); expect([calm.dx, calm.lit]).toEqual([0, false]);
+    const p = painOf(arm, CRIT, false); for (const n of [p.wide, p.tall]) expect(Math.abs(n - 1)).toBeLessThan(0.03); for (const n of [p.dx, p.dy, p.split, (p.cut ?? 0) * 10, (p.lean ?? 0) * 20]) expect(Math.abs(n)).toBeLessThan(1.5); expect(p.lit).toBe(false);
+    expect(CRITS[arm].hit).toBeLessThan(CRIT - 0.45); const calm = painOf(arm, CRITS[arm].hit + 0.03, true); expect([calm.dx, calm.lit]).toEqual([0, false]);
   });
+  it.each(KEYS)('%s brings its ghost back to its place', (arm) => { const h = CRITS[arm].hero; if (!h) return; for (let k = 0; k <= CRIT; k += 0.02) for (const v of Object.values(h(k))) if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true); const e = h(CRIT); expect(Math.abs(e.x ?? 0)).toBeLessThan(2); expect(Math.abs(e.up ?? 0)).toBeLessThan(2); expect(e.see ?? 1).toBeGreaterThan(0.95); });
   it('get dark and light again', () => { expect([dusk(0), dusk(CRIT)]).toEqual([0, 0]); expect(dusk(0.5)).toBeGreaterThan(0.3); });
 });

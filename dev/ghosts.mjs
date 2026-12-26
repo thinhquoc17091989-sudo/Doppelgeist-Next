@@ -13,8 +13,8 @@ import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
 import { commandsOf, usageOf } from './skills.mjs';
 import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, withWaiting, yieldTo } from './chat.mjs';
-import { countWork, earnWisdom, LED, saveGame } from './hunt.mjs';
-import { firstOf, pickFolder, startFirst } from './first.mjs';
+import { countWork, earnWisdom, LED, saveGame, sellGear, worthOf } from './hunt.mjs';
+import { askFolder, firstOf, makeFolder, newIn, pickFolder, placeForNew, startFirst } from './first.mjs';
 import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
 import { keepRule } from './rules.mjs';
 import { renameSession, withNames } from './names.mjs';
@@ -46,16 +46,24 @@ export function startPlace({ file, root = '', tools = [] } = {}) {
   return `/${PAGES[page]}${page === 'talk' && ids.length ? `?ids=${ids.join(',')}` : ''}`;
 }
 
-/** Every tool with its ghost. A new folder gets the first look nobody has, and keeps it. */
-export function ghosts({ file = FILE(), root = '', names, ...where } = {}) {
+/** Whether something was said in one of its sessions after that time. A session that is only closed also touches its file. */
+const workedSince = (t, at) => t.sessions.some((x) => (x.last || x.since) > at);
+/**
+ * Every tool with its ghost. A new folder gets the first look nobody has, and keeps it. A project the person added is there
+ * without a session too. A retired one is left out, unless `every` asks for it, and comes back when there is new work in it.
+ */
+export function ghosts({ file = FILE(), root = '', names, every = false, ...where } = {}) {
   yieldTo(runningSessions(where)); const s = readSettings(file), tools = toolsFrom(withNames(withChats(readSessions({ ...where, seen: s.seen })), names)), used = new Set(Object.values(s.tools).map((t) => t?.look)); let fresh = false;
+  for (const [key, m] of Object.entries(s.tools)) if (typeof m?.added === 'string' && !tools.some((t) => t.key === key)) tools.push({ key, folder: m.added, name: basename(m.added.replace(/\\/g, '/')) || m.added, sessions: [], needs: 0, state: 'rest' });
+  tools.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   const out = tools.map((t) => {
     let mine = plain(s.tools[t.key]);
     if (!LOOKS.includes(mine.look)) { const look = LOOKS.find((l) => !used.has(l)) ?? LOOKS[Object.keys(s.tools).length % LOOKS.length]; used.add(look); mine = s.tools[t.key] = { ...mine, look }; fresh = true; }
-    return { ...t, name: typeof mine.name === 'string' && mine.name ? mine.name : t.name, look: mine.look, hidden: mine.hidden === true, here: !!root && folderKey(root) === t.key };
+    if (mine.retired && workedSince(t, mine.retired)) { mine = s.tools[t.key] = { ...mine }; delete mine.retired; fresh = true; }
+    return { ...t, ...(mine.retired ? { retired: true } : {}), name: typeof mine.name === 'string' && mine.name ? mine.name : t.name, look: mine.look, hidden: mine.hidden === true, here: !!root && folderKey(root) === t.key };
   });
   if (fresh) try { save(s, file); } catch { /* a home that cannot be written: looks are given out again next time */ }
-  return out;
+  return every ? out : out.filter((t) => !t.retired);
 }
 
 /** Changes one ghost: its name, look, or whether it is on the track. Returns why not, or null. */
@@ -66,6 +74,18 @@ export function changeGhost(body, { file = FILE(), tools } = {}) {
   if (b.look !== undefined) { if (!LOOKS.includes(b.look)) return 'There is no such ghost.'; mine.look = b.look; }
   if (typeof b.hidden === 'boolean') mine.hidden = b.hidden;
   s.tools[t.key] = mine; save(s, file); return null;
+}
+/** Gives a folder its ghost, whether or not it has a session. One that was hidden or retired comes back. Returns { key, name } or { hint }. */
+export function addProject(folder, { file = FILE(), tools } = {}) {
+  const key = folderKey(folder), s = readSettings(file), there = tools.find((t) => t.key === key), mine = { ...plain(s.tools[key]), added: folder };
+  if (there && !there.hidden) return { hint: `${there.name} is there already.` };
+  delete mine.hidden; delete mine.retired; s.tools[key] = mine; save(s, file); return { key, name: mine.name || basename(folder) };
+}
+/** Takes a ghost off for good: a place in the Trophy Hall, and its gear for gold. The project itself is not touched. Returns why not, or null. */
+export function retire(key, { file = FILE(), tools, hunt, now = Date.now() } = {}) {
+  const t = tools.find((x) => x.key === key); if (!t) return 'That ghost is gone.'; if (t.sessions.some((x) => x.state !== 'needs' && x.state !== 'rest')) return `${t.name} is still working. Retire it when its session is done.`;
+  const s = readSettings(file), was = s.tools[key], mine = { ...plain(was), retired: now }; delete mine.added; delete mine.hidden; s.tools[key] = mine; save(s, file);
+  const hint = sellGear({ key, name: t.name, look: t.look }, { ...hunt, now }); if (hint) { s.tools[key] = was; save(s, file); } return hint;
 }
 /**
  * Keeps pictures for a session that is open in VS Code: only text can be pasted there together with them, so the
@@ -124,13 +144,13 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   const path = (req.url ?? '').split('?')[0]; if (path !== '/api/ghosts' && !path.startsWith('/api/ghosts/')) return false;
   const view = /^\/api\/ghosts\/view\/([\w-]{1,64})\/(.+)$/.exec(path);
   if (!ours(req, view && req.method === 'GET')) { send(403, { ok: false, hint: 'Only Doppelgeist’s own page can do this.' }); return true; }
-  const tools = ghosts({ ...options, root }); if (path === '/api/ghosts' && req.method === 'GET') { send(200, { ok: true, tools: withProjects(tools, options.backlog), looks: LOOKS }); return true; }
+  const every = ghosts({ ...options, root, every: true }), tools = every.filter((t) => !t.retired); if (path === '/api/ghosts' && req.method === 'GET') { send(200, { ok: true, tools: withProjects(tools, options.backlog), looks: LOOKS }); return true; }
   if (path === '/api/ghosts/start' && req.method === 'GET') { res.writeHead(302, { Location: startPlace({ file: options.file, root, tools }), 'Cache-Control': 'no-store' }); res.end(); return true; }
   if (view && req.method === 'GET') { // A mockup in the window
     const t = tools.find((x) => x.sessions.some((y) => y.id === view[1])); let v = null; try { v = t && viewFile(view[1], t.folder, decodeURIComponent(view[2]), options); } catch { /* not readable */ }
     if (v) { res.writeHead(200, v.headers); res.end(v.body); } else send(404, { ok: false, hint: 'That file is gone.' }); return true;
   }
-  if (path === '/api/ghosts/hunt' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams; send(200, { ok: true, ...countWork({ tools, home: options.home, me: (q.get('me') ?? '').slice(0, 40), rank: Number(q.get('rank')) || 0, after: q.has('after') ? Number(q.get('after')) || 0 : undefined, ...options.hunt }) }); return true; }
+  if (path === '/api/ghosts/hunt' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams; send(200, { ok: true, ...countWork({ tools: every, home: options.home, me: (q.get('me') ?? '').slice(0, 40), rank: Number(q.get('rank')) || 0, after: q.has('after') ? Number(q.get('after')) || 0 : undefined, ...options.hunt }) }); return true; }
   if (path === '/api/ghosts/first' && req.method === 'GET') { const id = new URL(req.url, 'http://x').searchParams.get('id'); send(200, { ok: true, ...firstOf({ ...options, root }), note: id ? chatOf(id).note : '' }); return true; }
   if (path === '/api/ghosts/maps' && req.method === 'GET') { // Every map, for the page of all of them; this project's too when it has no ghost
     const l = tools.filter((t) => !t.hidden).map((t) => ({ key: t.key, name: t.name, folder: t.folder })); if (!tools.some((t) => keyOf(t.folder) === keyOf(root))) l.push({ key: keyOf(root), name: basename(root), folder: root, own: true });
@@ -150,6 +170,12 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
   if (path === '/api/ghosts/hunt') { let hint; try { hint = saveGame(body.game, { me: String(body.me ?? '').slice(0, 40), force: body.force === true, ...options.hunt }); } catch (e) { hint = `The game could not be saved: ${e.message}`; } send(200, hint ? { ok: false, led: hint === LED, hint } : { ok: true }); return true; }
   if (path === '/api/ghosts/first/pick' || path === '/api/ghosts/first/start') { const r = path.endsWith('pick') ? await pickFolder(options.first) : startFirst(body, { ...options, root }); send(200, { ok: !r.hint, ...r }); return true; }
+  if (path === '/api/ghosts/add/where') { // Where new projects go, or another place for them
+    const at = () => placeForNew({ tools, root, ...options.first }); if (body.change === true) { const r = await askFolder({ ...options.first, any: true, start: at(), title: 'Choose where new projects go' }); if (r.hint) { send(200, { ok: false, ...r }); return true; } if (r.folder) newIn(r.folder); }
+    send(200, { ok: true, where: at() }); return true;
+  }
+  if (path === '/api/ghosts/add') { const at = placeForNew({ tools, root, ...options.first }); let r = body.name === undefined ? await askFolder({ ...options.first, start: at }) : makeFolder(body.name, at); if (r.folder) try { r = addProject(r.folder, { ...options, tools: ghosts({ ...options, root }) }); } catch (e) { r = { hint: `That could not be saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
+  if (path === '/api/ghosts/worth') { send(200, { ok: true, ...worthOf(String(body.key ?? ''), options.hunt) }); return true; }
   if (path === '/api/ghosts/pictures') { let r; try { r = savePictures(body.pictures, options.pictures); } catch (e) { r = { hint: `The picture could not be saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/review') { // Whether the result of a session works for you, the lines it changed, or a test of them
     const id = String(body.id ?? ''), t = tools.find((x) => x.sessions.some((y) => y.id === id)); if (!t) { send(200, { ok: false, hint: 'That session is gone.' }); return true; }
@@ -187,7 +213,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     if (t) try { url = await projectUrl(t.folder, { root }); } catch (e) { hint = `Its page could not be opened: ${e.message}`; } send(200, hint ? { ok: false, hint } : { ok: true, url }); return true;
   }
   const o = { ...options, tools }, act = {
-    '/api/ghosts/open': () => openOutput({ id: String(body.id ?? ''), file: String(body.file ?? '') }, o), '/api/ghosts/decide': () => decide(body), '/api/ghosts/mode': () => setMode(String(body.id ?? ''), body.mode, body), '/api/ghosts/stop': () => stop(String(body.id ?? '')), '/api/ghosts/place': () => keepPlace(body, { file: options.file, root }), '/api/ghosts/rename': () => renameSession(body, o), '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': async () => { const id = String(body.id ?? ''); return (isChat(id) ? await leave(id) : null) ?? jumpTo(id, o); } }[path];
+    '/api/ghosts/open': () => openOutput({ id: String(body.id ?? ''), file: String(body.file ?? '') }, o), '/api/ghosts/decide': () => decide(body), '/api/ghosts/mode': () => setMode(String(body.id ?? ''), body.mode, body), '/api/ghosts/stop': () => stop(String(body.id ?? '')), '/api/ghosts/place': () => keepPlace(body, { file: options.file, root }), '/api/ghosts/rename': () => renameSession(body, o), '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/retire': () => retire(String(body.key ?? ''), o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': async () => { const id = String(body.id ?? ''); return (isChat(id) ? await leave(id) : null) ?? jumpTo(id, o); } }[path];
   if (!act) { send(404, { ok: false }); return true; } let hint; try { hint = await act(); } catch (e) { hint = `That could not be saved: ${e.message}`; }
-  send(200, hint ? { ok: false, hint } : { ok: true, tools: !/(change|rest|rename)$/.test(path) ? undefined : withProjects(ghosts({ ...options, root }), options.backlog) }); return true;
+  send(200, hint ? { ok: false, hint } : { ok: true, tools: !/(change|rest|rename|retire)$/.test(path) ? undefined : withProjects(ghosts({ ...options, root }), options.backlog) }); return true;
 }

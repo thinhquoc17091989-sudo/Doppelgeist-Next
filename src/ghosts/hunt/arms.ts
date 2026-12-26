@@ -1,25 +1,9 @@
-/** The nine weapons of the classes, each drawn in six tiers and with an attack of its own. */
+/** The weapons of the Fighter, the Ranger and the Mage, each drawn in six tiers and with an attack of its own; those of the other classes are in arms-new.ts. */
 import { ell, INKLINE, type Brush, type Ctx, type P } from './brush';
+import { NEW_ARM } from './arms-new';
 import type { ArmKey } from './classes';
+import { along, burst, clamp, cut, dot, ease, flame, gem, haft, mirror, skull, STUFF, tint, type Stuff } from './stuff';
 
-const clamp = (n: number): number => Math.max(0, Math.min(1, n)), ease = (n: number): number => { const p = clamp(n); return p * p * (3 - 2 * p); };
-/** Runs through points in time: [seconds, value]. */
-const along = (t: number, ...k: [number, number][]): number => { if (t <= k[0]![0]) return k[0]![1]; for (let i = 1; i < k.length; i++) if (t <= k[i]![0]) return k[i - 1]![1] + (k[i]![1] - k[i - 1]![1]) * ease((t - k[i - 1]![0]) / (k[i]![0] - k[i - 1]![0])); return k.at(-1)![1]; };
-
-/** The stuff each tier is made of: wood, steel, gold, ice, fire, souls. `s` are its sparks. */
-type Stuff = { m: string; d: string; l: string; g: string; h: string; k: string; s: [string, string] };
-const STUFF: Stuff[] = [
-  { m: '#a9743a', d: '#75502c', l: '#dcae74', g: '#8f9ab0', h: '#6b4425', k: '#a57a4c', s: ['#e0b070', '#a9743a'] },
-  { m: '#cfd8ea', d: '#97a3bd', l: '#ffffff', g: '#f2bb35', h: '#6b4425', k: '#b98f55', s: ['#bcd4ff', '#dfe6f5'] },
-  { m: '#f2bb35', d: '#b8860f', l: '#fff3c4', g: '#3f6fc4', h: '#2f3f7a', k: '#6f8fe0', s: ['#ffd36b', '#ffb02e'] },
-  { m: '#8fe0ff', d: '#3f9cc8', l: '#ffffff', g: '#6f5a9a', h: '#4f4480', k: '#a996d8', s: ['#bdf3ff', '#55b4dd'] },
-  { m: '#ff7a2a', d: '#c2331a', l: '#ffe680', g: '#8f2430', h: '#4a1f22', k: '#a8503a', s: ['#ffb02e', '#ff5a2a'] },
-  { m: '#c99bff', d: '#7a4fc0', l: '#ffffff', g: '#ece8f4', h: '#3a2f55', k: '#7a6aa8', s: ['#d9c4ff', '#8a5fd0'] }];
-const haft = (b: Brush, from: P, to: P, s: Stuff): void => { b.line(from, to, 2.3, INKLINE); b.line(from, to, 1.5, s.h); b.line([from[0] - 0.4, from[1]], [to[0] - 0.4, to[1]], 0.34, s.k); };
-const skull = (b: Brush, x: number, y: number, r: number): void => { b.ball(x, y, r, r, '#b9b2cc', '#ece8f4', '#fff'); for (const d of [-1, 1]) { b.box(x + d * r * 0.42 - r * 0.24, y - r * 0.1, r * 0.48, r * 0.5, INKLINE); b.box(x + d * r * 0.42 - 0.17, y, 0.34, 0.34, '#c99bff'); } b.box(x - r * 0.4, y + r * 0.7, r * 0.8, 0.34, INKLINE); };
-const flame = (b: Brush, x: number, y: number, h: number): void => { b.shape([[x - h * 0.34, y], [x - h * 0.3, y - h * 0.45], [x - h * 0.05, y - h * 0.6], [x + h * 0.1, y - h], [x + h * 0.36, y - h * 0.4], [x + h * 0.32, y]], '#ff5a2a'); b.poly([[x - h * 0.16, y], [x, y - h * 0.5], [x + h * 0.18, y]], '#ffe680'); };
-const gem = (b: Brush, x: number, y: number, r: number, c: string, l = '#fff'): void => { b.shape([[x, y - r * 1.5], [x + r, y], [x, y + r * 1.5], [x - r, y]], c); b.line([x - r * 0.3, y - r * 0.6], [x - r * 0.3, y + r * 0.2], 0.34, l); };
-const mirror = (f: (x: (n: number) => number, d: number) => void, at: number): void => { for (const d of [-1, 1]) f((n) => at + d * n, d); };
 
 // ---- swords, and their shields ----
 const BLADES: [P[], P[]][] = [
@@ -133,21 +117,20 @@ function sphere(b: Brush, n: number, t: number, clock: number): void {
 }
 
 // ---- how they attack ----
-/** `far` runs from where the ghost stands (0) to right before the monster (1); `up` is pixels off the ground; `turn` is the weapon's. */
-export type Pose = { far: number; up: number; turn: number };
+/** `far` runs from where the ghost stands (0) to right before the monster (1); `up` is pixels off the ground; `turn` is the weapon's, `left` that of one in the left hand. */
+export type Pose = { far: number; up: number; turn: number; left?: number };
 /** `hits` are the moments it strikes, in seconds. `miss` leaves out what flies off a monster that is hit. */
-export type Arm = { time: number; hits: number[]; pose: (t: number) => Pose; draw: (b: Brush, tier: number, t: number, clock: number) => void; behind?: (b: Brush, tier: number) => void; fx: (g: Ctx, t: number, from: P, to: P, tier: number, miss: boolean, clock: number) => void };
+export type Arm = { time: number; hits: number[]; pose: (t: number) => Pose; draw: (b: Brush, tier: number, t: number, clock: number) => void; behind?: (b: Brush, tier: number) => void;
+  /** A second weapon in the left hand; what is drawn over the finished picture, without an outline; where its hands are, when not at the weapon's; after how many seconds what never rests begins again; whether it needs more room to swing. */
+  left?: (b: Brush, tier: number) => void; after?: (b: Brush, tier: number, t: number, clock: number) => void; hands?: P[]; loop?: number; wide?: boolean;
+  fx: (g: Ctx, t: number, from: P, to: P, tier: number, miss: boolean, clock: number) => void };
 const still = (): Pose => ({ far: 0, up: 0, turn: 0 });
-const dot = (g: Ctx, x: number, y: number, s: number, c: string): void => { g.fillStyle = c; g.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), s, s); };
-const burst = (g: Ctx, [x, y]: P, t: number, cs: string[], n: number, far: number, miss: boolean): void => { if (miss || t < 0 || t > 0.4) return; const q = t / 0.4; for (let k = 0; k < n; k++) { const a = (k * 2 * Math.PI) / n + 0.3, r = 8 + far * q * (k % 3 ? 1 : 0.6); dot(g, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, q < 0.5 ? 5 : 3, cs[k % cs.length]!); } };
-const cut = (g: Ctx, [x, y]: P, t: number, r: number, from: number, to: number, c: string): void => { if (t < 0 || t > 0.28) return; const q = clamp(t / 0.14); g.globalAlpha = t > 0.14 ? 1 - (t - 0.14) / 0.14 : 1; for (let k = 0; k <= 34 * q; k++) { const p = k / 34, a = from + (to - from) * p, w = Math.sin(p * Math.PI) * 9 + 2; for (let j = 0; j < w; j += 3) dot(g, x + Math.cos(a) * (r - j), y + Math.sin(a) * (r - j), 4, j < 4 ? '#fff' : c); } g.globalAlpha = 1; };
 /** An arrow from the bow to the monster, for `time` seconds. */
 const fly = (g: Ctx, t: number, time: number, from: P, to: P, rise: number, long: number, tier: number, trail: boolean): void => {
   if (t < 0 || t > time) return; const s = STUFF[tier]!, at = (q: number): P => [from[0] + (to[0] - from[0]) * q, from[1] + (to[1] - from[1]) * q - Math.sin(q * Math.PI) * rise], q = t / time, p = at(q), n = at(q + 0.03), a = Math.atan2(n[1] - p[1], n[0] - p[0] || 1);
   if (trail || tier > 2) for (let k = 1; k < 16; k++) { const b = at(Math.max(0, q - k * 0.025)); g.globalAlpha = 1 - k / 16; dot(g, b[0], b[1], 4, s.s[k % 2]!); } g.globalAlpha = 1;
   for (let k = 0; k < long; k += 2) dot(g, p[0] - Math.cos(a) * k, p[1] - Math.sin(a) * k, 3, k < 5 ? s.l : k > long - 8 ? s.g : tier > 2 ? s.m : '#8a5a30');
 };
-export const tint = (n: number): [string, string] => STUFF[n]!.s;
 export const ARM: Record<ArmKey, Arm> = {
   sword: { time: 1.3, hits: [0.5], draw: (b, n) => sword(b, n), behind: (b, n) => shield(b, n),
     pose: (t) => ({ far: along(t, [0.1, 0], [0.42, 1], [0.75, 1], [1.2, 0]), up: 0, turn: along(t, [0, 0], [0.3, -1.1], [0.42, -1.1], [0.54, 1.5], [0.8, 1.3], [1.1, 0]) }),
@@ -155,7 +138,7 @@ export const ARM: Record<ArmKey, Arm> = {
   axe: { time: 1.6, hits: [0.72], draw: (b, n) => axe(b, n),
     pose: (t) => ({ far: along(t, [0.2, 0], [0.7, 1], [1.05, 1], [1.5, 0]), up: t < 0.2 || t > 0.7 ? 0 : Math.sin(((t - 0.2) / 0.5) * Math.PI) * 74, turn: along(t, [0, 0], [0.22, -1.2], [0.6, -1.5], [0.72, 1.7], [1.1, 1.6], [1.45, 0]) }),
     fx: (g, t, _f, to, n, miss) => { cut(g, [to[0] - 34, to[1] - 10], t - 0.62, 62, -2.2, 0.9, tint(n)[0]); burst(g, to, t - 0.72, ['#fff', ...tint(n)], 18, 60, miss); if (t > 0.72 && t < 1.1) for (let k = 0; k < 14; k++) dot(g, to[0] - 40 + k * 6, to[1] + 62 + ((k * 7) % 5) - (k % 3) * 40 * Math.sin(((t - 0.72) / 0.38) * Math.PI) * 0.4, 5, k % 2 ? '#a9825c' : '#6a4f38'); } },
-  hammer: { time: 1.7, hits: [0.95], draw: (b, n) => hammer(b, n),
+  hammer: { time: 1.7, hits: [0.95], wide: true, draw: (b, n) => hammer(b, n),
     pose: (t) => ({ far: along(t, [0.1, 0], [0.8, 1], [1.2, 1], [1.6, 0]), up: t > 0.75 && t < 0.95 ? Math.sin(((t - 0.75) / 0.2) * Math.PI) * 26 : 0, turn: t < 0.8 ? ease(t / 0.8) * Math.PI * 4 - 0.6 * ease(t / 0.8) : along(t, [0.8, -0.6], [0.95, 1.6], [1.25, 1.5], [1.6, 0]) }),
     fx: (g, t, _f, to, n, miss) => { const q = (t - 0.95) / 0.5; if (q > 0 && q < 1) { g.globalAlpha = 1 - q; for (let k = 0; k < 28; k++) { const a = (k * Math.PI) / 14; dot(g, to[0] + Math.cos(a) * (16 + q * 70), to[1] + 64 + Math.sin(a) * (4 + q * 15), 5, k % 2 ? '#fff' : tint(n)[0]); } g.globalAlpha = 1; } burst(g, to, t - 0.95, ['#fff', ...tint(n)], 14, 50, miss); } },
   short: { time: 1.3, hits: [0.5, 0.82], pose: still, draw: (b, n, t) => bow(b, n, 6.6, t <= 0 ? 0 : t < 0.28 ? 3.4 * ease(t / 0.24) : t < 0.36 ? 0 : t < 0.6 ? 3.4 * ease((t - 0.36) / 0.2) : 0, false),
@@ -173,6 +156,7 @@ export const ARM: Record<ArmKey, Arm> = {
       if (t > 0.35 && t < 1.25) { g.globalAlpha = clamp((t - 0.35) * 4) * clamp((1.25 - t) * 5); for (const [a, c, r] of [[-26, 4, 14], [-8, -4, 19], [14, 0, 17], [30, 6, 12], [2, 8, 20]] as [number, number, number][]) ell(g, to[0] + a, sky + c, r * 1.3, r * 0.7, a % 4 ? '#4a4566' : '#5f5a80'); g.globalAlpha = 1; }
       if (t > 0.85 && t < 1.12 && Math.floor(clock * 22) % 3) { const pts: P[] = [[to[0], sky + 12]]; for (let k = 1; k <= 7; k++) pts.push([to[0] + (k < 7 ? ((k * 37 + Math.floor(clock * 22) * 13) % 34) - 17 : 0), sky + 12 + (k / 7) * drop]); for (const [w, c] of [[11, a2], [7, a1], [3, '#fff']] as [number, string][]) pts.slice(1).forEach(([a, c2], i) => { const [p, q] = pts[i]!; for (let s = 0; s <= 1; s += 0.08) dot(g, p + (a - p) * s, q + (c2 - q) * s, w, c); }); }
       burst(g, [to[0], to[1] + 8], t - 0.87, ['#fff', a1, a2], 18, 60, miss); } },
-  sphere: { time: 1.6, hits: [0.62, 0.82, 1.02], draw: (b, n, t, clock) => sphere(b, n, t, clock), pose: (t) => ({ far: 0, up: along(t, [0, 0], [0.4, 8], [1.1, 8], [1.4, 0]), turn: 0 }),
+  sphere: { time: 1.6, hits: [0.62, 0.82, 1.02], hands: [], loop: 6.25, draw: (b, n, t, clock) => sphere(b, n, t, clock), pose: (t) => ({ far: 0, up: along(t, [0, 0], [0.4, 8], [1.1, 8], [1.4, 0]), turn: 0 }),
     fx: (g, t, from, to, n, miss) => { if (t < 0.5) return; const [a1, a2] = tint(n); if (t < 1.15) { const x = from[0] + 12, y = from[1] - 34, m = 60, wide = 1 - Math.abs(t - 0.82) / 0.42, reach = clamp((t - 0.5) / 0.12); for (const [w, c] of [[13, a2], [8, a1], [3, '#fff']] as [number, string][]) for (let k = 0; k <= m * reach; k++) { const q = k / m; dot(g, x + (to[0] - x) * q, y + (to[1] - y) * q + Math.sin(q * 20 - t * 40) * 3, Math.max(2, w * (0.4 + 0.6 * wide)), c); } } for (const h of [0.62, 0.82, 1.02]) burst(g, to, t - h, ['#fff', a1], 10, 34, miss); } },
+  ...NEW_ARM,
 };

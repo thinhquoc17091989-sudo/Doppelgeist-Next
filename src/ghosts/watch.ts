@@ -11,6 +11,7 @@ import { pen } from './rename';
 import { reviews, toOpen, type Lines, type Review } from './review';
 import { portrait } from './sprite';
 import { words } from './words';
+import { levelOf } from './hunt/rules';
 
 type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]>; reviews?: Record<string, Review | null> };
 let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string, Chat> = {}, outputs: Record<string, Output[]> = {}, reviewed: Record<string, Review | null> = {}, note = '', loaded = false;
@@ -108,17 +109,51 @@ function column(id: string): HTMLElement {
   if (s.question && !s.chat) list.append(el('div', 'ask', el('b', '', 'It asks you'), el('p', '', s.question.text), el('ul', '', ...s.question.options.map((o) => el('li', '', o)))));
 out.append(list); return out;
 }
-/** The open menu: the sessions of one tool, or every session, to put in the place of `swap`. */
-let menu: { key?: string; swap?: string } | null = null;
+/** The open menu: the sessions of one tool, or every session, to put in the place of `swap`; `add` is the one for new and hidden ghosts, `retire` the last question before one goes. */
+let menu: { key?: string; swap?: string; add?: boolean; retire?: { gold: number; xp: number } } | null = null;
+const opens = (): string => (menu?.add ? 'add project' : menu?.key ? `tool ${menu.key}` : `change ${menu?.swap}`);
+/** Says for a moment what was done. */
+function tell(text: string): void { told = text; draw(); window.setTimeout(() => { if (told === text) { told = ''; draw(); } }, 7000); }
+/** Makes the folder of a new project, or without a name lets the person choose one in the computer's own window. It opens with its first message. */
+async function addProject(name?: string): Promise<void> {
+  if (adding) return; adding = true; if (name === undefined) menu = null; draw(); const a = await ask('add', { name }, name === undefined ? 'Choose the folder of your project in the window that opened…' : ''); adding = false; if (a.ok && name !== undefined) { menu = null; typed = ''; } await load(); if (!a.ok || !a.key) { draw(); return; }
+  const id = NEW + a.key, ids = watched(), t = tools.find((x) => x.key === a.key); if (!t?.sessions.length && !ids.includes(id) && ids.length < MOST) change([...ids, id], id); tell(`${a.name} is here.`);
+}
+let adding = false, typed = '', where = '';
+/** Where new projects go; `change` lets the person choose another place. */
+async function place(change = false): Promise<void> { if (adding) return; adding = change; const a = await ask('add/where', { change }, change ? 'Choose where new projects go in the window that opened…' : ''); adding = false; if (a.ok) where = a.where ?? ''; draw(); }
+/** Hides or retires a ghost, and takes its sessions out of this window. */
+async function part(t: Tool, path: string, body: object, text: string): Promise<void> {
+  const own = new Set([NEW + t.key, ...t.sessions.map((s) => s.id)]); if (!(await ask(path, { key: t.key, ...body })).ok) return;
+  menu = null; tools = tools.filter((x) => x.key !== t.key); change(watched().filter((x) => !own.has(x))); tell(text);
+}
+/** Under the sessions of a ghost: taking it off the bar, for now or for good. */
+function goodbye(t: Tool): HTMLElement[] {
+  const b = (text: string, k: string, f: () => void, cls = ''): HTMLButtonElement => { const x = button(text, f, cls); x.dataset.k = `${k} ${t.key}`; return x; };
+  if (!menu?.retire) {
+    const busy = t.sessions.some((s) => runs(s.state)), r = b('Retire…', 'retire', () => { void ask('worth', { key: t.key }).then((a) => { if (a.ok && menu?.key === t.key) { menu = { key: t.key, retire: { gold: a.gold ?? 0, xp: a.xp ?? 0 } }; draw(); } }); }); r.disabled = busy; if (busy) r.title = 'It is still working';
+    return [el('div', 'more part', b('Hide', 'hide', () => void part(t, 'change', { hidden: true }, `${t.name} is hidden. “Add” shows it again.`)), r)];
+  }
+  const { gold, xp } = menu.retire;
+  return [el('h2', '', `Retire ${t.name}?`), el('ul', 'facts', el('li', '', `It gets a place in the Trophy Hall, at level ${levelOf(xp).level}.`), ...(gold ? [el('li', '', `Its gear is sold for ${gold.toLocaleString('en-US')} gold, half of what it cost.`)] : []), el('li', '', 'Your project and its chats stay as they are.'), el('li', '', 'Work in it again and it comes back with its level.')),
+    el('div', 'more', b('Retire it', 'sure', () => void part(t, 'retire', {}, `${t.name} is in the Trophy Hall now.`), 'main'), b('Keep it', 'keep', () => { menu = { key: t.key }; draw(); }))];
+}
+/** New projects, and the ghosts that are hidden. */
+function newcomers(): HTMLElement[] {
+  const pick = button('Choose a folder…', () => void addProject()), hid = tools.filter((t) => t.hidden); pick.dataset.k = 'folder';
+  const name = el('input') as HTMLInputElement, make = el('button', 'main', 'Create') as HTMLButtonElement, other = button('Change…', () => void place(true), 'link'), form = el('form', 'new', name, make) as HTMLFormElement; other.dataset.k = 'where';
+  name.value = typed; name.placeholder = 'Name'; name.ariaLabel = 'Name of the new project'; name.maxLength = 80; name.dataset.k = 'name'; name.oninput = () => { typed = name.value; }; form.onsubmit = (e) => { e.preventDefault(); void addProject(name.value); };
+  return [el('h2', '', 'New project'), form, el('p', 'hint', where ? `Makes a folder in ${where} ` : 'Makes a folder for it ', other), el('h2', '', 'A folder you already have'), el('div', 'more', pick), ...(hid.length ? [el('h2', '', 'Hidden')] : []), ...hid.map((t) => { const b = button('', () => { void ask('change', { key: t.key, hidden: false }).then((a) => { if (a.ok) tell(`${t.name} is back.`); }); }, 'row'); b.dataset.k = `back ${t.key}`; b.title = t.folder; b.append(portrait(t.look, 'rest'), el('b', '', t.name), el('span', '', 'Show again')); return b; })];
+}
 const unfolded = new Set<string>(), visible = (): Tool[] => tools.filter((t) => !t.hidden);
-function toggle(m: { key?: string; swap?: string }): void { menu = menu && menu.key === m.key && menu.swap === m.swap ? null : m; draw(); }
+function toggle(m: { key?: string; swap?: string }): void { menu = menu && !menu.add && menu.key === m.key && menu.swap === m.swap ? null : m; draw(); }
 function choose(id: string): void {
   const ids = watched(), old = menu?.swap; if (!old && ids.includes(id)) { if (inView().includes(id)) change(ids.filter((x) => x !== id)); else { menu = null; change(ids, id); } return; }
   const next = old ? ids.map((x) => (x === old ? id : x)) : [...ids, id]; if (old || next.length % SIDE === 0) menu = null; change(next, id);
 }
 /** One tool's sessions: the open ones, the closed ones on request, and a new one. */
 function sessionsOf(t: Tool, ids: string[]): HTMLElement[] {
-  const swap = !!menu?.swap, full = !swap && ids.length >= MOST, closed = t.sessions.filter((s) => !s.live && !ids.includes(s.id)), open = unfolded.has(t.key), out = [el('h2', '', t.name)];
+  const swap = !!menu?.swap, full = !swap && ids.length >= MOST, closed = t.sessions.filter((s) => !s.live && !ids.includes(s.id)), open = unfolded.has(t.key), out = [el('h2', '', t.name)]; if (!t.sessions.length) out.push(el('p', 'hint', 'No session yet.'));
   for (const s of t.sessions.filter((x) => x.live || open || ids.includes(x.id))) {
     const on = ids.includes(s.id), b = button('', () => choose(s.id), `row ${s.state}`); b.dataset.k = `row ${s.id}`; b.setAttribute('aria-pressed', String(on)); b.disabled = swap ? on : full && !on;
     b.append(portrait(t.look, s.state), el('b', '', s.title, el('span', '', line(s)))); if (on) b.append(el('span', '', inView().includes(s.id) ? 'in view' : `page ${pageOf(ids, s.id) + 1}`)); out.push(b);
@@ -142,18 +177,19 @@ function again(at: HTMLElement, is: unknown, build: () => Node[]): void {
 }
 function drawChoice(ids: string[], minute: number): void {
   const l = visible().map((t) => ({ t, open: t.sessions.filter((s) => s.live).length, busy: t.sessions.filter((s) => runs(s.state)).length })).sort((a, b) => Number(b.open > 0) - Number(a.open > 0));
-  again($('tools'), [l.map(({ t, open, busy }) => [t.key, t.name, t.look, t.state, t.needs, open, busy]), menu], () => l.map(({ t, open, busy }) => {
+  const hid = tools.filter((t) => t.hidden).length, plus = (): HTMLElement => { const b = button('', () => { menu = menu?.add ? null : { add: true }; draw(); if (menu) { document.querySelector<HTMLElement>('#menu input')?.focus(); void place(); } }, 'plus'); b.dataset.k = 'add project'; b.title = 'Add a project, or show a hidden ghost'; b.disabled = adding; b.setAttribute('aria-expanded', String(!!menu?.add)); b.append('+ Add'); if (hid) b.append(el('i', '', `${hid} hidden`)); return b; };
+  again($('tools'), [l.map(({ t, open, busy }) => [t.key, t.name, t.look, t.state, t.needs, open, busy]), menu, hid, loaded, adding], () => [...l.map(({ t, open, busy }) => {
     const b = button('', () => toggle({ key: t.key })); b.dataset.k = `tool ${t.key}`; b.title = t.folder; b.setAttribute('aria-expanded', String(menu?.key === t.key)); b.append(portrait(t.look, t.state), t.name); if (t.needs) b.append(el('i', 'hot', `${t.needs} ${t.needs === 1 ? 'needs' : 'need'} you`)); else if (busy) b.append(el('i', '', `${busy} running`)); else if (open) b.append(el('i', '', `${open} open`)); return b;
-  }));
-  const m = $('menu'), from = menu && (menu.key ? visible().filter((t) => t.key === menu!.key) : visible()); m.hidden = !from?.length; if (m.hidden) { drawn.delete(m); return; }
-  again(m, [menu, ids, page, from, [...unfolded], minute], () => [...(menu!.key && ids.length >= MOST ? [el('p', 'hint', `${MOST} are open. Click one that is in view to take it out, or use Change on a column.`)] : []), ...from!.flatMap((t) => sessionsOf(t, ids))]);
-  const by = [...document.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === (menu!.key ? `tool ${menu!.key}` : `change ${menu!.swap}`))?.getBoundingClientRect(); if (!by) return;
-  m.style.top = `${by.bottom + 6}px`; m.style.left = `${Math.max(8, Math.min(menu!.key ? by.left : by.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`; m.style.maxHeight = `${innerHeight - by.bottom - 20}px`;
+  }), ...(loaded ? [plus()] : [])]);
+  const m = $('menu'), from = menu && (menu.key ? visible().filter((t) => t.key === menu!.key) : visible()); m.hidden = !menu?.add && !from?.length; if (m.hidden) { drawn.delete(m); return; }
+  again(m, [menu, ids, page, menu!.add ? [where, tools.filter((t) => t.hidden).map((t) => [t.key, t.name])] : from, [...unfolded], menu!.add ? 0 : minute], () => (menu!.add ? newcomers() : menu!.retire ? goodbye(from![0]!) : [...(menu!.key && ids.length >= MOST ? [el('p', 'hint', `${MOST} are open. Click one that is in view to take it out, or use Change on a column.`)] : []), ...from!.flatMap((t) => [...sessionsOf(t, ids), ...(menu!.key ? goodbye(t) : [])])]));
+  const by = [...document.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === opens())?.getBoundingClientRect(); if (!by) return;
+  m.style.top = `${by.bottom + 6}px`; m.style.left = `${Math.max(8, Math.min(menu!.key || menu!.add ? by.left : by.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`; m.style.maxHeight = `${innerHeight - by.bottom - 20}px`;
 }
 document.addEventListener('click', (e) => { const t = e.target as HTMLElement; if (menu && t.isConnected && !t.closest('#menu, #tools, [data-k^="change "]')) { menu = null; draw(); } });
-document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !menu) return; const k = menu.key ? `tool ${menu.key}` : `change ${menu.swap}`; menu = null; draw(); [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus(); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !menu) return; const k = opens(); menu = null; draw(); [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus(); });
 window.addEventListener('resize', () => { if (menu) { menu = null; draw(); } });
-const free = (): HTMLElement => el('section', 'col add', loaded && !tools.length ? emptyStart('Your chats with Claude appear here.') : el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'All your ghosts are hidden. Show one again under All ghosts.'));
+const free = (): HTMLElement => el('section', 'col add', loaded && !tools.length ? emptyStart('Your chats with Claude appear here.') : el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'All your ghosts are hidden. “Add” above shows one again.'));
 
 const shown = new Map<string, string>(), ends = new Map<string, number>();
 function draw(): void {

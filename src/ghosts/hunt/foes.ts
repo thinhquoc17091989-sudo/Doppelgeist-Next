@@ -4,6 +4,7 @@
  */
 import { brush, INKLINE, outline, type Brush, type P } from './brush';
 import { MORE } from './foes-more';
+import { NEWER } from './foes-new';
 
 const DRAW: ((b: Brush, f: number) => void)[] = [
   // Slime
@@ -116,16 +117,24 @@ const DRAW: ((b: Brush, f: number) => void)[] = [
     for (const [a, c] of [[17.5, 15], [19, 19.5], [24, 18], [29, 19.5], [33.5, 23]] as P[]) b.poly([[a - 1.4, c + 1], [a + 0.6, c - 2.2], [a + 1.6, c + 1]], '#ffb02e');
     b.grain(16, 20, 20, 18, 46, '#a82c33');
   },
-  ...MORE,
+  ...MORE, ...NEWER,
 ];
+/** The Dune Stinger, and its body alone while its tail stabs. */
+export const STINGER = 22, BARE = DRAW.length - 1;
 
 const cache = new Map<string, HTMLCanvasElement>();
 /** One frame of a monster at `s` pixels a cell, with a two pixel dark line round it. Draw it at its own size. */
 export function monster(kind: number, f: number, s: number): HTMLCanvasElement {
   const key = `${kind}-${f}-${s}`, old = cache.get(key); if (old) return old;
-  const c = document.createElement('canvas'), w = 48 * s, h = 43 * s; c.width = w; c.height = h;
+  const c = document.createElement('canvas'), w = 48 * s, more = kind >= 18 ? 2 : 0, h = (43 + more) * s; c.width = w; c.height = h;
   const x = c.getContext('2d', { willReadFrequently: true })!;
-  x.translate(3 * s, s); DRAW[kind]!(brush(x, s), f); x.resetTransform();
+  x.translate(3 * s, (1 + more) * s); DRAW[kind]!(brush(x, s), f); x.resetTransform();
   outline(x, w, h);
   cache.set(key, c); return c;
+}
+const painted = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>();
+/** The same with its colours turned, for when a monster comes again. */
+export function turned(img: HTMLCanvasElement, hue: number): HTMLCanvasElement {
+  if (!hue) return img; const all = painted.get(img) ?? new Map<number, HTMLCanvasElement>(), old = all.get(hue); painted.set(img, all); if (old) return old;
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.filter = `hue-rotate(${hue}deg)`; x.drawImage(img, 0, 0); all.set(hue, c); return c;
 }

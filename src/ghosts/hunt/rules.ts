@@ -17,9 +17,9 @@ export const bounty = (hp: number): number => Math.round(hp ** 0.62);
 export const HITS = 4, goldFor = (damage: number, hp: number): number => (HITS * bounty(hp) * damage) / hp;
 export type Slot = 'w' | 'h' | 'a';
 export const SLOTS: [Slot, string, string[], number[]][] = [
-  ['w', 'Weapon', ['Splinterfang', 'Moonsteel Edge', 'Stackbreaker', 'Rimewhisper', 'Phoenix Brand', 'Soul Harvester'], [20, 120, 700, 4000, 25000, 160000]],
-  ['h', 'Hat', ['Crimson Scout Cap', 'Ironhorn Helm', 'Starweaver Hat', 'Sovereign Crown', 'Dawnfire Halo'], [30, 180, 1100, 6500, 40000]],
-  ['a', 'Armor', ["Tanner's Jerkin", 'Linkguard Mail', 'Bastion Plate', 'Wyrmscale Aegis', 'Nebula Mantle'], [40, 240, 1500, 9000, 55000]],
+  ['w', 'Weapon', ['Splinterfang', 'Moonsteel Edge', 'Stackbreaker', 'Rimewhisper', 'Phoenix Brand', 'Soul Harvester'], [20, 120, 700, 6000, 60000, 600000]],
+  ['h', 'Hat', ['Crimson Scout Cap', 'Ironhorn Helm', 'Starweaver Hat', 'Sovereign Crown', 'Dawnfire Halo'], [30, 180, 1100, 12000, 150000]],
+  ['a', 'Armor', ["Tanner's Jerkin", 'Linkguard Mail', 'Bastion Plate', 'Wyrmscale Aegis', 'Nebula Mantle'], [40, 240, 1500, 16000, 200000]],
 ];
 export const trainCost = (level: number): number => 100 * 3 ** level;
 
@@ -28,7 +28,7 @@ export const trainCost = (level: number): number => 100 * 3 ** level;
  * as far as the level allows. Both multiply damage.
  */
 export const FORGE_GAIN = 1.3, LEVEL_GAIN = 0.05;
-export const forgeCost = (forge: number): number => Math.round(500 * 1.6 ** forge);
+export const forgeCost = (forge: number): number => Math.round(500 * 1.8 ** forge);
 /** How far a weapon can be forged: a step for every two levels, so that work sets the pace and not the gold. */
 export const forgeMost = (level: number): number => 1 + Math.floor(level / 2);
 /** A ghost may forge once it owns a weapon and its level allows no better one. `owned` is its best tier. */
@@ -48,23 +48,28 @@ export function levelOf(total: number): { level: number; xp: number; next: numbe
   return { level, xp, next: needs(level) };
 }
 
-// Name and armor class. Each has a picture of its own, in the same order (foes.ts, foes-more.ts)
-const LADDER: [string, number][] = [['Dust Slime', 8], ['Gloom Bat', 8], ['Sporecap', 9], ['Bone Rattler', 10], ['Moss Golem', 10], ['Cinder Drake', 11],
-  ['Crystal Crab', 11], ['Dusk Eye', 12], ['Thorn Snapper', 12], ['Grave Warden', 13], ['Rune Totem', 13], ['Frost Wyrm', 14],
-  ['Void Jelly', 14], ['Night Stalker', 15], ['Plague Crown', 16], ['Ashen Lich', 16], ['Obsidian Titan', 17], ['Eclipse Dragon', 17]];
+// Name, armor class, and its picture: those of foes.ts, foes-more.ts and foes-new.ts in a row. Quests and trophies keep the number of the picture, so it never changes
+const LADDER: [string, number, number][] = [
+  ['Dust Slime', 8, 0], ['Gloom Bat', 8, 1], ['Sporecap', 9, 2], ['Bone Rattler', 10, 3], ['Moss Golem', 10, 4], ['Cinder Drake', 11, 5],
+  ['Crystal Crab', 11, 6], ['Dusk Eye', 12, 7], ['Thorn Snapper', 12, 8], ['Grave Warden', 13, 9], ['Rune Totem', 13, 10], ['Frost Wyrm', 14, 11],
+  ['Void Jelly', 14, 12], ['Night Stalker', 15, 13], ['Coin Mimic', 15, 18], ['Plague Crown', 15, 14], ['Storm Harpy', 15, 19], ['Deep Kraken', 16, 20],
+  ['Ashen Lich', 16, 15], ['Iron Scarab', 16, 21], ['Dune Stinger', 16, 22], ['Magma Toad', 16, 23], ['Obsidian Titan', 16, 16], ['Gear Colossus', 17, 24],
+  ['Moon Moth', 17, 25], ['Weeping Banshee', 17, 26], ['Elder Treant', 17, 27], ['Glitch Sprite', 17, 28], ['Storm Cyclops', 17, 29], ['Eclipse Dragon', 17, 17],
+];
 export const MONSTERS = LADDER.length;
 /** How far the colours turn each time the monsters come again, so that a second Dust Slime is another one. */
 const HUE = 75;
+export const STEEP = 18;
 export type Foe = { name: string; art: number; ac: number; hue: number; boss: boolean; hp: number };
 /** No monster is harder to hit than this, so the die always matters. */
 export const AC_MOST = 18;
 /**
  * Monster m, counted from 0. After the last they come again, harder. Every sixth is a boss. Health climbs
- * steeply over the first round and gently after it, so that forging and levels can keep up for good.
+ * steeply up to the third boss and gently after it, so that forging and levels can keep up for good.
  */
 export function foeAt(m: number): Foe {
-  const art = m % LADDER.length, [name, ac] = LADDER[art]!, round = Math.floor(m / LADDER.length), boss = m % 6 === 5;
-  const steep = Math.min(m, LADDER.length), hp = Math.round(25 * 1.42 ** steep * 1.15 ** (m - steep) * (boss ? 1.5 : 1));
+  const [name, ac, art] = LADDER[m % LADDER.length]!, round = Math.floor(m / LADDER.length), boss = m % 6 === 5;
+  const steep = Math.min(m, STEEP), hp = Math.round(60 * 1.42 ** steep * 1.07 ** (m - steep) * (boss ? 1.8 : 1));
   return { name: name + (round ? ` +${round}` : ''), art, hue: (round * HUE) % 360, boss, ac: Math.min(AC_MOST, ac + 2 * round), hp };
 }
 
@@ -76,24 +81,26 @@ export const LUCKY_UPTO = 2;
 export const lands = (roll: number, weapon: number, ac: number, aim = 0): boolean => roll === 20 || (roll > 1 && roll + AIM[weapon]! + aim >= ac);
 export const chance = (weapon: number, ac: number, aim = 0): number => Math.max(1, Math.min(19, 21 - (ac - AIM[weapon]! - aim))) / 20;
 
-/** How a ghost is: a session works, or one waits for you; or nobody is awake and it is one of the last two up; or it sleeps. */
-export type Mood = 'works' | 'waits' | 'hangs' | 'sleeps';
-export const HANG_ON = 2;
+/** How a ghost is: a session works, or one waits for you; or nobody is awake and it is one of the three at the camp fire; or it sleeps. */
+export type Mood = 'works' | 'waits' | 'camps' | 'sleeps';
+export const AT_FIRE = 3;
 export type Shift = { key: string; working: number; waiting: number; open: number; last: number };
 /**
- * Who is awake. When nobody is, the two that were active last barely hang on, so the fight never stops; those
- * with an open session come first, since the others went home.
+ * Who is awake. When nobody is, the three that were active last camp where they fought; those with an open session
+ * come first, since the others went home.
  */
 export function moodsOf(l: Shift[]): Map<string, Mood> {
   const out = new Map(l.map((t): [string, Mood] => [t.key, t.working ? 'works' : t.waiting ? 'waits' : 'sleeps']));
-  if (l.every((t) => out.get(t.key) === 'sleeps')) for (const t of [...l].sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || b.last - a.last).slice(0, HANG_ON)) out.set(t.key, 'hangs');
+  if (l.every((t) => out.get(t.key) === 'sleeps')) for (const t of [...l].sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || b.last - a.last).slice(0, AT_FIRE)) out.set(t.key, 'camps');
   return out;
 }
 /**
  * How hard a ghost hits. One working session is full strength and each further one adds a quarter, to one and a
- * half; a ghost that waits for you hits at a quarter, one that barely hangs on at a tenth, and a sleeping one not at all.
+ * half. Without work there is no fight: who waits for you, camps or sleeps neither hits nor is hit.
  */
-export const strength = (mood: Mood, working = 1): number => ({ works: Math.min(1.5, 0.75 + 0.25 * working), waits: 0.25, hangs: 0.1, sleeps: 0 })[mood];
+export const strength = (mood: Mood, working = 1): number => (mood === 'works' ? Math.min(1.5, 0.75 + 0.25 * working) : 0);
+/** Back at work after it waited or rested, a ghost is fresh for this long. The Night Watch feat makes that count. */
+export const FRESH = 5 * 60_000, WATCH_GAIN = 1.25;
 
 export const flat = (gear: Worn, train: number): number => AIM[gear.w]! + WEAR[gear.h]! + WEAR[gear.a]! + train;
 export const dice = ([n, die]: [number, number], plus: number): string => `${n}d${die}${plus ? `+${plus}` : ''}`;
@@ -135,7 +142,9 @@ export const waitsSince = (s: Asking): number => (s.question && s.last ? Math.ma
 export const quick = (was: Asking, is: Asking, now: number): boolean => was.state === 'needs' && running(is.state) && (!!was.question || is.asked !== was.asked) && now - waitsSince(was) < QUICK;
 
 /** A round is six seconds, longer when so many fight that a turn would be too short to read. */
-export const roundLength = (fighters: number): number => Math.max(6, 2.5 * fighters);
+export const ROUND = 6, roundLength = (fighters: number): number => Math.max(ROUND, 2.5 * fighters);
+/** How much harder each attack is in a longer round, so that one more ghost never slows the fight. */
+export const longer = (fighters: number): number => roundLength(fighters) / ROUND;
 
 /**
  * The gear from the file put into the objects the page has already. The buttons of an open panel hold on to those: with

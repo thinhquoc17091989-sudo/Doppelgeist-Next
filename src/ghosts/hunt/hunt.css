@@ -27,6 +27,10 @@
 :root[data-theme="day"] .one-scene.dusk #hunt .bar { --gold: #ffe08a; --wise: #e4e1ff; }
 @media (max-width: 860px) { #stage { aspect-ratio: auto; } #hunt .field { flex: none; aspect-ratio: 16 / 9; } }
 /* The combat log: a small window in the corner of the sky, which a click opens. */
+#hunt .bar .loud { width: 80px; accent-color: var(--loud, currentColor); }
+#hunt .skip { position: absolute; z-index: 3; right: 14px; top: 14px; }
+#hunt .back { position: absolute; z-index: 3; left: 50%; top: 50%; translate: -50% -50%; width: min(440px, calc(100% - 28px)); max-height: calc(100% - 20px); overflow: auto; padding: 14px 18px; border: 1px solid var(--rim); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 12px 40px #0007; cursor: default; }
+#hunt .back h2 { margin: 0; font-size: 17px; } #hunt .back p { margin: 2px 0 8px; } #hunt .back small { color: var(--muted); } #hunt .back ul { list-style: none; margin: 0; padding: 0; } #hunt .back li { display: flex; align-items: center; gap: 12px; padding: 4px 0; border-top: 1px solid var(--line); } #hunt .back li img { width: 48px; height: 46px; object-fit: contain; image-rendering: pixelated; } #hunt .back li :is(b, small) { display: block; } #hunt .back .does { display: flex; gap: 8px; margin-top: 10px; }
 .log { position: absolute; z-index: 2; left: 14px; top: 14px; width: 330px; max-width: calc(100% - 28px); overflow: hidden; border: 1px solid var(--rim); border-radius: 10px; background: var(--glass); color: var(--text); font: 12px/1.65 Consolas, monospace; box-shadow: 0 4px 16px #0003; }
 @media (max-width: 860px) { .log { width: 230px; } }
 .log.open { width: 620px; }
@@ -45,12 +49,31 @@
 .log em.hurt { color: var(--hot); }
 .log em.miss { color: var(--muted); }
 .character small { display: block; color: var(--muted); font-size: 12px; }
-.character .doll { display: grid; place-items: center; height: 214px; border-radius: 14px; background: linear-gradient(var(--sky) 0 70%, var(--grass) 70% 72%, var(--earth) 72%); }
-.character .doll img { width: 264px; height: 204px; image-rendering: pixelated; }
+.character .brow { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: center; }
+.character .doll { position: relative; height: 136px; overflow: hidden; border-radius: 12px; background: linear-gradient(var(--sky) 0 70%, var(--grass) 70% 72%, var(--earth) 72%); }
+.character .doll img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.character .lv { font-size: 16px; }
 .character .level { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; font-size: 15px; }
 .character .gold { color: var(--gold); }
-.character .xp { display: block; height: 8px; margin: 4px 0; background: var(--soft); border-radius: 5px; overflow: hidden; }
+.character .xp { display: flex; height: 8px; margin: 4px 0; background: var(--soft); border-radius: 5px; overflow: hidden; }
 .character .xp i { display: block; height: 100%; }
+.character i.held { background: repeating-linear-gradient(135deg, var(--gold) 0 3px, transparent 3px 6px); }
+.character .late { color: var(--gold); }
+.character .pages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
+.character .pages button { position: relative; padding: 6px 10px; }
+.character .pages [aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); font-weight: 600; }
+.character .pages .dot::after { content: ""; position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border: 2px solid var(--panel); border-radius: 50%; background: #f28a3c; }
+.character .pages + section { margin-top: 0; border-top: 0; }
+.character .facts { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; margin: 14px 0 4px; text-align: center; }
+.character .facts b { font-size: 15px; white-space: nowrap; }
+.character .facts small { font-size: 11px; }
+.character .from > div { display: grid; grid-template-columns: 150px 1fr 30px; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
+.character .from .line { height: 9px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+.character .from i { display: block; height: 100%; }
+.character .from i:not(.held) { background: var(--gold); }
+.character .from b { text-align: right; }
+.character .from > small { margin-top: 8px; }
+.offer > img { flex: none; width: 34px; height: 34px; object-fit: contain; image-rendering: pixelated; }
 .character section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .character section > b { font-size: 15px; }
 .character h3 { margin: 0; font-size: 12px; color: var(--muted); }
@@ -83,6 +106,18 @@
 .feats .about { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .feats .about p { margin: 4px 0; }
 .feats .about button { width: 100%; margin-top: 8px; }
+.character .feats .sides { grid-template-columns: 1fr 1fr; margin: 0 0 10px; }
+.feats .about .acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.sights h4 { margin: 12px 0 5px; font-size: 13px; }
+.sights h4 span { font-weight: 400; font-size: 12px; color: var(--muted); }
+.sights .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sights .node { display: flex; flex-direction: column; align-items: center; gap: 3px; height: 72px; padding: 5px 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.sights .node img { width: 34px; height: 34px; image-rendering: pixelated; flex: none; }
+.sights .node span { font-size: 11px; line-height: 1.1; text-align: center; }
+.sights .node.open span { color: var(--muted); }
+.sights .node.learned { border-color: #e0a92e; }
+.sights .node.on, .sights .node.on:hover { background: var(--ask); }
+.sights .node[aria-pressed="true"] { border: 2px solid var(--text); }
 .character .feats .worth.up { color: var(--go); }
 .character .feats .worth.down { color: var(--bad); }
 #stage #empty { left: 50%; top: 32%; transform: translateX(-50%); }
@@ -129,6 +164,9 @@
 #hall .beasts { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
 #hall .beast { text-align: center; font-size: 12px; line-height: 1.25; }
 #hall .beast img { width: 84px; }
+#hall button.beast { padding: 6px 2px; border: 2px solid transparent; border-radius: 10px; background: none; color: inherit; } #hall button.beast:hover { background: #ffffff14; } #hall button.beast[aria-pressed="true"] { border-color: #ffe08a; }
+#hall .rooms.show { grid-template-columns: minmax(0, 1fr) 476px; }
+.theatre canvas { display: block; width: 100%; max-width: 440px; margin: 10px 0; border-radius: 10px; image-rendering: pixelated; } .theatre .acts { display: grid; gap: 7px; max-width: 440px; } .theatre button { display: block; padding: 7px 12px; text-align: left; } .theatre button :is(small, b) { display: block; } .theatre button[aria-pressed="true"] { border-color: var(--accent, #ff9a4d); box-shadow: inset 0 0 0 1px var(--accent, #ff9a4d); }
 #hall .beast.no { color: #a996b0; }
 #hall .no img { filter: brightness(0); opacity: .45; }
 #hall .charms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
@@ -141,21 +179,29 @@
 #hall .plaque small { color: var(--muted); }
 #hall .plaque h3 { margin: 18px 0 0; font-size: 13px; color: var(--muted); }
 #hall .fact { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
-@media (max-width: 860px) { #hall .rooms { grid-template-columns: 1fr; overflow: auto; } #hall .wall, #hall .plaque { overflow: visible; } }
+@media (max-width: 860px) { #hall :is(.rooms, .rooms.show) { grid-template-columns: 1fr; overflow: auto; } #hall .wall, #hall .plaque { overflow: visible; } }
 /* The class of a ghost, and the three weapons of it */
-.character .doll canvas { width: 272px; height: 200px; image-rendering: pixelated; }
-.character .of-class { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.character .of-class button { flex: none; padding: 3px 10px; font-size: 12px; }
-.classes .class { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
-.classes .class canvas { flex: none; width: 136px; height: 116px; object-fit: none; object-position: 45% 92%; border-radius: 8px; background: linear-gradient(var(--sky) 0 80%, var(--grass) 80% 83%, var(--earth) 83%); image-rendering: pixelated; }
-.classes .class > div { flex: 1; min-width: 0; }
+.character .doll canvas { position: absolute; left: -31px; bottom: -10px; width: 204px; height: 150px; image-rendering: pixelated; }
+.classes .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.classes .four button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 72px; padding: 5px 1px; font-size: 12px; }
+.classes .four img { max-width: 44px; max-height: 40px; image-rendering: pixelated; }
+.classes .four .on { background: var(--ask); }
+.classes .four [aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.classes .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.classes .class { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
+.classes .class canvas { flex: none; width: 100%; height: 112px; margin-bottom: 4px; object-fit: none; object-position: 45% 92%; border-radius: 8px; background: linear-gradient(var(--sky) 0 80%, var(--grass) 80% 83%, var(--earth) 83%); image-rendering: pixelated; }
 .classes .class b { font-size: 15px; }
 .character .classes .gain { color: var(--text); font-weight: 600; }
-.classes .class button { margin-top: 6px; padding: 5px 12px; }
+.classes .class button { margin-top: auto; padding: 5px 8px; } .classes .class small:last-of-type { margin-bottom: 4px; }
 .kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 4px; }
 .kinds button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 76px; padding: 6px 2px; font-size: 12px; line-height: 1.1; }
 .kinds img { max-width: 52px; max-height: 42px; image-rendering: pixelated; }
 .kinds [aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+/* What all ghosts share, over the field, and the work that could be next while they camp */
+#hunt .shared { width: min(400px, calc(100% - 28px)); } #hunt .shared .level { margin: 0; align-items: center; } #hunt .shared section { border-top: 1px solid var(--line); }
+#hunt .bar button.wise { padding: 3px 10px; font-weight: 700; }
+#hunt .camp { position: absolute; z-index: 2; left: 50%; top: 14px; translate: -50% 0; display: flex; align-items: center; gap: 16px; max-width: min(460px, calc(100% - 28px)); padding: 9px 14px; border: 1px solid var(--rim); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: 0 4px 16px #0003; cursor: default; }
+#hunt .camp[hidden] { display: none; } #hunt .camp span { min-width: 0; } #hunt .camp :is(small, b) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #hunt .camp small { color: var(--muted); } #hunt .camp :is(button, a) { flex: none; }
 /* Wisdom */
 #hunt .wise, .character .wise { color: var(--wise); white-space: nowrap; }
 #hunt .wise { font-size: 16px; }

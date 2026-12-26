@@ -3,8 +3,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { commitsIn, countWork, LEASE, LED, readHunt, saveGame, subjectOf, workIn } from '../dev/hunt.mjs';
-import { canTake, featSlots, fighting, stanceOf, toPick } from '../src/ghosts/hunt/feats';
+import { commitsIn, countWork, LEASE, LED, readHunt, saveGame, subjectOf, workIn, earnWisdom } from '../dev/hunt.mjs';
+import { canTake, epicSlots, epicToPick, featSlots, fighting, forget, nextEpicLevel, nextFeatLevel, stanceOf, swapCost, toPick } from '../src/ghosts/hunt/feats';
 import { attack, bounty, canForge, perAttack, chance, foeAt, forgeCost, forgeMost, goldFor, HITS, needs, lands, levelOf, might, MONSTERS, moodsOf, quick, QUICK, strength, STRIKE_PART, strikeDamage, type Shift } from '../src/ghosts/hunt/rules';
 import { MORE } from '../src/ghosts/hunt/foes-more';
 
@@ -59,7 +59,13 @@ describe('counting from the transcripts', () => {
     writeFileSync(path(), ''); count(Date.now() + 60_000);
     const whole = lines([call('1', 'Edit'), result('1')]);
     appendFileSync(path(), whole.slice(0, -10)); expect(count().events).toEqual([]);
-    appendFileSync(path(), whole.slice(-10)); expect(count().xp).toEqual({ bikes: 1 });
+    appendFileSync(path(), whole.slice(-10)); expect(count()).toMatchObject({ xp: {}, held: { bikes: 1 } });
+  });
+  it('lets checks and edits wait until a commit or a result that works proves them', () => {
+    writeFileSync(path(), ''); count(Date.now() + 60_000); appendFileSync(path(), lines([asked, call('1', 'Edit'), result('1'), call('2', 'Bash', { command: 'npm test' }), result('2')]));
+    const a = countWork({ tools, home, file }); expect(a).toMatchObject({ xp: {}, week: {} }); const waits = a.held.bikes; expect(waits).toBeGreaterThan(0); expect(a.events.every((e: { waits?: boolean }) => e.waits)).toBe(true);
+    earnWisdom({ key: 'bikes', what: 'works', text: 'It', work: { title: 'It' } }, { file }); const s = readHunt(file); expect(s).toMatchObject({ xp: { bikes: 10 + waits }, held: {}, worked: 1, week: { by: { bikes: { works: 10, commit: 0, proven: waits } } } }); expect(s.log.at(-2)?.freed ?? s.log.at(-1)?.freed).toBe(waits);
+    saveGame({ money: 1 }, { file }); expect(readHunt(file).week).toEqual(s.week); expect(countWork({ tools, home, file, now: Date.now() + 8 * 86_400_000 }).week).toEqual({}); // A new week starts empty
   });
   it('keeps the game beside the count', () => {
     writeFileSync(path(), ''); count();
@@ -141,15 +147,17 @@ describe('commit strike and rally', () => {
     expect([quick(was, { ...was, state: 'build', asked: 'b' }, now), quick(was, { ...was, state: 'build' }, now), quick({ ...was, question: {} }, { ...was, state: 'read' }, now), quick(was, { ...was, state: 'build', asked: 'b' }, now + QUICK), quick(was, { ...was, state: 'rest', asked: 'b' }, now)]).toEqual([true, false, true, false, false]);
   });
   it('gives every monster of a round its own picture', () => {
-    expect([MONSTERS, 6 + MORE.length, new Set(Array.from({ length: MONSTERS }, (_, m) => foeAt(m).art)).size]).toEqual([18, 18, 18]);
+    expect([MONSTERS, 6 + MORE.length, new Set(Array.from({ length: MONSTERS }, (_, m) => foeAt(m).art)).size]).toEqual([30, 18, 30]);
+    expect([12, 13, 15, 29].map((m) => [foeAt(m).name, foeAt(m).art])).toEqual([['Void Jelly', 12], ['Night Stalker', 13], ['Plague Crown', 14], ['Eclipse Dragon', 17]]); // Quests and trophies keep the number of the picture
     expect([foeAt(3).hue, foeAt(3 + MONSTERS).hue > 0]).toEqual([0, true]);
   });
 });
 
 describe('feats', () => {
-  it('gives one at level 1 and then every third level, each only once and after the one it needs', () => {
-    expect([0, 1, 2, 3, 6, 9].map(featSlots)).toEqual([0, 1, 1, 2, 3, 4]);
-    expect([toPick({}, 6), toPick({ feats: ['power'], epic: 1 }, 6)]).toEqual([3, 1]);
+  it('gives six by level 19 and Epic Prowess after 20, each feat only once and after the one it needs', () => {
+    expect([0, 1, 3, 4, 8, 12, 16, 19, 500].map(featSlots)).toEqual([0, 1, 1, 2, 3, 4, 5, 6, 6]); expect([20, 23, 24, 28, 40].map(epicSlots)).toEqual([0, 0, 1, 2, 5]); expect([nextFeatLevel(0), nextFeatLevel(4), nextFeatLevel(19), nextEpicLevel(5), nextEpicLevel(24)]).toEqual([1, 8, undefined, 24, 28]);
+    expect([toPick({}, 8), toPick({ feats: ['power'], epic: 1 }, 8), toPick({ feats: ['power', 'focus', 'flurry'] }, 4), epicToPick({ epic: 1 }, 29)]).toEqual([3, 2, 0, 1]);
+    const b = { feats: ['power', 'cleave'], stance: 'power' }; expect(forget(b, 'power')).toBe(false); expect(forget(b, 'cleave')).toBe(true); expect(forget(b, 'power')).toBe(true); expect(b).toEqual({ feats: [] }); expect(forget(b, 'power')).toBe(false); expect([1, 14].map(swapCost)).toEqual([100, 3920]);
     expect([canTake({}, 'cleave'), canTake({ feats: ['power'] }, 'cleave'), canTake({ feats: ['power'] }, 'power')]).toEqual([false, true, false]);
   });
   it('changes how a ghost attacks only for what it learned', () => {
@@ -177,7 +185,7 @@ describe('feats', () => {
     writeFileSync(path, ''); countWork({ tools, home, file, now: Date.now() + 60_000 });
     saveGame({ gear: { bikes: { charm: 'crystal' } }, charms: { crystal: 1 } }, { file });
     appendFileSync(path, lines([call('1', 'Bash', { command: 'npm test' }), result('1'), call('2', 'Bash', { command: 'git commit -m x' }), result('2')]));
-    expect(countWork({ tools, home, file }).xp).toEqual({ bikes: 12.1 });
+    expect(countWork({ tools, home, file })).toMatchObject({ xp: { bikes: 12.1 }, held: {}, week: { bikes: { commit: 11, proven: 1.1, works: 0 } } });
   });
   it('lets Quick Study add to the XP the server counts', () => {
     mkdirSync(join(home, 'projects', 'work-bikes'), { recursive: true });
@@ -206,8 +214,8 @@ describe('the rules', () => {
     for (let n = 1; n < 60; n++) expect(needs(n) - needs(n - 1)).toBeGreaterThanOrEqual(Math.max(1, needs(n - 1) - (n > 1 ? needs(n - 2) : 5) - 1)); expect(needs(20)).toBeGreaterThan(10 * needs(3)); // Always slower
   });
   it('goes on for good: the die keeps mattering, health climbs gently after the first round, forging has no last step', () => {
-    expect([foeAt(29).ac, foeAt(500).ac]).toEqual([16, 18]);
-    expect(foeAt(31).hp / foeAt(30).hp).toBeCloseTo(1.15, 3);
+    for (let m = 1; m < MONSTERS; m++) expect(foeAt(m).ac).toBeGreaterThanOrEqual(foeAt(m - 1).ac); expect([foeAt(29).ac, foeAt(30).ac, foeAt(500).ac]).toEqual([17, 10, 18]);
+    expect(foeAt(31).hp / foeAt(30).hp).toBeCloseTo(1.07, 3);
     expect(Number.isFinite(foeAt(1000).hp)).toBe(true);
     expect(forgeCost(50)).toBeGreaterThan(forgeCost(49)); expect([0, 1, 2, 12].map(forgeMost)).toEqual([1, 1, 2, 7]);
     for (const m of [0, 7, 39]) { const { hp } = foeAt(m), next = foeAt(m + 1).hp; expect(goldFor(hp, hp)).toBeCloseTo(HITS * bounty(hp)); expect(goldFor(1, next)).toBeLessThan(goldFor(1, hp)); expect(bounty(next)).toBeGreaterThan(bounty(hp)); }
@@ -219,13 +227,13 @@ describe('the rules', () => {
   it('multiplies damage by level and, with a weapon in hand, by forging', () => {
     expect([might(0, { w: 0, f: 3 }), might(10, { w: 0 }), might(0, { w: 2, f: 1 })]).toEqual([1, 1.5, 1.3]);
   });
-  it('hits hard while working, weakly while waiting, barely while hanging on, and not at all asleep', () => {
-    expect([strength('works', 1), strength('works', 2), strength('works', 5), strength('waits'), strength('hangs'), strength('sleeps')]).toEqual([1, 1.25, 1.5, 0.25, 0.1, 0]);
+  it('fights only while a session works', () => {
+    expect([strength('works', 1), strength('works', 2), strength('works', 5), strength('waits'), strength('camps'), strength('sleeps')]).toEqual([1, 1.25, 1.5, 0, 0, 0]);
   });
-  it('lets the last two active ghosts hang on only when nobody is awake', () => {
+  it('lets the last three active ghosts camp only when nobody is awake', () => {
     const t = (key: string, last: number, working = 0, waiting = 0, open = 1): Shift => ({ key, last, working, waiting, open }), moods = (...l: Shift[]): string => l.map((x) => moodsOf(l).get(x.key)).join(' ');
-    expect(moods(t('a', 1), t('b', 5), t('c', 3), t('d', 4), t('e', 2))).toBe('sleeps hangs sleeps hangs sleeps');
+    expect(moods(t('a', 1), t('b', 5), t('c', 3), t('d', 4), t('e', 2))).toBe('sleeps camps camps camps sleeps');
     expect([moods(t('a', 9), t('b', 5, 1), t('c', 8)), moods(t('a', 9), t('b', 5, 0, 1), t('c', 8, 1, 1))]).toEqual(['sleeps works sleeps', 'sleeps waits works']);
-    expect([moods(t('a', 9, 0, 0, 0), t('b', 5), t('c', 8, 0, 0, 0)), moods(t('a', 1)), moods()]).toEqual(['hangs hangs sleeps', 'hangs', '']); // an open one first
+    expect([moods(t('a', 9, 0, 0, 0), t('b', 5), t('c', 8, 0, 0, 0), t('d', 7, 0, 0, 0)), moods(t('a', 1)), moods()]).toEqual(['camps camps camps sleeps', 'camps', '']); // an open one first
   });
 });

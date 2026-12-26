@@ -14,7 +14,7 @@ export const WEAR = { commit: 10, test: 3 }, FLOOR = 0.05, NAME_MOST = 80, TROPH
 export type CharmKey = 'lantern' | 'quill' | 'hourglass' | 'tooth' | 'coin' | 'anvil' | 'key' | 'crystal';
 /** What each charm does at each rank. `crystal` is counted by the server (dev/hunt.mjs). */
 export const CHARMS: { key: CharmKey; name: string; by: number[]; text: (n: number) => string }[] = [
-  { key: 'lantern', name: 'Night Shift Lantern', by: [10, 20, 35, 60], text: (n) => `+${n}% damage while no session of its tool works` },
+  { key: 'lantern', name: 'Night Shift Lantern', by: [10, 20, 35, 60], text: (n) => `+${n}% damage for five minutes when it is back at work` },
   { key: 'quill', name: 'Golden Quill', by: [20, 40, 70, 100], text: (n) => `Its Commit Strikes hit ${n}% harder` },
   { key: 'hourglass', name: 'Hourglass of Rally', by: [1, 2, 3, 5], text: (n) => `Its rallies last ${n} ${n === 1 ? 'minute' : 'minutes'} longer` },
   { key: 'tooth', name: 'Dragon Tooth', by: [15, 30, 50, 80], text: (n) => `+${n}% damage to bosses` },

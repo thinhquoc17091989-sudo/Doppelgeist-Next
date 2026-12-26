@@ -5,7 +5,7 @@ export type Session = { id: string; title: string; live: boolean; chat?: boolean
 export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[]; project?: { arch: Arch; drawing: boolean; next: number; ideas: number; check: number; reqs?: { n: number; need: number } } };
 /** Whether a project has an architecture: approved, waiting to be looked at, or none. */
 export type Arch = 'on' | 'check' | 'no';
-export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[]; id?: string; files?: string[]; text?: string };
+export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[]; id?: string; files?: string[]; text?: string; key?: string; name?: string; gold?: number; xp?: number; where?: string };
 
 export const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 /** Everything shown comes from transcripts, so it only ever goes in as text. */

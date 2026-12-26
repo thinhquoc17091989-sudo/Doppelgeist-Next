@@ -60,6 +60,13 @@ pre { margin: 4px 0 0; padding: 7px 9px; border-radius: 7px; background: var(--f
 #menu .row[aria-pressed="true"] { background: var(--soft); }
 #menu .more { margin: 6px 8px; }
 #menu .hint { margin: 4px 8px; }
+#menu .new { display: flex; gap: 6px; margin: 6px 8px; padding: 0; border: 0; background: none; }
+#menu .new input { flex: 1; min-width: 0; font: inherit; padding: 6px 9px; border: 1px solid var(--rim); border-radius: 8px; background: var(--card); color: var(--text); }
+#menu .hint { overflow-wrap: anywhere; }
+#menu .part { padding-top: 8px; border-top: 1px solid var(--line); }
+#menu .facts { margin: 4px 8px 10px; padding-left: 18px; }
+#menu .facts li { margin: 3px 0; }
+#tools button.plus { min-height: 44px; padding: 3px 12px; border-style: dashed; border-color: var(--rim); background: none; }
 @media (max-width: 860px) { .col, .add { flex: none; } .feed { max-height: 60vh; } }
 .more { display: flex; gap: 6px; margin-top: 8px !important; }
 .more button { padding: 4px 9px; font-size: 12px; }

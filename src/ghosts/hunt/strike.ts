@@ -8,7 +8,7 @@ import { ell, INKLINE, type Ctx } from './brush';
 export const SEAL = 1.25, FALL = 1.6, LAND = 1.8, GONE = 2.5, OVER = 3.6;
 const TEAL = '#3fd6c6', PALE = '#d5fff6', VIOLET = '#b98bff';
 type P = [number, number];
-export type Look = { t: number; from: P; to: P; tall: number; w: number; h: number; small: boolean; calm: boolean; text: string; damage: string; /** Where the damage is written, when not over the monster. */ mark?: P };
+export type Look = { t: number; from: P; to: P; tall: number; w: number; h: number; small: boolean; calm: boolean; text: string; damage: string; /** Where the damage is written, when not over the monster. */ mark?: P; /** Something else falls on the monster: the seal only opens, and is gone. */ plain?: boolean };
 
 const ease = (n: number): number => { const k = Math.max(0, Math.min(1, n)); return k * k * (3 - 2 * k); };
 const box = (g: Ctx, x: number, y: number, w: number, h: number, c: string): void => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -27,7 +27,7 @@ export function squash(t: number, beaten: boolean): P {
 /** The sky goes dark behind everybody: the colour, and how much of it. */
 export const DARK = '#0e0a2c';
 export const dimmed = (t: number): number => 0.5 * Math.min(1, t / 0.3) * Math.min(1, Math.max(0, (OVER - t) / 0.5));
-export function dim(g: Ctx, l: Look): void { g.globalAlpha = dimmed(l.t); box(g, 0, 0, l.w, l.h, DARK); g.globalAlpha = 1; }
+export function dim(g: Ctx, l: Look): void { g.globalAlpha = dimmed(l.t); box(g, -3000, -3000, 9000, 9000, DARK); g.globalAlpha = 1; }
 /** How high the ghost that strikes jumps. */
 export const jump = (t: number): number => (t < 0.7 ? Math.sin((t / 0.7) * Math.PI) * 20 : t > LAND && t < LAND + 0.5 ? Math.sin(((t - LAND) / 0.5) * Math.PI) * 8 : 0);
 
@@ -60,14 +60,14 @@ export function drawStrike(g: Ctx, l: Look): void {
     run(off, 0.5, 0.78, VIOLET); run(main, 0, 1, TEAL); g.globalAlpha = 1;
   }
   // the last commit swells to a seal, hangs for a moment, and falls
-  const size = r * (t < SEAL ? ease((t - SEAL + 0.4) / 0.4) : 1), hang = high + (small ? 4 : 0);
+  const size = r * (t < SEAL ? ease((t - SEAL + 0.4) / 0.4) : l.plain ? 1 - ease((t - SEAL) / (FALL - SEAL)) : 1), hang = high + (small ? 4 : 0);
   if (size > 2 && t < LAND) {
     const k = Math.max(0, (t - FALL) / (LAND - FALL)), y = hang + (to[1] - l.tall * 0.5 - hang) * k * k;
     if (k > 0) for (let n = 0; n < 5; n++) box(g, to[0] - r + n * r * 0.45, hang - 6, 3, Math.max(0, y - hang), n % 2 ? TEAL : PALE);
     seal(g, to[0], y, size, k ? 0 : t * 3);
   }
   const k = t - LAND; if (k < 0) return;
-  if (k < 0.1 && !l.calm) box(g, 0, 0, w, l.h, 'rgba(190,255,244,.4)');
+  if (k < 0.1 && !l.calm) box(g, -3000, -3000, 9000, 9000, 'rgba(190,255,244,.4)');
   // a ring along the ground, and the lines of the commit: added ones green, removed ones red
   if (k < 0.7) for (let ring = 0; ring < 2; ring++) { const far = (k * (small ? 230 : 330)) / (1 + ring * 0.6); g.globalAlpha = 1 - k / 0.7; for (let n = 0; n < 44; n++) { const a = (n / 44) * Math.PI * 2; box(g, to[0] + Math.cos(a) * far - 3, to[1] - 4 + Math.sin(a) * far * 0.22 - 2, 6, 4, ring ? TEAL : PALE); } g.globalAlpha = 1; }
   if (k < 1.3) for (let n = 0; n < 18; n++) {

@@ -1,16 +1,17 @@
 /**
  * The dangerous attack of each monster, from the first boss on: rarer and harder than its slam (wounds.ts says how
  * often and how hard). Every one winds up first, so it is seen coming, and hits each ghost when its own effect
- * reaches it. In the order of the monsters in rules.ts.
+ * reaches it. In the order of the pictures (foes.ts).
  */
 import { ell, INKLINE, type Ctx, type P } from './brush';
+import { NEWDANGERS } from './danger-new';
 
 /** Seconds: how long it winds up, and when it is over. */
 export const WIND = 1, SPENT = 2.8;
 /** `k` seconds into it. The monster stands at x, y, `s` pixels to each of its dots; `to` are the feet of the ghosts. */
 export type Scene = { k: number; x: number; y: number; s: number; to: P[]; w: number; h: number; small: boolean };
 /** `at` is when it reaches a ghost: `far` is 0 beside the monster and 1 at the other edge. */
-export type Danger = { /** A shade of its own over field and sky at `k`: its colour, and how much of it. */ veil?: (k: number) => [string, number]; name: string; at: (far: number) => number; draw: (g: Ctx, o: Scene) => void };
+export type Danger = { /** A shade of its own over field and sky at `k`: its colour, and how much of it. */ veil?: (k: number) => [string, number]; name: string; /** Drawn for the big field only: the strip shrinks it. */ wide?: true; at: (far: number) => number; draw: (g: Ctx, o: Scene) => void };
 
 const TAU = Math.PI * 2, clamp = (n: number): number => Math.max(0, Math.min(1, n)), noise = (n: number): number => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
 const box = (g: Ctx, x: number, y: number, w: number, h: number, c: string): void => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
@@ -135,6 +136,7 @@ export const DANGERS: Danger[] = [
     const heads = [on(o, -8, 34), on(o, 5, 33), on(o, -15, 18)]; if (o.k < WIND) { for (const h of heads) gather(g, h, o.k, 30 * u, ['#d8a0ff', '#8a3ae0']); return; }
     each(o, apart, (p, t, n) => { const m = mid(p, o); if (t < -0.12 || t > 0.6) { burst(g, m, t - 0.1, ['#d8a0ff', '#ffd36b'], 12, 50 * u); return; } const f = heads[n % 3]!, w = 1 - clamp((t - 0.3) / 0.3); faint(g, w, () => { line(g, f, m, 18 * u, '#4a1a8a'); line(g, f, m, 11 * u, '#a04af0'); line(g, f, m, 4 * u, '#fff0ff'); line(g, [sx, sy + 30 * u], m, 5 * u, '#ffd36b'); }); burst(g, m, t, ['#d8a0ff', '#ffd36b', '#fff'], 16, 56 * u, 7); });
   } },
+  ...NEWDANGERS,
 ];
 /** The monster's width, height and lift: it draws itself up, throws itself into it, and settles. */
 export function rear(k: number, tall: number): [number, number, number] {
@@ -143,3 +145,8 @@ export function rear(k: number, tall: number): [number, number, number] {
 }
 /** How dark the field gets, so that the attack stands out. */
 export const gloom = (k: number): number => 0.4 * clamp(k / 0.4) * clamp((SPENT - k) / 0.5);
+/** Draws one, for a strip as well. */
+export function drawDanger(g: Ctx, d: Danger, o: Scene): void {
+  if (!o.small || !d.wide) { d.draw(g, o); return; } const u = 0.6, f = (n: number): number => n / u;
+  g.save(); g.scale(u, u); d.draw(g, { ...o, small: false, x: f(o.x), y: f(o.y), s: f(o.s), w: f(o.w), h: f(o.h), to: o.to.map(([a, b]): P => [f(a), f(b)]) }); g.restore();
+}

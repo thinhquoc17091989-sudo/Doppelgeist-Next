@@ -4,6 +4,7 @@ import { openProject, setUp } from './setup';
 import { createFirst } from './first';
 import { rail } from './rail';
 import { askFirst, type Place } from './start';
+import { NEW } from './chat';
 import { pen } from './rename';
 import { label } from './how';
 import { portrait } from './sprite';
@@ -71,7 +72,7 @@ let showHidden = false;
 function overview(): HTMLElement[] {
   const l = onTrack(), out: HTMLElement[] = [el('h1', '', 'All ghosts')], group = (title: string, n: number): HTMLElement => el('h2', 'group', el('span', '', title), el('span', '', String(n)));
   const card = (t: Tool, kind: 'runs' | 'waits' | 'rests'): HTMLElement => {
-    const s = t.sessions.filter((x) => (kind === 'runs' ? runs(x.state) : kind === 'waits' ? x.state === 'needs' : true)), x = s[0]!, b = button('', () => pick(t.key, x.id), `ghost ${kind}`), text = el('span', '', el('b', '', t.name)); b.dataset.k = `${kind} ${t.key}`; b.title = t.folder;
+    const s = t.sessions.filter((x) => (kind === 'runs' ? runs(x.state) : kind === 'waits' ? x.state === 'needs' : true)), x = s[0]!, /* None yet, for a project that was just added: it rests */ b = button('', () => pick(t.key, x?.id), `ghost ${kind}`), text = el('span', '', el('b', '', t.name)); b.dataset.k = `${kind} ${t.key}`; b.title = t.folder;
     if (kind === 'runs') text.append(el('i', 'go', line(x)), el('i', '', s.length > 1 ? `${x.title}, and ${s.length - 1} more` : x.title)); if (kind === 'waits') text.append(el('i', 'hot', s.length > 1 ? `${s.length} sessions need you` : doing(x)), el('i', '', `${x.title} · ${ago(x.since)}`));
     b.append(mini(t.look, kind === 'runs' ? x.state : kind === 'waits' ? 'needs' : 'rest'), text); return b;
   };
@@ -95,6 +96,7 @@ function drawPanel(): void {
 }
 /** Its sessions in one line each, then what the picked one says. */
 function talk(t: Tool): HTMLElement[] {
+  if (!t.sessions.length) { const b = button('New session', () => openWatch(`${NEW}${t.key}`), 'main'); b.dataset.k = 'go'; return [el('p', '', 'No session yet. It starts with your first message.'), el('div', 'does', b), ...(t.project ? [project(t, t.project)] : [])]; }
   const all = active(t.sessions), s = all.find((x) => x.id === session) ?? all[0]!, out: HTMLElement[] = [], part = (title: string, x: HTMLElement): void => { out.push(el('h2', '', title), x); }, rest = all.slice(FEW).filter((x) => x !== s);
   out.push(el('div', 'sessions', ...(every ? all : all.filter((y) => !rest.includes(y))).map((x) => { const b = button('', () => { const fold = every; session = x.id; every = whole = false; if (fold) $('panel').scrollTop = 0; draw(true); }, `session ${x.state === 'needs' || x.state === 'rest' ? x.state : 'runs'}`); b.dataset.k = x.id; b.title = x.title; b.setAttribute('aria-pressed', String(x === s)); b.append(el('b', '', x.title), el('span', '', x.state === 'needs' ? (x.question ? 'Asks you' : 'Needs you') : x.state === 'rest' ? (x.live ? 'Resting' : ago(x.since)) : doing(x))); return b; })));
   if (rest.length) { const n = rest.filter((x) => x.state === 'needs').length, b = button(every ? 'Show fewer' : `${rest.length} more${n ? `, ${n} ${n === 1 ? 'needs' : 'need'} you` : ''}`, () => { every = !every; draw(true); }, 'more'); b.dataset.k = 'more'; b.setAttribute('aria-expanded', String(every)); out.push(b); }

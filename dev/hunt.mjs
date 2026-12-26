@@ -8,16 +8,17 @@
  * Several pages can show the Hunt at once, in several windows with a server each. All of them share that file: what
  * happened stays in its log so that every page can show it, and one page at a time leads: only its game is kept.
  */
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { resultOf } from './review.mjs';
 import { kindOf } from './sessions.mjs';
-import { DAY_MOST, dayOf, give, proven, readWise } from './wisdom.mjs';
+import { DAY_MOST, dayOf, give, proven, readWise, weekOf } from './wisdom.mjs';
 
 /**
  * `works` is a result the person tried and found right: worth as much as a commit. A check is worth little, for a session
- * runs dozens a day by itself. A day has no limit: who works a lot grows a lot, and each level takes longer anyway.
+ * runs dozens a day by itself, and what it gives waits (`held`) until a commit or a result that works shows it was good for
+ * something: only then does it count. Nothing of it is lost. A day has no limit: who works a lot grows a lot.
  */
 export const XP = { edit: 1, test: 1, commit: 10, works: 10 };
 /** What the Clear Crystal adds to the XP of its ghost, in percent, by its rank (src/ghosts/hunt/quest.ts, the same). */
@@ -30,10 +31,12 @@ const plain = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
 const ALSO = /<<-?\s*['"]?\w+|\bsed -i\b/, saidIn = (c) => (typeof c === 'string' ? c : some(c).map((x) => x.text ?? '').join('\n'));
 const COMMIT = /\bgit\b[^\n;&|]*?\scommit\b/;
 
+/** What the XP of this week came from, by tool: results, commits, and the checks and edits those proved. */
+const readWeek = (o) => ({ from: String(plain(o).from ?? ''), by: plain(plain(o).by) });
 const some = (l) => (Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []);
 export function readHunt(file = FILE()) {
   let s = {}; try { s = plain(JSON.parse(readFileSync(file, 'utf8'))); } catch { /* not there yet */ }
-  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), worked: Number(s.worked) || 0, game: plain(s.game), log: some(s.log), made: some(s.made), wise: readWise(s.wise), owner: s.owner ? plain(s.owner) : null };
+  return { since: Number(s.since) || 0, marks: plain(s.marks), repos: plain(s.repos), xp: plain(s.xp), held: plain(s.held), week: readWeek(s.week), worked: Number(s.worked) || 0, game: plain(s.game), log: some(s.log), made: some(s.made), wise: readWise(s.wise), owner: s.owner ? plain(s.owner) : null };
 }
 const rest = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /** Runs `work` while no other window's server writes the file; null when it stays busy. */
@@ -146,16 +149,22 @@ function leads(s, me, rank, now) {
  * `after` every one in the log that is newer than that.
  */
 export function countWork({ tools, home = join(homedir(), '.claude'), file = FILE(), now = Date.now(), me = '', rank = 0, after, reqs }) {
-  const answer = (s, lead, events) => ({ xp: s.xp, worked: s.worked, game: s.game, lead, wise: { all: s.wise.all, today: s.wise.day === dayOf(now) ? s.wise.today : 0, most: DAY_MOST, last: s.wise.last }, events: (after === undefined ? events : s.log.filter((e) => e.n > after)) });
+  const answer = (s, lead, events) => ({ xp: s.xp, held: s.held, week: s.week.from === weekOf(now) ? s.week.by : {}, worked: s.worked, game: s.game, lead, wise: { all: s.wise.all, today: s.wise.day === dayOf(now) ? s.wise.today : 0, most: DAY_MOST, last: s.wise.last }, events: (after === undefined ? events : s.log.filter((e) => e.n > after)) });
   const busy = () => { const s = readHunt(file); return answer(s, !!me && s.owner?.id === me, []); };
   try { return alone(file, 0, () => count({ tools, home, file, now, me, rank, answer, reqs })) ?? busy(); } catch { return busy(); } // Another window counts right now
 }
-/** Adds the XP of one piece of work to a ghost, and tells the log. */
+const tenth = (n) => Math.round((Number(n) || 0) * 10) / 10;
+/** Adds the XP of one piece of work to a ghost, and tells the log. That of a check or an edit waits; a commit or a result that works lets all of it count. */
 function gain(s, key, what, about, now) {
   const { feats, charm } = plain(plain(s.game.gear)[key]), quick = (Array.isArray(feats) && feats.includes('study') ? 1.2 : 1) * (charm === 'crystal' ? 1 + (CRYSTAL[plain(s.game.charms).crystal] ?? 0) / 100 : 1); // The Quick Study feat, and the Clear Crystal
-  const xp = Math.round(XP[what] * quick * 10) / 10; s.xp[key] = Math.round(((Number(s.xp[key]) || 0) + xp) * 10) / 10;
+  const xp = tenth(XP[what] * quick), waits = what === 'edit' || what === 'test', freed = waits ? 0 : tenth(s.held[key]);
+  if (waits) s.held[key] = tenth(tenth(s.held[key]) + xp);
+  else {
+    s.xp[key] = tenth(tenth(s.xp[key]) + xp + freed); delete s.held[key]; const from = weekOf(now); if (s.week.from !== from) s.week = { from, by: {} };
+    const w = s.week.by[key] = { works: 0, commit: 0, proven: 0, ...plain(s.week.by[key]) }; w[what] = tenth(w[what] + xp); w.proven = tenth(w.proven + freed);
+  }
   if (what === 'works') s.worked++; // Each one builds a house of the village again (src/ghosts/hunt/village.ts)
-  const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp }; s.log.push(e); return e; // The number is a time, so it grows even when the file was started anew
+  const e = { n: Math.max(now, (s.log.at(-1)?.n ?? 0) + 1), tool: key, ...about, what, xp, ...(waits ? { waits } : freed ? { freed } : {}) }; s.log.push(e); return e; // The number is a time, so it grows even when the file was started anew
 }
 function count({ tools, home, file, now, me, rank, answer, reqs }) {
   const s = readHunt(file), tool = new Map(tools.flatMap((t) => t.sessions.map((x) => [x.id, { key: t.key, title: x.title }]))), events = [];
@@ -217,8 +226,30 @@ export const LED = 'Another window leads the Hunt.';
 export function saveGame(game, { file = FILE(), me = '', force = false, now = Date.now() } = {}) {
   const g = plain(game); if (!Object.keys(g).length || JSON.stringify(g).length > 2e5) return 'That game cannot be saved.';
   let done; try { done = alone(file, 500, () => {
-    const s = readHunt(file), o = s.owner; if (me && !force && o && o.id !== me && now - o.at < LEASE) return LED;
+    const s = readHunt(file), o = s.owner; if ((Number(s.game.sales) || 0) > (Number(g.sales) || 0)) return LED; // Gear was sold since this page read the game
+    if (me && !force && o && o.id !== me && now - o.at < LEASE) return LED;
     save({ ...s, game: g, owner: me ? { id: me, rank: o?.id === me ? o.rank : force ? 2 : 0, at: now } : o }, file); return '';
   }); } catch { return 'The game could not be written.'; }
   return done === null ? 'The game is being saved in another window.' : done || null;
+}
+
+/** What each tier costs in the shop, and a step of forging (src/ghosts/hunt/rules.ts, the same). */
+export const PRICES = { w: [20, 120, 700, 6000, 60000, 600000], h: [30, 180, 1100, 12000, 150000], a: [40, 240, 1500, 16000, 200000] }, forging = (step) => Math.round(500 * 1.8 ** step);
+/** What a ghost has earned, and the gold its gear brings: half of what was paid. */
+const worth = (s, key) => {
+  const g = plain(plain(s.game.gear)[key]), own = { ...g, ...plain(g.own) }; let paid = 0; for (const [slot, l] of Object.entries(PRICES)) for (let i = 0; i < (Number(own[slot]) || 0) && i < l.length; i++) paid += l[i];
+  for (let i = 0; i < Math.min(100, Number(g.f) || 0); i++) paid += forging(i); return { xp: Number(s.xp[key]) || 0, gold: Math.round(paid / 2) };
+};
+export const worthOf = (key, { file = FILE() } = {}) => worth(readHunt(file), key);
+/**
+ * Sells the gear of a ghost that retires, and keeps its place for the Trophy Hall. What it learned stays with it, and its
+ * charm is free for another. The file as it was is kept beside it. Returns why not, or null.
+ */
+export function sellGear({ key, name, look }, { file = FILE(), now = Date.now() } = {}) {
+  let done; try { done = alone(file, 1000, () => {
+    if (existsSync(file)) copyFileSync(file, `${file}.before-retire`); const s = readHunt(file), g = s.game, { xp, gold } = worth(s, key), { feats, stance, cls, arm, epic, looks, shows } = plain(plain(g.gear)[key]);
+    s.game = { ...g, money: (Number(g.money) || 0) + gold, sales: (Number(g.sales) || 0) + 1, gear: { ...plain(g.gear), [key]: { w: 0, h: 0, a: 0, own: { w: 0, h: 0, a: 0 }, feats, stance, cls, arm, epic, looks, shows } }, retired: { ...plain(g.retired), [key]: { name, look, xp, at: now, gear: plain(plain(g.gear)[key]) } } }; // With the gear it had: how strong it was still says which monster fits the others
+    save(s, file); return '';
+  }); } catch { return 'The game could not be written.'; }
+  return done === null ? 'The game is being saved in another window. Try again.' : done || null;
 }
