@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "DoppelGeist",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.3.13",
+  "version": "0.3.14",
   "publisher": "ThinhLamQuoc",
   "icon": "icon.png",
   "license": "MIT",
