@@ -1,8 +1,8 @@
 {
   "name": "doppel",
   "displayName": "DoppelGeist",
-  "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.3.14",
+  "description": "All your projects' AI sessions in one window, and an architecture that stays true to your code.",
+  "version": "0.3.15",
   "publisher": "ThinhLamQuoc",
   "icon": "icon.png",
   "license": "MIT",

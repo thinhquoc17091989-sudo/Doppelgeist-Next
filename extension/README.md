@@ -1,10 +1,71 @@
 # DoppelGeist
 
-Review the architecture Kiro proposes, approve it, and keep the code in sync with it.
+**One window for all your projects. No more opening a VS Code window for each.**
 
-Kiro proposes a design before writing any code. DoppelGeist draws that proposal over the approved
-architecture it changes, so you can see what is new, what moved, and what it is for — and
-nothing is generated until you approve it.
+See every AI session, answer the ones waiting for you, and keep each project’s architecture up to
+date as you build.
+
+## 💬 Sessions: manage every project from here
+
+- Stop switching between VS Code windows. Your projects’ Claude Code sessions sit side by side, three
+  to a page, up to twelve.
+- See which one is working and which one is waiting for you.
+- Continue a closed session, or start a new one in any project, right from this window.
+- When a task is finished, answer **Does it work?** with one click.
+
+![Sessions of three different projects side by side, each with its own message box](https://raw.githubusercontent.com/thinhquoc17091989-sudo/Doppelgeist-Next/v0.3.15/docs/images/marketplace/sessions.jpg)
+
+Sessions you start here run inside the one VS Code window DoppelGeist was opened from, so keep it
+open. A session already open in another VS Code window gets your message by copy and paste.
+
+## ⚔️ Game mode: your real work fights the monsters
+
+- Every project is a ghost. It gains experience only from real work: changed files, passed checks and
+  commits.
+- A commit lands a **Commit Strike**. Reading gives nothing.
+- Earn gold, buy gear and collect trophies. Keep it in a panel under your chat, or close it.
+
+![Three ghosts fighting a golem, with a list of running sessions](https://raw.githubusercontent.com/thinhquoc17091989-sudo/Doppelgeist-Next/v0.3.15/docs/images/marketplace/game.jpg)
+
+![A Commit Strike hitting a monster](https://raw.githubusercontent.com/thinhquoc17091989-sudo/Doppelgeist-Next/v0.3.15/docs/images/marketplace/commit-strike.jpg)
+
+## 📐 Architect mode: see your project’s architecture, and keep it right
+
+- **Scan your project.** Your AI reads the code and draws its architecture for you to check and
+  approve.
+- **Maintain it as you develop.** When the code moves on, DoppelGeist marks the blocks that changed
+  and helps bring the diagram up to date.
+- **Review what comes next.** A proposed change appears inside the approved diagram, dashed, to approve
+  or reject block by block.
+- Works with Kiro and Claude Code. With another AI, use **DoppelGeist: Map this project with your AI**.
+
+![An approved architecture with the Orders block marked as changed since approval](https://raw.githubusercontent.com/thinhquoc17091989-sudo/Doppelgeist-Next/v0.3.15/docs/images/marketplace/code-changed.jpg)
+
+![A shop diagram with two proposed blocks, Loyalty points and Email receipts](https://raw.githubusercontent.com/thinhquoc17091989-sudo/Doppelgeist-Next/v0.3.15/docs/images/marketplace/proposal.jpg)
+
+## Also included
+
+| | |
+| --- | --- |
+| **Backlog** | One board for ideas and bugs across all your projects. Start a session on an item with one press. |
+| **Requirements** | What each project must do, with its checks, for you to agree to. |
+| **Publish** | Send the approved architecture to Confluence. |
+
+## Get started
+
+1. Install DoppelGeist.
+2. Click **DoppelGeist** in the status bar. In a project without architecture it opens your ghosts and
+   sessions; in one with architecture it opens the review.
+3. To add an architecture to a project, run **DoppelGeist: Set up this project**.
+
+## Good to know
+
+- **Your data stays with you.** DoppelGeist reads the session files Claude Code keeps on your computer.
+  It does not send them anywhere. Your AI still talks to its own service as usual, and publishing to
+  Confluence happens only if you set it up.
+- Sessions and Game mode follow **Claude Code** sessions.
+- Built and tested on **Windows**.
+- Kiro’s hooks need Node.js 22.6 or newer.
 
 ## Commands
 
