@@ -116,7 +116,7 @@ describe('platform.md is not a component diagram', () => {
 
   it('reaches the page, but adds no elements to drift or the trace', async () => {
     writeFileSync(join(root, 'architecture', 'platform.md'), EV);
-    server = await startDoppel({ root, packageDir: process.cwd(), port: 5490, autoOpen: false });
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5637, autoOpen: false });
     const state = await (await fetch(`${server!.url}api/state`)).json() as { architectureFiles: Array<{ name: string }>; elementCount: number; entries: unknown[] };
     expect(state.architectureFiles.map((f) => f.name)).toContain('platform.md');
     expect(state.elementCount).toBe(0);

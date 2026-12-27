@@ -26,7 +26,7 @@ const post = async (body: unknown) => (await fetch(`${server!.url}api/generate`,
 
 describe('asking for code', () => {
   it('previews one request and the command that starts a Kiro CLI with it', async () => {
-    server = await startDoppel({ root, packageDir: process.cwd(), port: 5480, autoOpen: false, onGenerate: async () => 'x' });
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5636, autoOpen: false, onGenerate: async () => 'x' });
     const r = await post({ ids: ['slot-store', 'lab-result-inbox'], send: false });
     expect(r['ok']).toBe(true);
     expect(r['viaTerminal']).toBe(true);

@@ -41,7 +41,7 @@ describe('naming a Kiro CLI the way a person sees it', () => {
 describe('the review server and the CLIs of this project', () => {
   it('lists them for the preview, and brings the chosen one forward on request', async () => {
     const shown: number[] = [];
-    server = await startDoppel({ root, packageDir: process.cwd(), port: 5497, autoOpen: false,
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5631, autoOpen: false,
       clis: { find: () => [mine, doppels], show: (pid: number) => { shown.push(pid); return true; } } });
     const list = await json(`${server!.url}api/kiro-clis`);
     expect(list['clis']).toEqual([mine, doppels]);
@@ -51,7 +51,7 @@ describe('the review server and the CLIs of this project', () => {
 
   it('types into the one picked, and says which it was', async () => {
     const typed: Array<number | undefined> = [];
-    server = await startDoppel({ root, packageDir: process.cwd(), port: 5498, autoOpen: false,
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5632, autoOpen: false,
       toRunningCli: (_r: string, _t: string, pid?: number) => { typed.push(pid); return pid === 7596 ? doppels : mine; } });
     const r = await json(`${server!.url}api/generate`, { ids: ['slot-store'], send: true, cli: 7596 });
     expect(typed).toEqual([7596]);
@@ -59,7 +59,7 @@ describe('the review server and the CLIs of this project', () => {
   });
 
   it('passes on what a CLI here says it took, to the open page', async () => {
-    server = await startDoppel({ root, packageDir: process.cwd(), port: 5499, autoOpen: false });
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5633, autoOpen: false });
     const ac = new AbortController();
     const reader = (await fetch(`${server!.url}api/events`, { signal: ac.signal })).body!.getReader();
     // The prompt hook, as the Kiro CLI runs it when the typed request is submitted.

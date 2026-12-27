@@ -58,8 +58,9 @@ const git = (folder, ...a) => { try { return execFileSync(onPath('git'), a, { cw
 const inFolder = (folder, f) => { const r = relative(resolve(folder), resolve(folder, f)); return r && !r.startsWith('..') && !isAbsolute(r) ? r.replace(/\\/g, '/') : ''; };
 /** Files the terminal may have changed: those Git finds changed, saved while the session was at work. */
 function fromShell(folder, turn, known) {
-  const top = git(folder, 'rev-parse', '--show-toplevel').trim(); if (!top) return [];
-  return git(folder, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.').split('\0').filter(Boolean).map((l) => inFolder(folder, join(top, l.slice(3)))).filter((f) => { if (!f || known.has(f.toLowerCase())) return false; try { const m = statSync(join(folder, f)).mtimeMs; return m >= turn.start && m <= turn.end + 2000; } catch { return false; } }).slice(0, 30);
+  // Git names files from the top of the repository. Where the folder sits in it is asked of Git too: two spellings of one path (RUNNER~1 and runneradmin) do not compare
+  const [top, prefix = ''] = git(folder, 'rev-parse', '--show-toplevel', '--show-prefix').split('\n'); if (!top) return [];
+  return git(folder, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.').split('\0').filter(Boolean).map((l) => l.slice(3)).filter((p) => p.startsWith(prefix)).map((p) => inFolder(folder, p.slice(prefix.length))).filter((f) => { if (!f || known.has(f.toLowerCase())) return false; try { const m = statSync(join(folder, f)).mtimeMs; return m >= turn.start && m <= turn.end + 2000; } catch { return false; } }).slice(0, 30);
 }
 const weight = (f) => (DULL.test(f) ? 0 : TEXT.test(f) ? 1 : TEST.test(f) ? 2 : 3), count = (l, c) => l.filter((x) => x[0] === c).length;
 

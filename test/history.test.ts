@@ -73,7 +73,7 @@ describe('putting an earlier version back', () => {
 
   it('makes an earlier version the architecture again, without adding a version', async () => {
     writeFileSync(join(root, 'proposals.md'), diagram('shop', ['Cart']));
-    server = await startDoppel({ root, packageDir: process.cwd(), port: 5496, autoOpen: false });
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5634, autoOpen: false });
     writeFileSync(join(root, 'proposals.md'), diagram('shop', ['Cart', 'Pay']));
     await new Promise((r) => setTimeout(r, 900)); // the watcher settles, then records
     type State = { history: Record<string, Array<{ at: string; text: string }>>; historyCurrent: Record<string, string> };
@@ -208,7 +208,7 @@ describe('putting the version in effect back over an edit made outside Doppelgei
     // Code changed by a teammate, and the design file edited outside Doppelgeist.
     writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 2;\n');
     writeFileSync(join(root, 'architecture', 'shop.md'), doc('2 h'));
-    server = await startDoppel({ root, packageDir: process.cwd(), port: 5497, autoOpen: false });
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5635, autoOpen: false });
     const at = readHistory(root)['shop'].find((v: { approved?: unknown }) => v.approved).at;
     await new Promise((r) => setTimeout(r, 20));
     const r = await (await fetch(`${server!.url}api/history/restore`, {
