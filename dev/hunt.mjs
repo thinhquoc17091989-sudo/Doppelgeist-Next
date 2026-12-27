@@ -241,6 +241,21 @@ export function earnWisdom(o, { file = FILE(), now = Date.now() } = {}) {
 /** Why a page may not save: any other reason passes by itself. */
 export const LED = 'Another window leads the Hunt.';
 /**
+ * Puts a quest a person started on another page (the backlog) into the saved game. `ordered` counts them: a page that
+ * holds a game from before reads it again, and cannot write over the quest. Returns why not, or ''.
+ */
+export function orderQuest(key, quest, { file = FILE() } = {}) {
+  const q = plain(quest), name = String(q.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
+  if (!name || !whole(q.size, 2) || !whole(q.max, 200) || !q.max || !whole(q.art, 999) || !whole(q.hue, 360)) return 'That hunt cannot be started.';
+  const done = alone(file, 500, () => {
+    const s = readHunt(file), quests = plain(s.game.quests), had = plain(quests[key]); if (had.name) return `It is hunting “${had.name}” already. Finish or drop that one first.`;
+    quests[key] = { name, size: q.size, hp: q.max, max: q.max, commits: 0, checks: 0, since: Date.now(), art: q.art, hue: q.hue, ...(typeof q.item === 'string' ? { item: q.item.slice(0, 60) } : {}) };
+    save({ ...s, game: { ...s.game, quests, ordered: (Number(s.game.ordered) || 0) + 1 } }, file); return '';
+  });
+  return done === null ? 'The game is being saved. Try again.' : done;
+}
+
+/**
  * Keeps the game as the page has it. The count of work is the server's and stays. Only the page that leads may; one
  * where the person just bought something takes the lead.
  */
@@ -248,6 +263,7 @@ export function saveGame(game, { file = FILE(), me = '', force = false, now = Da
   const g = plain(game); if (!Object.keys(g).length || JSON.stringify(g).length > 2e5) return 'That game cannot be saved.';
   let done; try { done = alone(file, 500, () => {
     const s = readHunt(file), o = s.owner; if ((Number(s.game.sales) || 0) > (Number(g.sales) || 0)) return LED; // Gear was sold since this page read the game
+    if ((Number(s.game.ordered) || 0) > (Number(g.ordered) || 0)) return LED; // A hunt was started from the backlog since then
     if (me && !force && o && o.id !== me && now - o.at < LEASE) return LED;
     save({ ...s, game: g, owner: me ? { id: me, rank: o?.id === me ? o.rank : force ? 2 : 0, at: now } : o }, file); return '';
   }); } catch { return 'The game could not be written.'; }

@@ -92,13 +92,13 @@ export function readTranscript(path, bytes = 262144) {
 }
 
 /** The page shows a person's own words, not what the editor or Claude Code added around them. */
-const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim() || slash(s);
+export const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim() || slash(s);
 /** A skill or command someone used, the way they typed it. */
 function slash(s) { const t = String(s ?? ''), n = /<command-name>\s*(\/[^<\s]{1,80})\s*<\/command-name>/.exec(t)?.[1]; return n ? `${n} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1] ?? ''}`.trim() : ''; }
 /** What Claude Code itself answered to a command, such as /context. */
 const printed = (r) => (r.type === 'system' && r.subtype === 'local_command' ? (/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/.exec(String(r.content ?? ''))?.[1] ?? '').replace(/\u001b\[[\d;]*m/g, '').replace(/^\(no content\)$/, '').trim() : '');
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
-const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => x.text).join('\n') : '');
+export const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => x.text).join('\n') : '');
 /** What another Claude session wrote to this one, or a notice about it: nobody typed that here. { from, text }, without what Claude Code puts around it. */
 export function peerOf(s) {
   const t = String(s ?? '').trim(), m = /^(?:Another Claude session sent a message[^\n]*\n)?\s*<cross-session-message\b([^>]*)>([\s\S]*?)(?:<\/cross-session-message>|$)/.exec(t);
@@ -108,7 +108,7 @@ export function peerOf(s) {
   const n = /^\[Cross-session [\w ]*notice\]\s*([\s\S]+)$/.exec(t); if (!n) return null; const from = /"([^"\n]{1,80})"/.exec(n[1])?.[1] ?? 'Another session'; return { from, text: /\bis idle now\b/.test(n[1]) ? 'Is idle now.' : n[1].trim() };
 }
 /** What a person wrote while the session was working. It is stored as an attachment, once the session has seen it. */
-function midway(r) { const a = r.type === 'attachment' && r.attachment; return a?.type === 'queued_command' && a.commandMode === 'prompt' && (a.origin?.kind ?? 'human') === 'human' ? own(textOf(a.prompt)) || 'Sent a picture' : ''; }
+export function midway(r) { const a = r.type === 'attachment' && r.attachment; return a?.type === 'queued_command' && a.commandMode === 'prompt' && (a.origin?.kind ?? 'human') === 'human' ? own(textOf(a.prompt)) || 'Sent a picture' : ''; }
 const pictures = (c) => (Array.isArray(c) ? c.filter((x) => x?.type === 'image').length : 0);
 /** What happened in a session, oldest first: what you asked, what it said, and every step with its command and the end of its output. */
 export function feedOf(rows, most = 200) {

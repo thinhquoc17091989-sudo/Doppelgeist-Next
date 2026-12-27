@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Exactly this, as on the ghosts page it opens from: the extension finds its window by the title. -->
+  <title>Doppelgeist</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/src/ghosts/style.css" />
+  <link rel="stylesheet" href="/src/ghosts/rail.css" />
+  <link rel="stylesheet" href="/src/ghosts/stats.css" />
+</head>
+<body>
+  <header>
+    <h1>Stats</h1>
+    <div id="range" role="group" aria-label="Count the last"></div>
+    <p id="note">Claude Code sessions on this computer</p>
+  </header>
+  <main>
+    <div id="numbers">
+      <div id="tiles"></div>
+      <p id="counted">Files edited and commits are what the AI did itself. Files changed by terminal commands are not counted.</p>
+      <section><h2>Requests per day</h2><div id="chart"></div><details><summary>Show as a table</summary><div id="days"></div></details></section>
+      <section><h2>By project</h2><div id="projects"></div></section>
+      <section><h2>By AI tool</h2><div id="ais"></div></section>
+    </div>
+    <div id="asked">
+      <h2>Find what you asked</h2>
+      <input id="search" type="search" placeholder="Search your requests" aria-label="Search your requests" autocomplete="off" />
+      <div id="found" aria-live="polite"></div>
+      <div id="results"></div>
+    </div>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/src/ghosts/stats.ts"></script>
+</body>
+</html>

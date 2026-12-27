@@ -49,6 +49,7 @@ const INCLUDE = [
   'dev/history.mjs',            // every version of a proposed diagram, to step through
   'dev/commits.mjs',            // the commits behind a diagram's changed code, from git
   'dev/sessions.mjs',           // the AI sessions on this computer, by folder
+  'dev/stats.mjs',              // what you asked, for the Stats page and the side bar
   'dev/hunt.mjs',               // the Hunt on the ghosts page: work counted as experience, and the saved game
   'dev/outputs.mjs',            // the mockups and pictures a session made
   'dev/first.mjs',              // the first session of somebody who has none yet
@@ -73,7 +74,7 @@ const INCLUDE = [
   'mcp/codemap.mjs',            // an existing project's code: its files, and what changed since approval
 ];
 
-const missing = ['dist/index.html', 'dist/ghosts.html', 'dist/watch.html', 'dist/backlog.html', 'dist/requirements.html', 'dist/architecture.html', 'dist/hunt.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));
+const missing = ['dist/index.html', 'dist/ghosts.html', 'dist/watch.html', 'dist/backlog.html', 'dist/requirements.html', 'dist/architecture.html', 'dist/hunt.html', 'dist/stats.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));
 if (missing.length) {
   console.error('Build Doppelgeist first — these are missing:');
   for (const m of missing) console.error(`  ${m}`);

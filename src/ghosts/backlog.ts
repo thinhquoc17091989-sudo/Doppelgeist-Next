@@ -3,7 +3,9 @@ import { BEAT, beat } from './beat';
 import { $, again, ago, backlogOf, button, drawn, el, mini, openWatch, typing, type Answer, type Arch } from './common';
 import { pictureRow } from './pictures';
 import { openProject, setUp } from './setup';
-import { rail } from './rail';
+import { begin, SIZES, type Quest } from './hunt/quest';
+import { MONSTERS } from './hunt/rules';
+import { pageOfMode, rail } from './rail';
 import { emptyStart } from './start';
 import { portrait, type State } from './sprite';
 import { words } from './words';
@@ -11,17 +13,21 @@ import { words } from './words';
 type Kind = 'idea' | 'bug' | 'task'; type Lane = 'idea' | 'next' | 'run' | 'check' | 'done';
 type Item = { id: string; key: string; folder: string; title: string; kind: Kind; lane: Lane; at: number; finished: number; fresh: boolean; arch: boolean; want: string; why: string; happens: string; should: string; done_when: string; steps: string[]; tried: string[]; decided: string[]; rejected: { what: string; why: string }[]; open: string[]; files: string[]; quote: string; pictures: string[]; chat: string; chat_title: string; chat_known: boolean; sessions: { id: string; at: number; title: string }[]; missing: string; brief: string; asks?: boolean; since?: number; step?: string; said?: string; known?: boolean };
 type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; arch: Arch; busy: { id: string; title: string }[] };
-type Got = Answer & { items?: Item[]; tool?: boolean; url?: string };
+type Got = Answer & { items?: Item[]; tool?: boolean; url?: string; quests?: Record<string, Quest> };
 const LANES: [Lane, string][] = [['idea', 'Ideas'], ['next', 'Up next'], ['run', 'Working'], ['check', 'Check it'], ['done', 'Done']], KIND: Record<Kind, string> = { idea: 'Idea', bug: 'Bug', task: 'Task' };
 const GONE = 'Doppelgeist is not running any more. Open it again from VS Code.', MANY = 4;
 
 let tools: Tool[] = [], items: Item[] = [], canSave = true, only = new URLSearchParams(location.search).get('tool') ?? '', picked = '', brief = false, editing = false, sure = false, mode = 'ask', where = 'new', offline = false, loaded = false, turn = 0, held = '', wide = new Set<string>(), quiet = false;
 const item = (): Item | undefined => items.find((i) => i.id === picked), toolOf = (key: string): Tool | undefined => tools.find((t) => t.key === key), of = (key: string, lane: Lane): Item[] => items.filter((i) => i.key === key && i.lane === lane), shown = (): Tool[] => tools.filter((t) => !t.hidden && (!only || t.key === only));
 
+/** What each ghost is hunting now, and how big the next hunt is. */
+let quests: Record<string, Quest> = {}, size = 1;
+const hunted = (i: Item): boolean => quests[i.key]?.item === i.id && !quests[i.key]!.chest;
+
 let toastTimer = 0;
 function toast(s: string): void { const t = $('toast'); t.textContent = s; t.hidden = !s; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 6000); }
 async function call(path: string, body?: object): Promise<Got> { try { return await (await fetch(`api/ghosts/${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: JSON.stringify(body).length < 2e4 } : {})).json() as Got; } catch { return { ok: false, hint: GONE }; } }
-async function load(force = false): Promise<void> { const at = ++turn, a = await call('backlog'); if (at !== turn) return; offline = !a.ok; if (a.ok) { tools = (a.tools ?? []) as unknown as Tool[]; items = a.items ?? []; canSave = a.tool === true; loaded = true; } draw(force); }
+async function load(force = false): Promise<void> { const at = ++turn, a = await call('backlog'); if (at !== turn) return; offline = !a.ok; if (a.ok) { tools = (a.tools ?? []) as unknown as Tool[]; items = a.items ?? []; canSave = a.tool === true; quests = a.quests ?? {}; loaded = true; } draw(force); }
 /** One change, and then the board as it is now. */
 async function act(path: string, body: object, doing = ''): Promise<Got> { if (doing) toast(doing); turn++; const a = await call(path, body); if (!a.ok) toast(a.hint ?? 'That did not work.'); await load(true); return a; }
 const on = (what: string, body: object, doing = ''): Promise<Got> => act(`backlog/${what}`, body, doing);
@@ -40,8 +46,8 @@ function draw(force = false): void {
   again($('tools'), [l, only, items.map((i) => [i.key, i.lane])], () => [tab('', 'All tools', null, 0), ...l.map((t) => tab(t.key, t.name, t, of(t.key, 'check').length + items.filter((i) => i.key === t.key && i.asks).length))]);
   const s = $<HTMLSelectElement>('for'), now = JSON.stringify([l.map((t) => [t.key, t.name]), only]); if (s.dataset.is !== now) { const was = only || s.value; s.dataset.is = now; s.replaceChildren(...l.map((t) => { const o = el('option', '', t.name) as HTMLOptionElement; o.value = t.key; return o; })); if (was) s.value = was; if (s.selectedIndex < 0) s.selectedIndex = 0; }
   $('tools').parentElement!.hidden = loaded && !tools.length; const offer = $('offer'); offer.hidden = !loaded || !tools.length || canSave || quiet || offline; if (!offer.hidden && !offer.childElementCount) offer.replaceChildren(el('span', '', el('b', '', 'Save from VS Code and the terminal too. '), 'Sessions you run here can already do it: say “put these in the backlog”. For your other sessions, this adds one tool to your Claude Code settings, for all projects.'), el('span', 'does', button('Turn on', () => void on('tool', {}, 'Adding it to Claude Code…').then((a) => { if (a.ok) toast('Done. Sessions you start from now on can save here; open ones after you start them again.'); }), 'main'), button('Not now', () => { quiet = true; draw(); })));
-  again($('board'), [shown(), items, picked, only, [...wide], offline, loaded, minute], grid, force);
-  const box = $('item'), i = item(); box.hidden = !i; if (!i) { drawn.delete(box); box.replaceChildren(); return; } if (force || !typing(box)) again(box, [i, toolOf(i.key), items.filter((x) => x.chat && x.chat === i.chat).map((x) => [x.id, x.title, x.lane]), brief, editing, sure, where, minute], () => panel(i), force);
+  again($('board'), [shown(), items, picked, only, [...wide], offline, loaded, minute, quests], grid, force);
+  const box = $('item'), i = item(); box.hidden = !i; if (!i) { drawn.delete(box); box.replaceChildren(); return; } if (force || !typing(box)) again(box, [i, toolOf(i.key), items.filter((x) => x.chat && x.chat === i.chat).map((x) => [x.id, x.title, x.lane]), brief, editing, sure, where, minute, quests[i.key], size], () => panel(i), force);
 }
 function tab(key: string, name: string, t: Tool | null, n: number): HTMLElement { const b = button('', () => show(key), 'tab'); b.dataset.k = `tab ${key}`; b.setAttribute('aria-pressed', String(only === key)); if (t) { b.title = t.folder; b.append(portrait(t.look, t.state)); } b.append(name); if (n) { const e = el('i', 'hot', String(n)); e.title = `${n} to look at`; b.append(e); } return b; }
 
@@ -69,7 +75,16 @@ function lane(t: Tool, k: Lane): HTMLElement {
 }
 function drags(b: HTMLElement, i: Item): HTMLElement { b.dataset.id = i.id; b.draggable = true; b.ondragstart = (e) => { held = i.id; e.dataTransfer?.setData('text/plain', i.title); }; b.ondragend = () => { held = ''; for (const x of document.querySelectorAll('.over')) x.classList.remove('over'); }; return b; }
 function open(i: Item, cls: string, ...kids: (Node | string)[]): HTMLElement { const b = button('', () => pick(i.id), cls); b.dataset.k = `item ${i.id}`; b.setAttribute('aria-pressed', String(picked === i.id)); b.append(...kids); return b; }
-function chip(i: Item, n = 0): HTMLElement { const kind = el('i', `kind ${i.kind}`); kind.title = KIND[i.kind]; const gap = el('i', 'gap', '?'); gap.title = `Missing: ${i.missing}`; return drags(open(i, 'chip', n ? el('span', 'n', String(n)) : kind, el('span', 'grow', i.title), ...(i.missing ? [gap] : [])), i); }
+function chip(i: Item, n = 0): HTMLElement { const kind = el('i', `kind ${i.kind}`); kind.title = KIND[i.kind]; const gap = el('i', 'gap', '?'); gap.title = `Missing: ${i.missing}`; return drags(open(i, 'chip', n ? el('span', 'n', String(n)) : kind, el('span', 'grow', i.title), ...(hunted(i) ? [sword()] : []), ...(i.missing ? [gap] : [])), i); }
+function sword(): HTMLElement { const s = el('span', 'hunted', '⚔'); s.title = 'Being hunted'; return s; }
+/** The item as a ghost's quest: the same boss the ghosts page would give it. */
+async function hunt(i: Item): Promise<void> { const a = await act('hunt/quest', { key: i.key, quest: begin(i.title, size, MONSTERS, Date.now(), i.id) }); if (a.ok) toast(`${toolOf(i.key)?.name ?? 'Its ghost'} is hunting it.`); }
+function hunting(i: Item): HTMLElement {
+  const t = toolOf(i.key)!, q = quests[i.key], see = button('See the fight', () => { location.href = pageOfMode('ghosts'); }); see.dataset.k = 'do fight';
+  if (q) return el('div', 'box', el('b', '', hunted(i) ? `⚔ ${t.name} is hunting this` : `${t.name} is on another hunt`), el('p', '', q.chest ? 'It is finished. Open the chest first.' : hunted(i) ? 'Its sessions wear the boss down. Only you finish it.' : `“${q.name}”. One hunt at a time.`), el('div', 'does', see));
+  const how = choice('How big is it', SIZES.map((s, n): [string, string] => [String(n), s.name]), String(size), (v) => { size = Number(v); }), go = button('Hunt this', () => void hunt(i), 'main'); go.dataset.k = 'do hunt';
+  return el('div', 'box', el('b', '', 'Hunt it'), el('p', '', `It becomes ${t.name}’s boss, and leaves a charm when you finish it.`), el('div', 'does', how, go));
+}
 /** A card is short: the marks of its writing would only be in the way there. */
 const plain = (s: string): string => s.replace(/\*\*|`/g, '').replace(/(^|\s)#{1,4}\s/g, '$1');
 const done = (i: Item): HTMLElement => drags(open(i, 'done', `✓ ${i.title}`), i);
@@ -109,6 +124,7 @@ function panel(i: Item): Node[] {
     out.push(el('div', 'box', el('b', '', `Give it to ${t.name}`), ...(t.busy.length ? [el('p', '', `It is working on “${t.busy[0]!.title}” already. Two sessions in one folder can get in each other’s way.`)] : []), el('div', 'does', ...(i.chat_known ? [choice('Session', [['new', 'A new session'], ['chat', `Continue “${i.chat_title || 'its chat'}”`]], where, (v) => { where = v; })] : []), choice('When it asks you', [['ask', 'Ask me every time'], ['auto', 'Auto']], mode, (v) => { mode = v; })),
       el('div', 'does', b('Start now', 'start', () => void start(i), 'main'), i.lane === 'idea' ? b('Put up next', 'next', move('next')) : b('Back to ideas', 'idea', move('idea')), b(brief ? 'Hide what it gets' : 'Show what it gets', 'brief', () => { brief = !brief; draw(true); })), ...(brief ? [el('pre', '', i.brief)] : [])));
   }
+  if (i.lane !== 'done' && !i.arch && !i.fresh) out.push(hunting(i));
   if (i.chat || i.quote) out.push(el('div', 'part', el('h3', '', 'Where it comes from'), ...(i.quote ? [el('blockquote', '', i.quote)] : []), i.chat_known ? b(`Open “${i.chat_title || 'the chat'}”`, 'origin', () => chatWith(i.chat)) : el('p', 'small', `A chat of ${ago(i.at)}`)));
   const kin = i.chat ? items.filter((x) => x.chat === i.chat) : []; if (kin.length > 1) out.push(el('div', 'part', el('h3', '', `From the same chat: ${kin.filter((x) => x.lane === 'done').length} of ${kin.length} done`), ...kin.map((x) => { const y = b('', `kin ${x.id}`, () => pick(x.id), 'kin'); y.append(el('span', 'grow', x.title), el('small', '', LANES.find(([k]) => k === x.lane)![1])); y.disabled = x === i; return y; })));
   if (i.sessions.length) out.push(el('div', 'part', el('h3', '', 'Sessions that worked on it'), ...[...i.sessions].reverse().map((x) => { const y = b('', `session ${x.id}`, () => chatWith(x.id), 'kin'); y.append(el('span', 'grow', x.title || 'A session'), el('small', '', ago(x.at))); y.disabled = !x.title; return y; })));

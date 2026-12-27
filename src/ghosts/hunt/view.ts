@@ -28,6 +28,7 @@ import { charmSign, chest } from './charms';
 import { AGAIN, AGAIN_ODDS, aims, ARMS, armOf, CHEER, CLASSES, classOf, HEAL, namesOf, SMITE, SMITES, type ArmKey, type Class, type ClassKey, type Power } from './classes';
 import { drawPower, POWER_LASTS } from './powers';
 import { classHero, classPiece, FEET, MID } from './outfits';
+import { duelPlaces, FAR, hunters, placed, questLeads } from './duel';
 import { adds, begin, belongs, carry, charm, CHARMS, daysOf, NAME_MOST, open as openChest, RANKS, SIZES, TROPHIES_MOST, weak, wear, WEAR as WORN_BY, type CharmKey, type Found, type Quest, type Trophy } from './quest';
 import { sign, wiseSign } from './icons';
 import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, FRESH, forgeCost, forgeMost, bounty, goldFor, HITS, into, LEVEL_GAIN, might, levelOf, MONSTERS, NEED, perAttack, longer, ROUND, moodsOf, QUICK, quick, RALLY, RALLY_GAIN, roundLength, SLOTS, strength, strikeDamage, TRAIN_MOST, trainCost, waitsSince, WATCH_GAIN, WEAR, WISE, type Foe, type Hit, type Mood, type Slot } from './rules';
@@ -42,7 +43,7 @@ import { armorClass, blow, blowOf, BLOW_EVERY, comesBack, dangerOdds, DOWN, heal
 
 type Gear = Worn & { own: Worn; f?: number; feats?: string[]; stance?: string; epic?: number; /** The feats that are only seen. */ looks?: Shown['looks']; shows?: Shown['shows']; charm?: string; /** Its class, and the weapon of that class it chose. */ cls?: string; arm?: string };
 /** `rally` says until when a ghost hits harder; `struck` is the last commit that was dealt with, and `hits` the last of each project since projects strike by themselves. */
-type Game = { hits?: Record<string, number>; money: number; /** The monster in front, and its health. */ m: number; hp: number; /** The farthest one, while it waits for stronger ghosts, and since when the one in front is too hard. */ far?: { m: number; hp: number }; hard?: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; /** Until when a ghost is fresh, back at work after a rest. */ fresh?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; /** Ghosts that were retired, and how often gear was sold for that: the server counts it, to know a page that has not read it yet. */ retired?: Record<string, Retired>; sales?: number; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number; /** The village that burned before the first session: how many results had worked by then. */ village?: { from: number }; /** The pictures of the monsters whose special attack was seen. */ seen?: number[]; missed?: Missed; /** How loud the fight is, up to 1, and whether it is heard at all. */ sound?: { on: boolean; v: number } };
+type Game = { /** How many quests were started from the backlog. */ ordered?: number; hits?: Record<string, number>; money: number; /** The monster in front, and its health. */ m: number; hp: number; /** The farthest one, while it waits for stronger ghosts, and since when the one in front is too hard. */ far?: { m: number; hp: number }; hard?: number; train: number; dice: boolean; gear: Record<string, Gear>; rally?: Record<string, number>; /** Until when a ghost is fresh, back at work after a rest. */ fresh?: Record<string, number>; struck?: number; quests?: Record<string, Quest>; charms?: Found; trophies?: Trophy[]; /** Ghosts that were retired, and how often gear was sold for that: the server counts it, to know a page that has not read it yet. */ retired?: Record<string, Retired>; sales?: number; life?: Record<string, Life>; /** When this was kept, for the time no page was open. */ at?: number; /** Wisdom that was paid. What was earned is the server's to count. */ spent?: number; /** The village that burned before the first session: how many results had worked by then. */ village?: { from: number }; /** The pictures of the monsters whose special attack was seen. */ seen?: number[]; missed?: Missed; /** How loud the fight is, up to 1, and whether it is heard at all. */ sound?: { on: boolean; v: number } };
 /** What was beaten while nobody could see it: since when, how many, the gold of it, and the last of them. */
 type Missed = { since: number; n: number; gold: number; last: { m: number; key: string; how: string }[] };
 type Event = { n: number; tool: string; title: string; text?: string; what: 'edit' | 'test' | 'talk' | 'commit' | 'works' | 'wise'; xp: number; /** Its XP waits for a result, or it let as much count that had waited. */ waits?: boolean; freed?: number; way?: string; wise?: number };
@@ -182,9 +183,17 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const bare = (t: Tool): number => perAttack(worn(t.key), game.train, foeAt(game.m).ac, (effort(t) || 0.01) * power(t.key)); // Who works comes first
   /** Who gets a place first: work, a question, a result to look at, rest. */
   const first = (key: string): number => ['works', 'waits', 'done', 'camps', 'sleeps'].indexOf(mood(key));
+  /** The tools that are off on their quest, in a fight of their own. The strip keeps them in the one fight. */
+  const hunting = (): string[] => (small ? [] : hunters(tools.filter((t) => !t.hidden).map((t) => t.key), game.quests));
+  /** How far the quest fight is from the main scene: 0 is in front, 1 in the far corner. */
+  let aside = 1, settled = false;
+  const cornered = (): boolean => aside >= 1;
+  const questMiddle = (n: number): number => (n > 1 ? 320 : 364);
+  /** Where the ghost or the boss of a hunting tool is drawn now; null for a tool that is not hunting. */
+  const duelOf = (key: string): { ghost: [number, number]; boss: [number, number]; tall: number; size: number } | null => { const l = hunting(), i = l.indexOf(key); if (i < 0) return null; const d = duelPlaces(l.length)[i]!, on = placed(aside, questMiddle(l.length)); return { ghost: on.at(d.ghost), boss: on.at(d.boss), tall: 43 * d.size * on.s, size: d.size }; };
   /** Who is on the field: up to five ghosts that did not go home, the strongest first. */
   function party(): Tool[] {
-    return tools.filter((t) => !t.hidden && mood(t.key) !== 'sleeps').sort((a, b) => first(a.key) - first(b.key) || bare(b) - bare(a) || a.name.localeCompare(b.name)).slice(0, ROOM).sort((a, b) => a.name.localeCompare(b.name));
+    const away = hunting(); return tools.filter((t) => !t.hidden && mood(t.key) !== 'sleeps' && !away.includes(t.key)).sort((a, b) => first(a.key) - first(b.key) || bare(b) - bare(a) || a.name.localeCompare(b.name)).slice(0, ROOM).sort((a, b) => a.name.localeCompare(b.name));
   }
   /** Who takes turns: those with a session at work that are not down. */
   const fighters = (): Tool[] => party().filter((t) => (trial !== null || mood(t.key) === 'works') && !down(t.key));
@@ -197,7 +206,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Where each stands now, on its way to its place, and since when one is glad. */
   /** How large each is drawn: smaller in the far camp. */
   const sizes = new Map<string, number>(), stands = new Map<string, [number, number]>(), glad = new Map<string, number>();
-  const spot = (key: string): [number, number] => stands.get(key) ?? placeOf(key);
+  const spot = (key: string): [number, number] => duelOf(key)?.ghost ?? stands.get(key) ?? placeOf(key);
   function stroll(dt: number): void {
     const l = onField(), camp = campOf(l.map((t) => roleOf(t.key))); for (const k of [...stands.keys()]) if (!l.some((t) => t.key === k)) { stands.delete(k); sizes.delete(k); }
     for (const t of l) { const to = placeOf(t.key), at = stands.get(t.key); stands.set(t.key, !at || calm || small ? to : walk(at, to, dt)); const is = sizes.get(t.key), be = !small && roleOf(t.key) === 'rests' ? camp.size : 1; sizes.set(t.key, is === undefined || calm || Math.abs(be - is) <= dt * 0.4 ? be : is + Math.sign(be - is) * dt * 0.4); }
@@ -214,7 +223,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Seconds these ghosts need for a monster with a session at work each. */
   const pace = (keys: string[], build = worn): Pace => (m) => foeAt(m).hp / (keys.map((k) => perTurn(k, 1, build(k), m)).sort((a, b) => b - a).slice(0, ROOM).reduce((n, d) => n + d, 0) / ROUND);
   /** The ghosts that are awake: one that needs you counts in full, or the monster would change with every question. */
-  const awake = (): Pace | null => { const l = tools.filter((t) => !t.hidden && (mood(t.key) === 'works' || (t.needs > 0 && mood(t.key) !== 'sleeps'))).map((t) => t.key); return l.length ? pace(l) : null; };
+  const awake = (): Pace | null => { const off = hunting(), l = tools.filter((t) => !t.hidden && !off.includes(t.key) && (mood(t.key) === 'works' || (t.needs > 0 && mood(t.key) !== 'sleeps'))).map((t) => t.key); return l.length ? pace(l) : null; };
   /** The strongest ghost there ever was, wherever it is now, by itself. A retired one counts with the gear it had. */
   const strongest: Pace = (m) => Math.min(...[...new Set([...Object.keys(game.gear), ...Object.keys(xp)])].map((k) => pace([k])(m)), ...Object.entries(game.retired ?? {}).map(([k, r]) => pace([k], () => ({ ...worn(k), ...r.gear }))(m)));
   /** The monster goes with the ghosts that are awake. With nobody awake it stays. */
@@ -234,8 +243,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   }
   /** Below the quest's bar, where the two would meet. */
   function placeLog(): void {
-    const w = field.clientWidth, h = field.clientHeight, scale = Math.min(w / W, h / H), top = h - H * scale, left = (w - W * scale) / 2 + 125 * scale, meets = !!questShown() && !quest(questShown())?.chest && left < 14 + log.offsetWidth && top + 4 * scale < 14 + log.offsetHeight;
-    log.style.top = `${meets ? Math.round(top + 40 * scale) : 14}px`;
+    log.style.top = '14px';
   }
   if (!small) drawLog();
 
@@ -302,7 +310,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
   /** Where a look takes a ghost right now. */
   function movedBy(key: string, x: number, y: number, u: number): Moved | null {
     const e = entered.get(key); if (e && clock - e.at < ENTERS) return entering(e.look.key, clock - e.at); const p = played.find((v) => v.who === key && v.tried), s = strikes[0];
-    if (s?.key === key) { const l = lookAt(key, 'commit'); const m = l ? striking(l.key, s.t - LAND, (s.boss ? BX() : FX) - x, (s.boss ? FLOOR : FY) - y, small) : null; return m && m.grow > 1.05 ? { ...m, grow: m.grow * (1 + 0.06 * more(s.ns.length)) } : m; }
+    if (s?.key === key) { const l = lookAt(key, 'commit'); const m = l ? striking(l.key, s.t - LAND, (s.boss ? bossSpot(s.key).x : FX) - x, (s.boss ? bossSpot(s.key).y : FY) - y, small) : null; return m && m.grow > 1.05 ? { ...m, grow: m.grow * (1 + 0.06 * more(s.ns.length)) } : m; }
     if (falls && !falls.again && falls.by === key && falls.t > 0 && falls.t < WON) { const l = lookAt(key, 'kill'); return l ? winning(l.key, falls.t, FX - x, u) : null; }
     return p?.look.group === 'kill' ? winning(p.look.key, clock - p.at, FX - x, u) : p?.look.group === 'commit' ? striking(p.look.key, clock - p.at - p.hit, FX - x, FY - y, small) : null;
   }
@@ -368,8 +376,8 @@ export function createHunt(stage: HTMLElement, o: Options) {
   let landed: { n: number; tool: string }[] = [];
   function strikeStep(dt: number): boolean {
     if (!strikes.length) { const b = nextUp(waiting, lastly, clock); if (b) { lastly.set(b.key, clock); strikes.push({ ...b, t: 0, done: false, damage: 0, foe: foeAt(game.m), at: game.m, beaten: false, boss: false }); } }
-    const s = strikes[0]; if (!s) return false; if (!s.t) { hear(STRIKE); back(s.key, 'its commit brought it back'); s.foe = foeAt(game.m); s.at = game.m; const q = quest(s.key); s.boss = !!q && !q.chest && s.ns.at(-1)! > q.since; } s.t += dt;
-    if (!s.done && s.t >= LAND) { s.done = true; const won = wins, would = strikeNow(s.key, s.ns.length); s.damage = deal(s.key, s.ns); if (!s.damage) { s.damage = would; landed.push(...s.ns.map((n) => ({ n, tool: s.key }))); } s.beaten = wins > won; if (s.boss) { float(`-${fmt(s.damage)}`, FX, small ? FY - 48 : 196, '#d5fff6'); o.changed(); } note(`${name(s.key)} → ${s.foe.name}`, s.ns.length > 1 ? `Commit Strike of ${s.ns.length} commits` : `Commit Strike${s.text ? `: “${s.text}”` : ''}`, `${fmt(s.damage)} damage`, 'crit', [`${name(s.key)}: Commit Strike${s.ns.length > 1 ? ` ×${s.ns.length}` : ''}`, `${fmt(s.damage)} damage`]); }
+    const s = strikes[0]; if (!s) return false; if (!s.t) { hear(STRIKE); back(s.key, 'its commit brought it back'); s.foe = foeAt(game.m); s.at = game.m; const q = quest(s.key); s.boss = !!q && !q.chest && s.ns.at(-1)! > q.since && (small || hunting().includes(s.key)); } s.t += dt;
+    if (!s.done && s.t >= LAND) { s.done = true; const won = wins, would = strikeNow(s.key, s.ns.length); s.damage = deal(s.key, s.ns); if (!s.damage) { s.damage = would; landed.push(...s.ns.map((n) => ({ n, tool: s.key }))); } s.beaten = wins > won; if (s.boss) { const [mx, my] = small || cornered() ? [FX, small ? FY - 48 : 196] : placed(1, 300).at([FX, 170]); float(`-${fmt(s.damage)}`, mx, my, '#d5fff6'); o.changed(); } note(`${name(s.key)} → ${s.foe.name}`, s.ns.length > 1 ? `Commit Strike of ${s.ns.length} commits` : `Commit Strike${s.text ? `: “${s.text}”` : ''}`, `${fmt(s.damage)} damage`, 'crit', [`${name(s.key)}: Commit Strike${s.ns.length > 1 ? ` ×${s.ns.length}` : ''}`, `${fmt(s.damage)} damage`]); }
     if (s.t >= OVER) strikes.shift(); return true;
   }
   // ---- the monster strikes back ----
@@ -430,8 +438,14 @@ export function createHunt(stage: HTMLElement, o: Options) {
     const cleaving = has(w, 'cleave') && game.hp < foe.hp / 2, long = longer(p.length);
     turn = { ...attack(w, game.train, foe.ac, effort(t) * long * power(t.key) * f.part * (cleaving ? 1 + CLEAVE_GAIN : 1), first, { ...f.mods, aim: (f.mods.aim ?? 0) + (cheered === t.key ? CHEER : 0), extra: sneaks ? SNEAK_DICE : 0 }), key: t.key, t: late, done: false, ac: foe.ac, effort: effort(t), power: power(t.key), rolling: Math.min(ROLLING, slot * 0.6), k, of: f.strikes, stance: stanceOf(w)?.name ?? '', cleaving, long, sneaks }; if (!k && has(w, 'focus')) moment('focus', t.key);
   }
+  /** The usual fight comes first: the quest has the front only while nothing happens there. */
+  function turns(dt: number): void {
+    if (small) return; const s = strikes[0], front = questLeads(hunting().length, { working: party().some((t) => mood(t.key) === 'works'), falling: !!falls, struck: !!s && !s.boss, blown: !!slammed, preview: trial !== null }), to = front ? 0 : 1;
+    // A blow of the usual fight does not wait for the two to trade places
+    aside = !settled || calm || (!!s && !s.boss) || !hunting().length ? to : to > aside ? Math.min(to, aside + dt / 0.9) : Math.max(to, aside - dt / 0.9); settled = true;
+  }
   function step(dt: number): void {
-    clock += dt; if (deed) { deed.t += dt; if (deed.t >= 0 && !deed.heard) { deed.heard = true; hear(POWERS_HEARD[deed.what], 0, 0.7); } if (deed.t > POWER_LASTS) deed = null; } if (sinking && (sinking.t += dt) > 1.4) sinking = null; for (const f of floats) f.t -= dt; floats = floats.filter((f) => f.t > 0); played = played.filter((x) => clock - x.at < CRITS_LAST + 0.6); moments = moments.filter((m) => clock - m.at < FEAT_LASTS[m.what]!); if (tried && clock > tried.until) tried = null; for (const [k, e] of entered) if (clock - e.at > ENTERS) entered.delete(k);
+    turns(dt); clock += dt; if (deed) { deed.t += dt; if (deed.t >= 0 && !deed.heard) { deed.heard = true; hear(POWERS_HEARD[deed.what], 0, 0.7); } if (deed.t > POWER_LASTS) deed = null; } if (sinking && (sinking.t += dt) > 1.4) sinking = null; for (const f of floats) f.t -= dt; floats = floats.filter((f) => f.t > 0); played = played.filter((x) => clock - x.at < CRITS_LAST + 0.6); moments = moments.filter((m) => clock - m.at < FEAT_LASTS[m.what]!); if (tried && clock > tried.until) tried = null; for (const [k, e] of entered) if (clock - e.at > ENTERS) entered.delete(k);
     rest(dt); const gone = fallStep(dt); if (falls && strikes[0] && !strikes[0].t) { if (turn) turn.t += dt; return; } if (strikeStep(dt) || slamStep(dt)) return; // Everybody stops to look
     if (gone) { if (turn) turn.t += dt; return; }
     if (fighters().length || trial !== null) since += dt; if (trial !== null && !fighters().length && since > 1) { startSlam(); return; }
@@ -499,6 +513,73 @@ export function createHunt(stage: HTMLElement, o: Options) {
     for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8 + clock * 0.5; rect(x + Math.cos(a) * 25 * size, y - 22 * size + Math.sin(a) * 22 * size, size > 3 ? 4 : 2, size > 3 ? 4 : 2, k % 2 ? '#ffd36b' : '#fff3c4'); }
     if (q.hue) g.filter = `hue-rotate(${q.hue}deg)`; g.drawImage(img, Math.round(x - (img.width * wide) / 2), Math.round(y - img.height * tall), Math.round(img.width * wide), Math.round(img.height * tall)); g.restore();
   }
+  /** Where a commit and the looks find the boss. */
+  const bossSpot = (key: string): { x: number; y: number; tall: number; size: number } => { const d = small ? null : duelOf(key); return d ? { x: d.boss[0], y: d.boss[1], tall: d.tall, size: d.size } : { x: BX(), y: FLOOR, tall: 43 * bossSize() - SINK * (small ? 0.5 : 1), size: bossSize() }; };
+  /** What a passed check just did to a quest: when it was seen. */
+  const checked = new Map<string, number>();
+  /** What can be clicked in the two fights, as drawn last. */
+  let spots: { x0: number; y0: number; x1: number; y1: number; run: () => void }[] = [];
+  const spotOn = (on: ReturnType<typeof placed>, x: number, top: number, wide: number, bottom: number, run: () => void): void => { const [x0, y0] = on.at([x - wide / 2, top]), [x1, y1] = on.at([x + wide / 2, bottom]); spots.push({ x0, y0, x1, y1, run }); };
+  /** The ground a fight stands on in the far corner. */
+  const island = (wide: number): void => { ell(g, FAR.x, FAR.y + 3, wide / 2, 9, byDay() ? 'rgba(110,80,40,.22)' : '#453a73'); };
+  /** Each hunting ghost against its boss, `k` of the way to the far corner. */
+  function duels(k: number): void {
+    const keys = hunting(); if (!keys.length) return; const at = duelPlaces(keys.length), on = placed(k, questMiddle(keys.length)), mini = k > 0.5;
+    g.save(); if (mini) island(keys.length > 1 ? 200 : 160); g.translate(on.dx, on.dy); g.scale(on.s, on.s);
+    keys.forEach((key, i) => {
+      const t = tools.find((v) => v.key === key)!, q = quest(key)!, d = at[i]!, s = strikes[0]?.key === key ? strikes[0] : undefined, [bx, by] = d.boss, spent = weak(q), sunk = sinking?.key === key ? sinking.t / 1.4 : 0;
+      // It swings while nothing else goes on. Without work its blows are blocked
+      const idle = !spent && !q.chest && !s && !calm, beat = ((clock + i * 0.7) % 1.5) / 1.5, lunge = idle ? Math.sin(Math.min(1, beat / 0.7) * Math.PI) : 0, reach = Math.max(0, bx - d.ghost[0] - d.size * 16 - 56);
+      const x = d.ghost[0] + lunge * reach, y = d.ghost[1] - Math.sin(lunge * Math.PI) * 14 - (s ? jump(s.t) : 0) + (calm ? 0 : Math.sin(clock * 3 + i) * 2);
+      ell(g, x, d.ghost[1], 22, 5, 'rgba(0,0,0,.3)'); figure(t, 'plain', idle && beat > 0.25 && beat < 0.6, x, y - 2, s ? held(key, s.t) : idle && beat < 0.7 ? (beat / 0.7) * swing(key).time : -1);
+      if (!mini) { g.font = 'bold 10px Consolas, monospace'; const label = t.name.slice(0, 14), wide = g.measureText(label).width + 8; plate(d.ghost[0] - wide / 2, d.ghost[1] + 4, wide, 14); write(label, d.ghost[0], d.ghost[1] + 15, '#fff', 10); }
+      spotOn(on, d.ghost[0], d.ghost[1] - 80, 70, d.ghost[1] + 20, () => o.pick(key));
+      if (q.chest && !sunk) { chest(g, bx, by, clock); if (!mini) write('Open it!', bx, by - 50, '#ffe9b8'); spotOn(on, bx, by - 70, 90, by + 10, () => o.quest(key)); return; }
+      const img = monster(q.art, calm ? 0 : Math.floor(clock * 1.8) % 2, d.size), checkedAgo = clock - (checked.get(key) ?? -9), struckNow = (!!s && s.done && s.t < LAND + 0.25) || (checkedAgo > 0.7 && checkedAgo < 0.9), [wide, tall] = s?.done ? squash(s.t, false) : [1, spent ? 0.82 : 1];
+      if (!sunk) ell(g, bx, by, 24 * d.size, 4 * d.size, 'rgba(0,0,0,.3)');
+      g.save(); g.beginPath(); g.rect(bx - img.width, by - img.height * 2, img.width * 2, img.height * 2 + 2); g.clip(); g.filter = `hue-rotate(${q.hue}deg)${struckNow ? ' brightness(2.2)' : spent ? ' saturate(.55)' : ''}`;
+      g.drawImage(img, Math.round(bx - (img.width * wide) / 2), Math.round(by - img.height * tall + 4 + sunk * img.height), Math.round(img.width * wide), Math.round(img.height * tall)); g.restore();
+      spotOn(on, bx, by - img.height, img.width, by + 10, () => o.quest(key));
+      if (q.chest) return;
+      const top = by - img.height - 18, long = d.size > 2 ? 200 : 140, thick = mini ? 20 : 10;
+      rect(bx - long / 2, top + 5, long, thick, INKLINE); rect(bx - long / 2 + 2, top + 7, (long - 4) * (q.hp / q.max), thick - 4, spent ? '#ffb02e' : '#e0563f');
+      if (!mini) { const most = d.size > 2 ? 34 : 24, text = `QUEST · ${q.name}`; write(spent ? 'YOURS TO FINISH' : text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text, bx, top, spent ? '#ffd36b' : '#ffe9b8', d.size > 2 ? 12 : 10); }
+      if (idle && !mini && beat > 0.33 && beat < 0.65) { const hx = bx - d.size * 22, hy = by - 44; for (let j = 0; j < 8; j++) rect(hx + Math.cos((j * Math.PI) / 4) * (beat - 0.3) * 70, hy + Math.sin((j * Math.PI) / 4) * (beat - 0.3) * 70, 3, 3, '#cfd6ff'); write('blocked', hx, hy - 22, '#cfd6ff', 10); }
+      if (checkedAgo < 2) { // A passed check gets through
+        for (let j = 0; j < 9; j++) { const v = checkedAgo / 0.7 - j * 0.035; if (v > 0 && v < 1) rect(d.ghost[0] + (bx - d.ghost[0]) * v, by - 60 - Math.sin(v * Math.PI) * 60, 9 - j * 0.8, 9 - j * 0.8, '#7ef0b4'); }
+        if (checkedAgo > 0.7) write(`-${WORN_BY.test}`, bx + d.size * 26, by - 70 - (checkedAgo - 0.7) * 24, '#7ef0b4', mini ? 46 : 22);
+      }
+      if (spent) { const w = mini ? 230 : 124, h = mini ? 58 : 28, mid = bx, up = top - h - (mini ? 4 : 16); rect(mid - w / 2, up, w, h, INKLINE); rect(mid - w / 2 + 3, up + 3, w - 6, h - 6, !calm && Math.floor(clock * 2) % 2 ? '#ff9a3c' : '#ffb95e'); g.font = `bold ${mini ? 32 : 14}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = INKLINE; g.fillText('It is done!', mid, up + h * 0.68); spotOn(on, mid, up, w, up + h, () => void finish(t)); }
+    });
+    g.restore();
+    if (k >= 1) write(keys.some((key) => weak(quest(key)!) && !quest(key)!.chest) ? 'quest: yours to finish' : 'your quest', FAR.x, 26, '#ffe9b8', 10);
+  }
+  /** The usual fight while the quest has the front: nobody works in it, so it only stands there. */
+  function usualFar(k: number, foe: Foe): void {
+    const on = placed(k, 300), img = turned(monster(foe.art, calm ? 0 : Math.floor(clock * 2) % 2, sizeOf(foe.boss)), foe.hue);
+    g.save(); if (k > 0.5) island(190); g.translate(on.dx, on.dy); g.scale(on.s, on.s);
+    ell(g, FX, FY - 6, 60, 11, 'rgba(0,0,0,.3)'); g.drawImage(img, Math.round(FX - img.width / 2), FY - img.height);
+    rect(FX - 80, FY - img.height - 22, 160, 16, INKLINE); rect(FX - 78, FY - img.height - 20, 156 * Math.max(0, Math.min(1, game.hp / foe.hp)), 12, '#4fd79a');
+    for (const t of [...onField()].sort((a, b) => spot(a.key)[1] - spot(b.key)[1])) {
+      const [x, y] = spot(t.key), role = roleOf(t.key), needs = t.needs > 0 && role !== 'done';
+      ell(g, x, y, 22, 5, 'rgba(0,0,0,.3)'); if (role === 'done') board(g, x, y, '', false, calm ? 0 : clock); figure(t, role === 'rests' ? 'rest' : needs ? 'needs' : 'plain', false, x, y - 2);
+      if (needs) { rect(x + 16, y - 96, 26, 34, '#ff9a4a'); write('!', x + 29, y - 70, '#fff', 26); }
+      spotOn(on, x, y - (role === 'done' ? 150 : 74), 92, y + 16, () => o.pick(t.key, role === 'done' ? resultOf(t) : undefined));
+    }
+    g.restore(); if (k >= 1) write('the usual fight', FAR.x, 26, '#d5dcff', 10);
+  }
+  /** The page while the quest is in front, or on its way there or back. */
+  function paintQuest(zone: number, foe: Foe): void {
+    const s = strikes[0], at = s && spot(s.key), here = s?.boss ? bossSpot(s.key) : null;
+    const look: Look | null = s && at && here ? { plain: !!lookAt(s.key, 'commit'), t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, n: s.ns.length, to: [here.x, here.y], tall: here.tall, damage: `-${WORN_BY.commit * s.ns.length}`, mark: [here.x - 110, here.y - 150] } : null;
+    scene(zone, () => undefined); if (game.village && (zone === 0 || homes.some((h) => h < 1))) village(g, FLOOR, homes, clock); if (look) dim(g, look);
+    g.save(); if (s && s.t > LAND && s.t < LAND + 0.4 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 8), Math.round(Math.cos(clock * 80) * 5));
+    usualFar(1 - aside, foe); duels(aside);
+    if (s?.boss) { const l = lookAt(s.key, 'commit'); if (l) drawCommit(stageFor(s.key, here!.size, [here!.x, here!.y]), l.key, l.style, s.t - LAND, false, s.ns.length), drawCommit(stageFor(s.key, here!.size, [here!.x, here!.y]), l.key, l.style, s.t - LAND, true, s.ns.length); }
+    drawSparks(g, Math.min(0.1, Math.max(0, clock - painted))); painted = clock; g.globalAlpha = 1;
+    for (const f of floats) if (f.t <= 1.4) write(f.text, f.x, f.y - (1.4 - f.t) * 16, f.c, f.s);
+    if (look) drawStrike(g, look); g.restore();
+  }
   /** The quest's name and health along the top. The strip leaves the name out while a commit is written there. */
   function questBar(key: string, quiet: boolean): void {
     const q = quest(key); if (!q || q.chest) return; const wide = Math.min(small ? W - 190 : 380, W - 40), x = small ? W / 2 - 14 : W / 2, y = small ? 4 : 24, done = weak(q), end = done && !small ? ' · yours to finish' : '', most = Math.floor(wide / (small ? 6 : 7.4)) - end.length, text = `QUEST · ${q.name}`;
@@ -515,21 +596,23 @@ export function createHunt(stage: HTMLElement, o: Options) {
     for (const [k, e] of entered) if (here(k)) drawEnter(stageFor(k, size), e.look.key, clock - e.at, front);
     for (const x of played) { const k = clock - x.at - x.hit, on = stageFor(x.who, size); if (!x.tried && (s || slammed?.danger)) continue; if (x.look.group === 'crit') drawCrit(on, x.look.key, x.look.style, k, front); else if (x.look.group === 'commit') drawCommit(on, x.look.key, x.look.style, k, front); else if (k < WON) drawWin(on, x.look.key, k, front); g.globalAlpha = 1; }
     if (falls && !falls.again && falls.by && falls.t > 0 && falls.t < WON && !s) { const l = lookAt(falls.by, 'kill'); if (l && here(falls.by)) drawWin(stageFor(falls.by, size), l.key, falls.t, front); }
-    if (s) { const l = lookAt(s.key, 'commit'); if (l) drawCommit(s.boss ? stageFor(s.key, bossSize(), [BX(), FLOOR]) : stageFor(s.key, sizeOf(s.foe.boss)), l.key, l.style, s.t - LAND, front, s.ns.length); }
+    if (s) { const l = lookAt(s.key, 'commit'); if (l) drawCommit(s.boss ? stageFor(s.key, bossSpot(s.key).size, [bossSpot(s.key).x, bossSpot(s.key).y]) : stageFor(s.key, sizeOf(s.foe.boss)), l.key, l.style, s.t - LAND, front, s.ns.length); }
     if (!s) for (const m of moments) if (here(m.key) && (!m.to || here(m.to))) drawFeat(stageFor(m.key, size), m.what, clock - m.at, front, m.to ? spot(m.to) : undefined); g.globalAlpha = 1;
   }
   function paint(): void {
     g.setTransform(1, 0, 0, 1, OX, OY);
     const s = strikes[0], quested = questShown(), flat = s && !s.boss ? s : undefined, fin = finishing(), ends = fin?.t.beaten ? fin.t.foe : undefined, foe = falls ? falls.foe : flat && flat.t < GONE ? flat.foe : ends ?? front(), size = sizeOf(foe.boss), frame = Math.floor(clock * 2.5) % 2, fighting = onField(), tent = campOf(fighting.map((t) => roleOf(t.key))), camper = fighting.filter((t) => roleOf(t.key) === 'rests' && !down(t.key)), hearth: [number, number] = small ? [Math.min(FX, ...camper.map((t) => spot(t.key)[0])) - 64, FY + 4] : tent.fire, rests = s ? null : quiet(), zone = Math.floor((falls ? falls.at : flat && flat.t < GONE ? flat.at : ends ? fin!.t.at! : s ? game.m : trial ?? game.m) / 6) % ZONES.length;
+    spots = []; if (!small && hunting().length && !cornered()) { paintQuest(zone, foe); g.restore(); return; }
     const striker = s && tools.find((t) => t.key === s.key), at = s ? spot(s.key) : null;
-    const look: Look | null = s && at ? { plain: !!lookAt(s.key, 'commit'), t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, n: s.ns.length, ...(s.boss ? { to: [BX(), FLOOR] as [number, number], tall: 43 * bossSize() - SINK * (small ? 0.5 : 1), damage: `-${WORN_BY.commit * s.ns.length}`, mark: (small ? [BX(), 58] : [BX() - 104, 140]) as [number, number] } : { to: [FX, FY - 6] as [number, number], tall: 43 * sizeOf(s.foe.boss), damage: `-${fmt(s.damage)}` }) } : null;
-    scene(zone, () => { if (quested && !s?.boss) boss(quested, undefined); }); if (game.village && !small && (zone === 0 || homes.some((h) => h < 1))) village(g, FLOOR, homes, clock); if (look) dim(g, look); if (slammed?.danger && !s) { g.globalAlpha = gloom(slammed.t); whole(DARK); g.globalAlpha = 1; } const veil = !s && slammed?.danger?.veil?.(slammed.t); if (fin) { g.globalAlpha = dusk(fin.k); whole(DARK); g.globalAlpha = 1; } const dark = look ? dimmed(look.t) : fin ? dusk(fin.k) : slammed?.danger && !s ? gloom(slammed.t) : 0; const shaded = (c: string): string => { const d = dark ? `color-mix(in srgb, ${DARK} ${Math.round(100 * dark)}%, ${c})` : c; return veil ? `color-mix(in srgb, ${veil[0]} ${(100 * veil[1]).toFixed(1)}%, ${d})` : d; }, flash = fin ? (fin.k > fin.move.hit && fin.k < fin.move.hit + 0.09 && !calm ? 'rgb(255,244,210) 18%' : '') : !s && !slammed && turn?.done && turn.crit && turn.t < turn.rolling + 0.15 ? 'rgb(255,230,140) 35%' : '', above = shaded(places()[zone]![0]); if (!small) document.body.classList.toggle('dusk', byDay() && dark > 0.25); stage.style.background = flash ? `color-mix(in srgb, ${flash}, ${above})` : above;
+    const look: Look | null = s && at ? { plain: !!lookAt(s.key, 'commit'), t: s.t, from: [at[0], at[1] - 62], w: W, h: H, small, calm, text: s.text, n: s.ns.length, ...(s.boss ? { to: [bossSpot(s.key).x, bossSpot(s.key).y] as [number, number], tall: bossSpot(s.key).tall, damage: `-${WORN_BY.commit * s.ns.length}`, mark: (small ? [BX(), 58] : [bossSpot(s.key).x - 70, bossSpot(s.key).y - 6]) as [number, number] } : { to: [FX, FY - 6] as [number, number], tall: 43 * sizeOf(s.foe.boss), damage: `-${fmt(s.damage)}` }) } : null;
+    scene(zone, () => { if (small && quested && !s?.boss) boss(quested, undefined); }); if (game.village && !small && (zone === 0 || homes.some((h) => h < 1))) village(g, FLOOR, homes, clock); if (look) dim(g, look); if (slammed?.danger && !s) { g.globalAlpha = gloom(slammed.t); whole(DARK); g.globalAlpha = 1; } const veil = !s && slammed?.danger?.veil?.(slammed.t); if (fin) { g.globalAlpha = dusk(fin.k); whole(DARK); g.globalAlpha = 1; } const dark = look ? dimmed(look.t) : fin ? dusk(fin.k) : slammed?.danger && !s ? gloom(slammed.t) : 0; const shaded = (c: string): string => { const d = dark ? `color-mix(in srgb, ${DARK} ${Math.round(100 * dark)}%, ${c})` : c; return veil ? `color-mix(in srgb, ${veil[0]} ${(100 * veil[1]).toFixed(1)}%, ${d})` : d; }, flash = fin ? (fin.k > fin.move.hit && fin.k < fin.move.hit + 0.09 && !calm ? 'rgb(255,244,210) 18%' : '') : !s && !slammed && turn?.done && turn.crit && turn.t < turn.rolling + 0.15 ? 'rgb(255,230,140) 35%' : '', above = shaded(places()[zone]![0]); if (!small) document.body.classList.toggle('dusk', byDay() && dark > 0.25); stage.style.background = flash ? `color-mix(in srgb, ${flash}, ${above})` : above;
     g.save(); if (s && s.t > LAND && s.t < LAND + 0.4 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 14 * (1 + 0.12 * more(s.ns.length)) * (LAND + 0.4 - s.t)), Math.round(Math.cos(clock * 80) * 10 * (LAND + 0.4 - s.t)));
     if (slammed?.danger && !s && slammed.t > WIND && slammed.t < WIND + 0.9 && !calm) g.translate(Math.round(Math.sin(clock * 95) * 6 * (WIND + 0.9 - slammed.t)), Math.round(Math.cos(clock * 80) * 7 * (WIND + 0.9 - slammed.t)));
     if (slammed && !slammed.danger && slammed.way.kind === 'slam' && !s && slammed.t > SLAM && slammed.t < SLAM + 0.3 && !calm) g.translate(0, Math.round(Math.sin(clock * 90) * 12 * (SLAM + 0.3 - slammed.t)));
     if (fin && fin.k > fin.move.hit && fin.k < fin.move.hit + 0.3 && !calm) { const much = fin.move.shake * (small ? 0.5 : 1) * (1 - (fin.k - fin.move.hit) / 0.3); g.translate(Math.round(Math.sin(clock * 95) * much), Math.round(Math.cos(clock * 80) * much * 0.7)); }
     if (!calm) { const much = Math.max(0, ...[...entered.values()].map((e) => tremble(e.look.key, clock - e.at)), ...played.map((x) => tremble(x.look.key, clock - x.at - x.hit))) * (small ? 0.4 : 1); if (much) g.translate(Math.round(Math.sin(clock * 95) * much), Math.round(Math.cos(clock * 80) * much * 0.7)); }
-    if (s?.boss) boss(quested, s); // In front of the trees for once
+    if (small && s?.boss) boss(quested, s); // In front of the trees for once
+    if (!small) duels(1); // Behind the fight, in the far corner
     // Some monsters float
     const pain = fin ? painOf(armIn(fin.t.key), fin.k, calm) : null, part = size / 3, hits = s || falls ? null : slammed, swift = hits && !hits.danger ? hits : null, blown = swift && stageOf(foe, swift.hits.map((h) => spot(h.key))), going = falls && falls.t >= 0 ? falls : null, img = turned(monster(swift && tailless(foe.art, swift.way) ? BARE : foe.art, going ? 0 : frame, size), foe.hue);
     const pose = blown ? KINDS[swift!.way.kind]!.pose(swift!.t, blown.o) : null, [wide, tall, leap] = flat?.done && flat.t < GONE ? [...squash(flat.t, flat.beaten && !falls), 0] : pose ? [pose.w, pose.h, pose.y * blown!.u] : hits ? rear(hits.t, img.height) : pain ? [pain.wide, pain.tall, Math.round(pain.dy * part)] : [1, 1, 0], push = pose ? pose.x * blown!.u : pain ? Math.round(pain.dx * part) : 0, lift = FLOATS.has(foe.art) && (tall === 1 || hits || pain) ? Math.round((small ? -12 : -26) + (going ? 0 : Math.sin(clock * 3) * (small ? 4 : 8))) : 0;
@@ -547,10 +630,10 @@ export function createHunt(stage: HTMLElement, o: Options) {
     }, passes = !!swift && infront(swift.way);
     if (!going) ell(g, FX + push, FY - 6, 20 * size, 4 * size, 'rgba(0,0,0,.3)'); drawLooks(size, false); if (!passes) beast();
     const top = small ? Math.max(18, FY - 43 * size - 12) : foe.boss ? 102 : 108, long = small ? 116 : 200, waits = fin && fin.k < fin.move.hit, hp = waits ? fin.t.had! : falls?.again && falls.t < 0 ? foe.hp : ends || falls ? 0 : trial !== null && !s ? foe.hp : Math.max(0, game.hp), health = falls ? hp / foe.hp : flat?.beaten && flat.t < GONE ? 0 : Math.min(1, hp / foe.hp); // It falls when the blow lands
-    if (quest(quested)?.chest && !sinking) { chest(g, CHEST(), small ? FY + 2 : 348, clock); if (!small) write('Open it!', CHEST(), 298, '#ffe9b8'); }
+    if (small && quest(quested)?.chest && !sinking) { chest(g, CHEST(), small ? FY + 2 : 348, clock); if (!small) write('Open it!', CHEST(), 298, '#ffe9b8'); }
     if (!flat || flat.t > OVER - 0.1) { rect(FX - long / 2, top, long, small ? 7 : 10, INKLINE); rect(FX - long / 2 + 2, top + 2, (long - 4) * Math.max(0, health), small ? 3 : 6, foe.boss ? '#ff5a4a' : '#4fd79a'); const said = small ? `${foe.name} ${Math.ceil(health * 100)}%` : `${foe.name}  ${fmt(hp)} HP · AC ${foe.ac}`; if (byDay()) { g.font = 'bold 11px Consolas, monospace'; const wide = g.measureText(said).width + 10; plate(FX - wide / 2, top - 16, wide, 15); } write(said, FX, top - 5, '#fff'); }
     else if (flat.done) { rect(FX - long / 2, FY + 6, long, 7, INKLINE); rect(FX - long / 2 + 2, FY + 8, (long - 4) * Math.max(0, health), 3, foe.boss ? '#ff5a4a' : '#4fd79a'); }
-    if (s && at && striker && !fighting.includes(striker)) { ell(g, at[0], at[1], 20, 5, 'rgba(0,0,0,.3)'); g.globalAlpha = Math.min(1, s.t * 4, (OVER - s.t) * 3); const m = movedBy(s.key, at[0], at[1], size / 3); if (m) grown(striker, 'plain', at[0] + m.dx, at[1] - 2 + m.dy, -1, m); else figure(striker, 'plain', s.t < 0.7, at[0], Math.round(at[1] - 2 - jump(s.t)), held(s.key, s.t)); write(striker.name.slice(0, 14), at[0], at[1] + 15, '#fff', 10); g.globalAlpha = 1; }
+    if (s && at && striker && !fighting.includes(striker) && !hunting().includes(s.key)) { ell(g, at[0], at[1], 20, 5, 'rgba(0,0,0,.3)'); g.globalAlpha = Math.min(1, s.t * 4, (OVER - s.t) * 3); const m = movedBy(s.key, at[0], at[1], size / 3); if (m) grown(striker, 'plain', at[0] + m.dx, at[1] - 2 + m.dy, -1, m); else figure(striker, 'plain', s.t < 0.7, at[0], Math.round(at[1] - 2 - jump(s.t)), held(s.key, s.t)); write(striker.name.slice(0, 14), at[0], at[1] + 15, '#fff', 10); g.globalAlpha = 1; }
     if (swift?.way.kind === 'slam') drawWave(g, swift.t, FX, FY, small ? FY - 14 : 262, small ? FY : 334, (byDay() ? DAY_CLODS : CLODS)[zone]!, small);
     const tags: (() => void)[] = []; // Names stand over everybody, and over the fire
     for (const t of [...fighting].sort((a, b) => spot(a.key)[1] - spot(b.key)[1])) {
@@ -621,7 +704,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (game.dice && !small && !s && !slammed && !falls?.again) drawDie();
     for (const f of floats) if (f.t <= 1.4) write(f.text, f.x, f.y - (1.4 - f.t) * 16, f.c, f.s);
     if (look) drawStrike(g, look);
-    if (quested) questBar(quested, !!s && small);
+    if (small && quested) questBar(quested, !!s && small);
     if (small && !s) { g.font = 'bold 11px Consolas, monospace'; const text = `${fmt(game.money)} gold`, long = g.measureText(text).width; write(text, 8 + long / 2, 15, '#ffd36b'); if (wise.all) { const more = `${wisdom()} Wisdom`; write(more, 20 + long + g.measureText(more).width / 2, 15, '#cfcaff'); } }
     g.restore();
   }
@@ -914,11 +997,11 @@ export function createHunt(stage: HTMLElement, o: Options) {
       const at = touched, a = await (await fetch(`api/ghosts/hunt?me=${me}&rank=${rank()}&after=${shown}`)).json() as Answer;
       if (a.ok) {
         // A page that leads keeps its own game; one that follows, or just took over, has the saved one
-        if (at === touched && !unsaved) { if (!loaded || !leads || !a.lead) { const l = game.gear; game = { ...fresh(), ...a.game }; game.gear = into(l, game.gear); dirty = rebalanced(game); show.checked = game.dice; showSound(); if (!loaded) turn = null; loaded = true; const away = a.lead && game.at ? (Date.now() - game.at) / 1000 : 0; if (away > 30) rest(away); } leads = !!a.lead; }
+        if (at === touched && !unsaved) { const ordered = (a.game?.ordered ?? 0) > (game.ordered ?? 0); if (!loaded || !leads || !a.lead || ordered) { const followed = !loaded || !leads; const l = game.gear; game = { ...fresh(), ...a.game }; game.gear = into(l, game.gear); dirty = rebalanced(game); show.checked = game.dice; showSound(); if (!loaded) turn = null; loaded = true; const away = followed && a.lead && game.at ? (Date.now() - game.at) / 1000 : 0; if (away > 30) rest(away); } leads = !!a.lead; }
         const before = Object.fromEntries(Object.keys(a.xp ?? {}).map((k) => [k, level(k)])), had = Object.keys(xp).length > 0;
         xp = a.xp ?? {}; later = a.held ?? {}; moods = null; week = a.week ?? {}; worked = a.worked ?? 0; give(); if (a.wise) { if (JSON.stringify(a.wise) !== JSON.stringify(wise)) { wise = a.wise; drawParty(); } }
         const all = (a.events ?? []).filter((e) => e.n > shown), first = !shown; if (all.length) { shown = all.at(-1)!.n; localStorage.setItem(SHOWN, String(shown)); }
-        if (leads) for (const e of all) { const q = quest(e.tool); if (e.what === 'test' && q && belongs(q, e.n) && e.n > (q.tested ?? 0)) { wear(q, 'test'); q.tested = e.n; dirty = true; } }
+        for (const e of all) if (e.what === 'test' && quest(e.tool) && Date.now() - e.n < 15_000) checked.set(e.tool, clock); if (leads) for (const e of all) { const q = quest(e.tool); if (e.what === 'test' && q && belongs(q, e.n) && e.n > (q.tested ?? 0)) { wear(q, 'test'); q.tested = e.n; dirty = true; } }
         const commits = all.filter((e) => e.what === 'commit');
         // A strike that landed while no page could deal it is dealt now
         if (leads) { for (const e of landed.filter((x) => !dealt(x.tool, x.n))) deal(e.tool, [e.n]); landed = []; } for (const e of commits) if (!first || !dealt(e.tool, e.n)) join(waiting, { key: e.tool, text: e.text ?? '', n: e.n });
@@ -955,8 +1038,9 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const resultOf = (t: Tool): string | undefined => [...t.sessions].sort((a, b) => Number(b.state === 'needs') - Number(a.state === 'needs') || (b.last || b.since) - (a.last || a.since))[0]?.id;
   field.onclick = (e) => {
     if (log.contains(e.target as Node)) return; const r = field.getBoundingClientRect(), scale = Math.min(r.width / W, r.height / H), x = (e.clientX - r.left - (r.width - W * scale) / 2) / scale, y = (e.clientY - r.top - (r.height - H * scale)) / scale;
+    if (!small) { const hit = [...spots].reverse().find((h) => x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1); if (hit) { hit.run(); return; } if (hunting().length && !cornered()) return; }
     const t = onField().find((n) => { const [a, b] = spot(n.key), up = roleOf(n.key) === 'done'; return Math.abs(a - x) < (up ? 46 : 36) && y > b - (up ? (small ? 106 : 150) : 70) && y < b + 24; }); if (t) { o.pick(t.key, roleOf(t.key) === 'done' ? resultOf(t) : undefined); return; }
-    const key = questShown(), bx = BX(); if (key && (y < (small ? 24 : 40) || (Math.abs(x - bx) < 24 * bossSize() && y < FLOOR) || (quest(key)?.chest && Math.abs(x - CHEST()) < 40 && y > FLOOR))) o.quest(key);
+    const key = small ? questShown() : '', bx = BX(); if (key && (y < (small ? 24 : 40) || (Math.abs(x - bx) < 24 * bossSize() && y < FLOOR) || (quest(key)?.chest && Math.abs(x - CHEST()) < 40 && y > FLOOR))) o.quest(key);
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { ears.stop(); hid = Date.now(); void persist(); } });
   // What still waits to strike counts when the page closes: it is not shown again
@@ -972,7 +1056,7 @@ export function createHunt(stage: HTMLElement, o: Options) {
     if (!small) beat();
     const gone = Math.min(0.1, (now - drew) / 1000); build(gone); if (now - drew > 1000) { stands.clear(); sizes.clear(); } /* Nobody looked: who went elsewhere is there already */ stroll(gone); drew = now; paint();
     const a = rate(); gold.textContent = `${fmt(game.money)} gold`; purse.textContent = `${wisdom()} Wisdom`;
-    info.textContent = trial !== null ? `Preview · monster ${trial + 1} of ${MONSTERS} · nothing counts` : a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}${game.far ? ` · ${foeAt(game.far.m).name} waits` : ''}` : quiet() === 'holds' ? 'The fight holds until you answer' : quiet() === 'done' ? 'The fight holds until a session works' : quiet() === 'camps' ? 'Resting until a session works' : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
+    info.textContent = !cornered() && hunting().length ? `Hunting “${quest(hunting()[0]!)!.name}”` : trial !== null ? `Preview · monster ${trial + 1} of ${MONSTERS} · nothing counts` : a > 0 ? `Monster ${game.m + 1} · beaten in ${wait(game.hp / a)}${game.far ? ` · ${foeAt(game.far.m).name} waits` : ''}` : quiet() === 'holds' ? 'The fight holds until you answer' : quiet() === 'done' ? 'The fight holds until a session works' : quiet() === 'camps' ? 'Resting until a session works' : party().some((t) => down(t.key)) ? `Everybody is down · back in ${wait(Math.min(...party().filter((t) => down(t.key)).map((t) => until(t.key))))}` : '';
     canvas.setAttribute('aria-label', `${party().map((t) => `${t.name}, level ${level(t.key)}, ${down(t.key) ? 'down' : { works: 'working', waits: 'waiting for you', done: 'finished, its result waits for you', camps: 'resting', sleeps: 'asleep' }[mood(t.key)]}`).join('; ')} ${quiet() ? 'before' : 'fighting'} ${foeAt(game.m).name}`);
     if (!small) window.doppelTheme?.place(Math.floor(game.m / 6) % ZONES.length);
     if (filled > 1) { filled = 0; fillShelf(); if (!small) { placeLog(); welcome(); drawCamp(); for (const f of common) if (!shared.hidden) f(); } }

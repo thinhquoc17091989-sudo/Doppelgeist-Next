@@ -17,6 +17,7 @@ const vscode = require('vscode');
 const path = require('path');
 const { spawn } = require('child_process');
 const { fitWindow, raiseWindow, showFolder } = require('./window.js');
+const side = require('./side.js');
 const { isKiroChat, chooseTarget } = require('./send.js');
 const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 const openLink = require('./open-link.js');
@@ -659,11 +660,11 @@ function showStatus() {
   const ready = isSetUp(root).ready;
   const stale = ready ? outdatedParts(root) : [];
   if (stale.length) {
-    status.text = '$(circuit-board) Doppelgeist: update';
+    status.text = '$(doppel-ghost) Doppelgeist: update';
     status.tooltip = `This project's Doppelgeist setup is older than the extension (${stale.join(', ')}). Click to update it.`;
     status.command = 'doppel.init';
   } else {
-    status.text = '$(circuit-board) Doppelgeist';
+    status.text = '$(doppel-ghost) Doppelgeist';
     status.tooltip = 'Open Doppelgeist where you left off';
     status.command = 'doppel.start';
   }
@@ -836,6 +837,8 @@ function activate(context) {
   blockStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   blockStatus.command = 'doppel.showInArchitecture';
   context.subscriptions.push(blockStatus);
+  // The side bar: a button that opens Doppelgeist, and three numbers.
+  side.register(context, { say });
   // Links from Jira to a part's code (docs/open-code-from-link.md): no server needed.
   openLink.register(context, { packageDir, say });
   // The Hunt under the AI chat, and commits in the status bar.
@@ -856,6 +859,11 @@ function activate(context) {
     vscode.commands.registerCommand('doppel.openGhosts', async () => {
       const s = await ensureServer(context);
       if (s) openReviewAt(new URL('ghosts.html', s.url).href);
+    }),
+
+    vscode.commands.registerCommand('doppel.openStats', async () => {
+      const s = await ensureServer(context);
+      if (s) openReviewAt(new URL('stats.html', s.url).href);
     }),
 
     vscode.commands.registerCommand('doppel.openInBrowser', async () => {

@@ -42,7 +42,7 @@ describe('a project without architecture is left alone', () => {
   for (const app of ['Visual Studio Code', 'Kiro']) it(`asks nothing in ${app}, and the status bar opens the ghosts`, async () => {
     const { asked, bar } = await start(app, root);
     expect(asked).toEqual([]);
-    expect(bar).toMatchObject({ shown: true, command: 'doppel.start', text: '$(circuit-board) Doppelgeist' });
+    expect(bar).toMatchObject({ shown: true, command: 'doppel.start', text: '$(doppel-ghost) Doppelgeist' });
     expect(String(bar.tooltip)).not.toMatch(/set ?up/i);
     expect(readdirSync(root)).toEqual([]);
   });

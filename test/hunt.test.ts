@@ -3,9 +3,10 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { commitsIn, countWork, LEASE, LED, readHunt, saveGame, subjectOf, workIn, earnWisdom } from '../dev/hunt.mjs';
+import { commitsIn, countWork, LEASE, LED, orderQuest, readHunt, saveGame, subjectOf, workIn, earnWisdom } from '../dev/hunt.mjs';
 import { canTake, epicSlots, epicToPick, featSlots, fighting, forget, nextEpicLevel, nextFeatLevel, stanceOf, swapCost, toPick } from '../src/ghosts/hunt/feats';
 import { campOf, CHEERS, hop, placesFor, walk, type Part } from '../src/ghosts/hunt/finished';
+import { duelPlaces, FAR, hunters, placed, questLeads } from '../src/ghosts/hunt/duel';
 import { attack, bounty, canForge, perAttack, chance, foeAt, forgeCost, forgeMost, goldFor, HITS, needs, lands, levelOf, might, MONSTERS, moodsOf, quick, QUICK, strength, STRIKE_PART, strikeDamage, type Shift } from '../src/ghosts/hunt/rules';
 import { MORE } from '../src/ghosts/hunt/foes-more';
 
@@ -271,5 +272,43 @@ describe('the rules', () => {
     const [a, b, c] = placesFor(['rests', 'fights', 'done']); expect(a![0] < c![0] && c![0] < b![0]).toBe(true);
     expect([campOf(['rests', 'rests']).size, campOf(['rests', 'fights']).size < 1, campOf(['rests', 'done']).size < 1]).toEqual([1, true, true]); // In front only with nobody else
     expect(walk([0, 0], [100, 0], 0.1)).toEqual([13, 0]); expect(walk([95, 0], [100, 0], 0.1)).toEqual([100, 0]); expect([hop(-1), hop(CHEERS)]).toEqual([0, 0]); expect(hop(0.2)).toBeGreaterThan(5);
+  });
+});
+
+describe('a hunt started from the backlog', () => {
+  const quest = { name: 'Fix the till', size: 1, hp: 80, max: 80, commits: 0, checks: 0, since: 1, art: 3, hue: 60, item: 'i1' };
+  it('goes into the saved game, one for a ghost', () => {
+    expect(orderQuest('shop', quest, { file })).toBe('');
+    expect(readHunt(file).game.quests.shop).toMatchObject({ name: 'Fix the till', hp: 80, item: 'i1' });
+    expect(orderQuest('shop', { ...quest, name: 'Another' }, { file })).toContain('Fix the till');
+    expect(orderQuest('bike', { ...quest, size: 9 }, { file })).toBe('That hunt cannot be started.');
+  });
+  it('is not written over by a page that holds a game from before', () => {
+    expect(saveGame({ money: 5 }, { file, me: 'a', force: true })).toBeNull();
+    orderQuest('shop', quest, { file });
+    expect(saveGame({ money: 9 }, { file, me: 'a', force: true })).toBe(LED);
+    const read = readHunt(file).game; expect(read.quests.shop.name).toBe('Fix the till');
+    expect(saveGame({ ...read, money: 9 }, { file, me: 'a', force: true })).toBeNull();
+  });
+});
+
+describe('a quest as a fight of its own', () => {
+  const q = (since: number, chest?: number) => ({ name: 'x', size: 0, hp: 30, max: 30, commits: 0, checks: 0, since, art: 0, hue: 0, ...(chest ? { chest } : {}) });
+  const quiet = { working: false, falling: false, struck: false, blown: false, preview: false };
+  it('puts two hunts on the field, the oldest first and a waiting chest last', () => {
+    expect(hunters(['a', 'b', 'c', 'd'], { a: q(3), b: q(1, 9), c: q(2) })).toEqual(['c', 'a']);
+    expect(hunters(['b', 'a'], { a: q(3), b: q(1, 9) })).toEqual(['a', 'b']);
+    expect(hunters(['a'], undefined)).toEqual([]);
+  });
+  it('gives the usual fight the main scene whenever something happens in it', () => {
+    expect(questLeads(1, quiet)).toBe(true);
+    expect(questLeads(0, quiet)).toBe(false);
+    for (const k of Object.keys(quiet)) expect(questLeads(1, { ...quiet, [k]: true })).toBe(false);
+  });
+  it('moves a fight from the main scene to the far corner', () => {
+    expect(placed(0, 364).at([250, 306])).toEqual([250, 306]);
+    const [x, y] = placed(1, 364).at([364, 300]);
+    expect([Math.round(x), Math.round(y), placed(1, 364).s]).toEqual([FAR.x, FAR.y, FAR.s]);
+    expect(duelPlaces(2)).toHaveLength(2);
   });
 });

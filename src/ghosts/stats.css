@@ -1,0 +1,37 @@
+/* The Stats page: the numbers on the left, what you asked on the right. */
+header h1 { margin: 0; font-size: 17px; }
+#range { display: flex; gap: 6px; }
+#range button { padding: 3px 12px; }
+#range button[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+#note { margin: 0 0 0 auto; color: var(--muted); font-size: 12px; }
+main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; padding: 16px 18px; overflow: hidden; }
+#numbers, #asked { min-height: 0; overflow: auto; }
+h2 { margin: 0 0 8px; font-size: 13px; }
+section { margin-top: 20px; }
+#tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; }
+.tile b { display: block; font-size: 28px; line-height: 1.3; }
+.tile span, summary, .empty, #found { color: var(--muted); }
+#chart { position: relative; }
+#chart svg { display: block; width: 100%; height: 150px; }
+#chart .bar { fill: var(--accent); }
+#chart line { stroke: var(--line); }
+#chart text { fill: var(--muted); font: 11px var(--sans); }
+#chart .over { fill: transparent; }
+#chart .over:hover, #chart .over:focus { fill: var(--text); fill-opacity: .06; outline: none; }
+#tip { position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap; background: var(--dark); color: #fff; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+summary { cursor: pointer; margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-weight: 400; }
+th:first-child, td:first-child { text-align: left; }
+#search { width: 100%; font: 14px var(--sans); color: var(--text); background: var(--card); border: 1px solid var(--rim); border-radius: 8px; padding: 8px 12px; }
+#found { margin: 6px 0 0; font-size: 12px; }
+#counted { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.ask { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
+.ask p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; cursor: pointer; }
+.ask.open p { display: block; }
+.ask small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; color: var(--muted); }
+.ask small button { margin-left: auto; padding: 1px 10px; font-size: 12px; }
+mark { background: var(--on); color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px var(--accent); }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); overflow: auto; } #numbers, #asked { overflow: visible; } }

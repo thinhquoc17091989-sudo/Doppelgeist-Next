@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>DoppelGeist side bar: three options</title>
+<style>
+  body { margin: 0; padding: 24px; background: #101010; color: #ccc; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 18px; color: #fff; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: #999; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; }
+  h2 { font-size: 14px; color: #fff; margin: 0 0 8px; }
+  .code { width: 360px; border: 1px solid #333; border-radius: 6px; overflow: hidden; background: #181818; }
+  .main { display: flex; height: 520px; }
+  .rail { width: 48px; border-right: 1px solid #2b2b2b; display: flex; flex-direction: column; align-items: center; gap: 22px; padding-top: 14px; color: #777; font-size: 20px; }
+  .rail .on { position: relative; color: #fff; width: 48px; display: flex; justify-content: center; border-left: 2px solid #0078d4; margin-left: -2px; }
+  .rail .badge { position: absolute; right: 7px; bottom: -7px; background: #0078d4; color: #fff; font: 600 10px "Segoe UI"; border-radius: 9px; padding: 1px 5px; }
+  .panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .title { padding: 10px 16px 8px; font-size: 11px; letter-spacing: .5px; color: #bbb; }
+  summary { padding: 3px 8px; font-weight: 700; font-size: 11px; text-transform: uppercase; cursor: pointer; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 22px; cursor: pointer; white-space: nowrap; }
+  .item:hover { background: #2a2d2e; }
+  .item b { font-weight: 400; color: #e6e6e6; }
+  .item small { color: #8b8b8b; overflow: hidden; text-overflow: ellipsis; flex: 1; font-size: 12px; }
+  .item time { color: #6f6f6f; font-size: 11px; }
+  .g { width: 15px; height: 15px; flex: none; fill: currentColor; }
+  .foot { margin-top: auto; border-top: 1px solid #2b2b2b; padding: 8px 12px; display: flex; gap: 14px; color: #4daafc; font-size: 12px; }
+  .foot span { cursor: pointer; }
+  .status { background: #181818; border-top: 1px solid #2b2b2b; padding: 3px 10px; display: flex; justify-content: flex-end; gap: 6px; align-items: center; font-size: 12px; }
+  .card { margin: 6px 10px; border: 1px solid #333; border-left: 3px solid; border-radius: 6px; padding: 8px 10px; background: #1f1f1f; }
+  .card .head { display: flex; align-items: center; gap: 8px; color: #fff; }
+  .card .head time { margin-left: auto; color: #6f6f6f; font-size: 11px; }
+  .card p { margin: 4px 0 0; color: #a5a5a5; font-size: 12px; }
+  .card button { margin: 8px 6px 0 0; border: 0; border-radius: 3px; padding: 3px 10px; background: #0078d4; color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+  .card button.no { background: #3a3d41; }
+  .note { width: 360px; color: #999; margin: 8px 0 0; }
+</style>
+
+<h1>What the side bar could show</h1>
+<p class="sub">The projects, messages and times are made-up examples. Groups open and close; other clicks do nothing.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="ghost" viewBox="47 46 162 162">
+    <path fill-rule="evenodd" d="M62 118A66 66 0 0 1 194 118L194 180A22 22 0 0 1 150 180A22 22 0 0 1 106 180A22 22 0 0 1 62 180ZM72 99V125H98V116H158V125H184V99H158V108H98V99Z"/>
+  </symbol>
+</svg>
+
+<div class="row">
+
+  <section>
+    <h2>A. Who needs you (recommended)</h2>
+    <div class="code">
+      <div class="main">
+        <div class="rail"><span>⧉</span><span>⌕</span><span>⑂</span><span class="on"><svg class="g" style="width:24px;height:24px"><use href="#ghost"/></svg><span class="badge">1</span></span></div>
+        <div class="panel">
+          <div class="title">DOPPELGEIST</div>
+          <details open><summary>Needs you (1)</summary>
+            <div class="item"><svg class="g" style="color:#f26a1b"><use href="#ghost"/></svg><b>Apple</b><small>asks to run a command</small><time>2m</time></div>
+          </details>
+          <details open><summary>Working (1)</summary>
+            <div class="item"><svg class="g" style="color:#4daafc"><use href="#ghost"/></svg><b>Doppel</b><small>editing window.js</small><time>now</time></div>
+          </details>
+          <details open><summary>Done (2)</summary>
+            <div class="item"><svg class="g" style="color:#73c991"><use href="#ghost"/></svg><b>shop</b><small>Added the checkout page</small><time>5m</time></div>
+            <div class="item"><svg class="g" style="color:#c586c0"><use href="#ghost"/></svg><b>notes</b><small>Fixed the search</small><time>1h</time></div>
+          </details>
+          <div class="foot"><span>All ghosts</span><span>Backlog</span><span>Architecture</span></div>
+        </div>
+      </div>
+      <div class="status"><svg class="g"><use href="#ghost"/></svg>Doppelgeist</div>
+    </div>
+    <p class="note">One line a session. Fits many sessions, and the number on the icon says if anyone is waiting.</p>
+  </section>
+
+  <section>
+    <h2>B. By project</h2>
+    <div class="code">
+      <div class="main">
+        <div class="rail"><span>⧉</span><span>⌕</span><span>⑂</span><span class="on"><svg class="g" style="width:24px;height:24px"><use href="#ghost"/></svg><span class="badge">1</span></span></div>
+        <div class="panel">
+          <div class="title">DOPPELGEIST</div>
+          <details open><summary style="color:#f26a1b">Apple</summary>
+            <div class="item"><span style="color:#cca700">●</span><b>Publish the app</b><small>needs you</small><time>2m</time></div>
+            <div class="item"><span style="color:#73c991">●</span><b>New icon</b><small>done</small><time>3h</time></div>
+          </details>
+          <details open><summary style="color:#4daafc">Doppel</summary>
+            <div class="item"><span style="color:#4daafc">●</span><b>Window size</b><small>working</small><time>now</time></div>
+          </details>
+          <details open><summary style="color:#73c991">shop</summary>
+            <div class="item"><span style="color:#73c991">●</span><b>Checkout page</b><small>done</small><time>5m</time></div>
+          </details>
+          <details><summary style="color:#c586c0">notes</summary>
+            <div class="item"><span style="color:#73c991">●</span><b>Search fix</b><small>done</small><time>1h</time></div>
+          </details>
+          <div class="foot"><span>All ghosts</span><span>Backlog</span><span>Architecture</span></div>
+        </div>
+      </div>
+      <div class="status"><svg class="g"><use href="#ghost"/></svg>Doppelgeist</div>
+    </div>
+    <p class="note">Easy to find a certain project's session. The one waiting for you can be further down, or inside a closed project.</p>
+  </section>
+
+  <section>
+    <h2>C. Answer from the side bar</h2>
+    <div class="code">
+      <div class="main">
+        <div class="rail"><span>⧉</span><span>⌕</span><span>⑂</span><span class="on"><svg class="g" style="width:24px;height:24px"><use href="#ghost"/></svg><span class="badge">1</span></span></div>
+        <div class="panel">
+          <div class="title">DOPPELGEIST</div>
+          <div class="card" style="border-left-color:#f26a1b">
+            <div class="head"><svg class="g" style="color:#f26a1b"><use href="#ghost"/></svg>Apple<time>2m</time></div>
+            <p>Run <code>npm run build</code>?</p>
+            <button>Allow</button><button class="no">Deny</button><button class="no">Open</button>
+          </div>
+          <div class="card" style="border-left-color:#4daafc">
+            <div class="head"><svg class="g" style="color:#4daafc"><use href="#ghost"/></svg>Doppel<time>now</time></div>
+            <p>Editing window.js</p>
+          </div>
+          <div class="card" style="border-left-color:#73c991">
+            <div class="head"><svg class="g" style="color:#73c991"><use href="#ghost"/></svg>shop<time>5m</time></div>
+            <p>Added the checkout page</p>
+          </div>
+          <div class="foot"><span>All ghosts</span><span>Backlog</span><span>Architecture</span></div>
+        </div>
+      </div>
+      <div class="status"><svg class="g"><use href="#ghost"/></svg>Doppelgeist</div>
+    </div>
+    <p class="note">Allow or deny without opening the window. Takes the most room and the most work to build.</p>
+  </section>
+
+</div>
+</html>

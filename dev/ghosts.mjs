@@ -14,7 +14,7 @@ import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
 import { commandsOf, usageOf } from './skills.mjs';
 import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, withWaiting, yieldTo } from './chat.mjs';
-import { countWork, earnWisdom, LED, saveGame, sellGear, worthOf } from './hunt.mjs';
+import { countWork, earnWisdom, LED, orderQuest, readHunt, saveGame, sellGear, worthOf } from './hunt.mjs';
 import { askFolder, firstOf, makeFolder, newIn, pickFolder, placeForNew, startFirst } from './first.mjs';
 import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
 import { keepRule } from './rules.mjs';
@@ -23,6 +23,7 @@ import { inside, linked, outputsOf, viewFile } from './outputs.mjs';
 import { mapOf, projectUrl } from './projects.mjs';
 import { reqAct, reqPage } from './req-page.mjs';
 import { folderKey, readFeed, readSessions, runningSessions, toolsFrom } from './sessions.mjs';
+import { readStats } from './stats.mjs';
 
 const KINDS = ['lantern', 'scholar', 'rider', 'tinker', 'gardener'];
 /** Fifteen looks: every kind in its first colour, then the second, then the third. */
@@ -33,7 +34,7 @@ export function readSettings(file = FILE()) { try { const s = plain(JSON.parse(r
 function save(s, file) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, `${JSON.stringify(s, null, 2)}\n`); renameSync(`${file}.new`, file); }
 
 /** Where the person was last, so that the next start opens there: which page, which tool on it, and the chats that were open. */
-const PAGES = { ghosts: 'ghosts.html', board: 'backlog.html', talk: 'watch.html', reqs: 'requirements.html', arch: 'architecture.html' }, LAST = (file = FILE()) => join(dirname(file), 'last.json');
+const PAGES = { ghosts: 'ghosts.html', board: 'backlog.html', talk: 'watch.html', reqs: 'requirements.html', arch: 'architecture.html', stats: 'stats.html' }, LAST = (file = FILE()) => join(dirname(file), 'last.json');
 export function keepPlace(b, { file, root = '' } = {}) {
   if (!Object.hasOwn(PAGES, String(b.page))) return 'That page is not known.';
   save({ page: b.page, tool: b.here === true ? keyOf(root) : String(b.tool ?? '').slice(0, 1000), ids: (Array.isArray(b.ids) ? b.ids : []).filter((x) => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(0, 12) }, LAST(file)); return null;
@@ -160,13 +161,17 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     const t = tools.find((x) => x.sessions.some((y) => y.id === view[1])); let v = null; try { v = t && viewFile(view[1], t.folder, decodeURIComponent(view[2]), options); } catch { /* not readable */ }
     if (v) { res.writeHead(200, v.headers); res.end(v.body); } else send(404, { ok: false, hint: 'That file is gone.' }); return true;
   }
+  if (path === '/api/ghosts/stats' && req.method === 'GET') { // What you asked; a request of a session the chat knows can be opened there
+    const known = new Set(tools.flatMap((t) => t.sessions.map((s) => s.id)));
+    send(200, { ok: true, asks: (await readStats({ home: options.home })).map((a) => ({ ...a, open: known.has(a.id) })) }); return true;
+  }
   if (path === '/api/ghosts/hunt' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams; send(200, { ok: true, ...countWork({ tools: every, home: options.home, me: (q.get('me') ?? '').slice(0, 40), rank: Number(q.get('rank')) || 0, after: q.has('after') ? Number(q.get('after')) || 0 : undefined, ...options.hunt }) }); return true; }
   if (path === '/api/ghosts/first' && req.method === 'GET') { const id = new URL(req.url, 'http://x').searchParams.get('id'); send(200, { ok: true, ...firstOf({ ...options, root }), note: id ? chatOf(id).note : '' }); return true; }
   if (path === '/api/ghosts/maps' && req.method === 'GET') { // Every map, for the page of all of them; this project's too when it has no ghost
     const l = tools.filter((t) => !t.hidden).map((t) => ({ key: t.key, name: t.name, folder: t.folder })); if (!tools.some((t) => keyOf(t.folder) === keyOf(root))) l.push({ key: keyOf(root), name: basename(root), folder: root, own: true });
     send(200, { ok: true, maps: l.flatMap(({ folder, ...t }) => { const m = mapOf(folder); return m ? [{ ...t, ...m }] : []; }) }); return true;
   }
-  if (path === '/api/ghosts/backlog' && req.method === 'GET') { send(200, { ok: true, ...board({ tools, settings: readSettings(options.file), looks: LOOKS, ...options.backlog }) }); return true; }
+  if (path === '/api/ghosts/backlog' && req.method === 'GET') { send(200, { ok: true, ...board({ tools, settings: readSettings(options.file), looks: LOOKS, ...options.backlog }), quests: readHunt(options.hunt?.file).game.quests ?? {} }); return true; }
   if (path === '/api/ghosts/reqs' && req.method === 'GET') { send(200, { ok: true, tools: withProjects(tools, options.backlog), ...reqPage(new URL(req.url, 'http://x').searchParams.get('tool') ?? '', { tools, dir: options.backlog?.reqs, backlog: options.backlog?.dir }) }); return true; }
   const shot = /^\/api\/ghosts\/backlog\/picture\/([\w.-]{1,60})$/.exec(path);
   if (shot && req.method === 'GET') { const p = pictureOf(shot[1], options.backlog?.dir); if (p) { res.writeHead(200, { 'Content-Type': p.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' }); res.end(p.body); } else send(404, { ok: false }); return true; }
@@ -178,6 +183,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
   let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
+  if (path === '/api/ghosts/hunt/quest') { const key = String(body.key ?? ''), hint = board({ tools, settings: readSettings(options.file), looks: LOOKS, ...options.backlog }).tools.some((t) => t.key === key) ? orderQuest(key, body.quest, options.hunt) : 'That tool is not on the page any more.'; send(200, hint ? { ok: false, hint } : { ok: true }); return true; }
   if (path === '/api/ghosts/hunt') { let hint; try { hint = saveGame(body.game, { me: String(body.me ?? '').slice(0, 40), force: body.force === true, ...options.hunt }); } catch (e) { hint = `The game could not be saved: ${e.message}`; } send(200, hint ? { ok: false, led: hint === LED, hint } : { ok: true }); return true; }
   if (path === '/api/ghosts/first/pick' || path === '/api/ghosts/first/start') { const r = path.endsWith('pick') ? await pickFolder(options.first) : startFirst(body, { ...options, root }); send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/add/where') { // Where new projects go, or another place for them

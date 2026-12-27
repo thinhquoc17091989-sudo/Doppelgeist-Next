@@ -1,20 +1,21 @@
 /**
- * The bar on the left of every page: the five modes and nothing else. It is thin, and lies over the page
+ * The bar on the left of every page: the six modes and nothing else. It is thin, and lies over the page
  * with names and large icons while the pointer or the keyboard is on it, so the page never moves.
  */
 import { backlogOf, button, el, watched, type Tool } from './common';
 
-export type Mode = 'ghosts' | 'talk' | 'board' | 'reqs' | 'arch';
+export type Mode = 'ghosts' | 'talk' | 'board' | 'reqs' | 'arch' | 'stats';
 const MODES: [Mode, string, string, string][] = [
   ['ghosts', 'All ghosts', 'Who needs you', 'M4 20V11a8 8 0 0 1 16 0v9l-2.700-2-2.600 2-2.700-2-2.700 2-2.600-2zM9 11h.01M15 11h.01'],
   ['talk', 'Sessions', 'Watch and chat', 'M4 5h16v11H11l-4 4v-4H4z'],
   ['board', 'Backlog', 'What comes next', 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z'],
   ['reqs', 'Requirements', 'What it must do', 'M6 3h9l4 4v14H6zM15 3v4h4M9 12l1.500 1.500L13 11M9 17l1.500 1.500L13 16M15.500 12.500h.5M15.500 17.500h.5'],
   ['arch', 'Architecture', 'Your projects’ maps', 'M8 4h8v5H8zM3 15h7v5H3zM14 15h7v5h-7zM12 9v3M6.500 15v-3h11v3'],
+  ['stats', 'Stats', 'What you asked', 'M4 20h16M7 20v-7M12 20V5M17 20v-10'],
 ];
 const FULL = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5';
 /** Where a mode is. The backlog and the requirements keep to the tool in view; Architecture always starts with all maps. */
-export const pageOfMode = (m: Mode, tool = ''): string => (m === 'board' ? (tool ? backlogOf(tool) : 'backlog.html') : m === 'reqs' ? `requirements.html${tool ? `?tool=${encodeURIComponent(tool)}` : ''}` : m === 'arch' ? 'architecture.html' : m === 'talk' ? 'watch.html' : 'ghosts.html');
+export const pageOfMode = (m: Mode, tool = ''): string => (m === 'board' ? (tool ? backlogOf(tool) : 'backlog.html') : m === 'reqs' ? `requirements.html${tool ? `?tool=${encodeURIComponent(tool)}` : ''}` : m === 'arch' ? 'architecture.html' : m === 'talk' ? 'watch.html' : m === 'stats' ? 'stats.html' : 'ghosts.html');
 /** What waits for you in a mode: finished work to look at, requirements to agree to, or sessions that ask. */
 export const waiting = (m: Mode, tools: Tool[]): number => tools.reduce((n, t) => n + (t.hidden ? 0 : m === 'board' ? t.project?.check ?? 0 : m === 'reqs' ? t.project?.reqs?.need ?? 0 : m === 'talk' ? t.needs : 0), 0);
 

@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "DoppelGeist",
   "description": "All your projects' AI sessions in one window, and an architecture that stays true to your code.",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "publisher": "ThinhLamQuoc",
   "icon": "icon.png",
   "license": "MIT",
@@ -37,6 +37,10 @@
       {
         "command": "doppel.openGhosts",
         "title": "DoppelGeist: Open ghosts (all your AI sessions)"
+      },
+      {
+        "command": "doppel.openStats",
+        "title": "DoppelGeist: Stats and search"
       },
       {
         "command": "doppel.showHunt",
@@ -75,7 +79,32 @@
         "title": "DoppelGeist: Map this project with your AI"
       }
     ],
+    "icons": {
+      "doppel-ghost": {
+        "description": "The DoppelGeist ghost",
+        "default": {
+          "fontPath": "./media/ghost.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "doppel",
+          "title": "DoppelGeist",
+          "icon": "media/ghost.svg"
+        }
+      ]
+    },
     "views": {
+      "doppel": [
+        {
+          "type": "webview",
+          "id": "doppel.sideView",
+          "name": "Stats"
+        }
+      ],
       "claude-sidebar-secondary": [
         {
           "type": "webview",
