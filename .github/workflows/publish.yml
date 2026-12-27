@@ -1,0 +1,38 @@
+name: Publish extension
+
+# Runs only when a version tag such as v0.3.13 is pushed, or from the "Run workflow" button
+# once this file is on the default branch. The Marketplace trusts this repository and this
+# file name (Trusted Publishing), so no token is stored anywhere.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the tag matches the version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(node -p "require('./extension/package.json').version")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: node extension/build.mjs
+      - name: Publish to the Marketplace
+        working-directory: extension
+        run: npx --yes @vscode/vsce@4 publish --oidc
