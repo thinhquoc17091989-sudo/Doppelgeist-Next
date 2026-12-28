@@ -8,6 +8,8 @@ import { outputAt, withCards, type Output, type Told } from './made';
 import { wordAt, type Doing } from './mood';
 import { rail } from './rail';
 import { pen } from './rename';
+import { fromReply } from './note-html';
+import { notePanel } from './note';
 import { reviews, toOpen, type Lines, type Review } from './review';
 import { portrait } from './sprite';
 import { linked, words, type Opens } from './words';
@@ -22,7 +24,11 @@ const find = (id: string): [Tool, Session] | undefined => { for (const t of tool
 const were = new URLSearchParams(location.search).get('ids')?.split(',').filter(Boolean) ?? [];
 if (were.length) { if (were.join() !== watched().filter((x) => !x.startsWith(NEW)).join()) watch(were); history.replaceState(null, '', 'watch.html'); }
 let page = pageOf(watched(), localStorage.getItem(SHOW));
-const inView = (): string[] => watched().slice(page * SIDE, page * SIDE + SIDE);
+/** One session on the whole page, with your notes beside it. It stays so when the page is loaded again. */
+const FULL = 'doppelgeist.full', WIDE = 'doppelgeist.chatwidth';
+let full = sessionStorage.getItem(FULL) ?? '';
+const inView = (): string[] => (full && watched().includes(full) ? [full] : watched().slice(page * SIDE, page * SIDE + SIDE));
+function setFull(id: string): void { full = id; if (id) { sessionStorage.setItem(FULL, id); localStorage.setItem(SHOW, id); } else sessionStorage.removeItem(FULL); menu = null; draw(); void load(); }
 function turnTo(to: number): void { page = pageOf(watched(), null, to); const id = inView()[0]; if (id) localStorage.setItem(SHOW, id); menu = null; draw(); void load(); }
 function change(ids: string[], show: string | null = null): void { watch(ids); page = pageOf(ids, show, page); const id = show ?? inView()[0]; if (id) localStorage.setItem(SHOW, id); draw(); void load(); }
 let asked = 0;
@@ -49,7 +55,14 @@ const review = reviews({
   lines: async (id, file) => { try { const a = await (await fetch('api/ghosts/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, file, what: 'lines' }) })).json() as Answer & Lines; return a.ok ? a : null; } catch { return null; } },
   test: (id) => void ask('review', { id, what: 'test' }), say: (id, end, what, text) => void ask('review', { id, end, what, ...(what === 'keep' ? { text } : {}) }), write: (id, text) => box.write(id, text), redraw: () => draw() });
 /** A new session has no id until its first message: its place in the window then becomes the session's. */
-const box = chatBox(ask, (was, id) => change(watched().map((x) => (x === was ? id : x))));
+const box = chatBox(ask, (was, id) => { if (full === was) { full = id; sessionStorage.setItem(FULL, id); } change(watched().map((x) => (x === was ? id : x))); });
+const pad = notePanel((id, text) => box.write(id, text), (text) => tell(text), (id, files) => box.attach(id, files)), grip = el('div', 'grip');
+/** What a reply says can be taken over into a note, and each of its tables on its own. */
+function takes(id: string, x: Item, said: HTMLElement): HTMLElement {
+  const under = (...kids: [string, string, () => void][]): HTMLElement => el('div', 'under', ...kids.map(([text, k, act]) => { const b = button(text, act); b.dataset.k = `${k} ${id} ${x.at}`; return b; }));
+  for (const [i, wide] of [...said.querySelectorAll('.wide')].entries()) { const table = wide.querySelector('table')!; wide.after(under(['Put table in note →', `take ${i}`, () => pad.put('', table.outerHTML)], ['Copy table', `copy ${i}`, () => pad.copyTable(table)])); }
+  said.append(under(['Put answer in note →', 'take', () => pad.put('', fromReply(x.text))])); return said;
+}
 
 const show = (id: string, o: Output): void => { if (o.kind === 'pdf') void ask('open', { id, file: o.file }); else view(id, o); };
 const KIND = { page: 'Page', picture: 'Picture', pdf: 'PDF', text: 'Document' };
@@ -73,7 +86,7 @@ function agent(id: string, x: Item): HTMLElement {
 const opener = (id: string): Opens => (p, link) => { const o = outputAt(p, outputs[id] ?? []); if (o) return () => show(id, o); return link && !p.startsWith('#') && !/^(?!file:)[a-z][a-z+.-]+:/i.test(p) ? () => void ask('file', { id, path: p }) : undefined; };
 function item(id: string, x: Item): HTMLElement {
   if (x.kind === 'sum') return summary(id, x); if (x.kind === 'peer') return peer(id, x); if (x.kind === 'agent') return agent(id, x);
-  if (x.kind === 'you') return el('div', 'you', ...linked(x.text), ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') return el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id)) : x.text);
+  if (x.kind === 'you') return el('div', 'you', ...linked(x.text), ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') { const e = el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id)) : x.text); return full && x.kind === 'said' ? takes(id, x, e) : e; }
   const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', ...linked(x.output))); return e;
 }
 /** A mockup or picture, large. Its page runs in a sandbox, cut off from this one (dev/outputs.mjs). */
@@ -102,11 +115,12 @@ function tick(at: ParentNode = document): void { for (const c of at.querySelecto
 window.setInterval(beat, BEAT);
 window.setInterval(() => { if (document.hidden) return; tick(); for (const e of document.querySelectorAll<HTMLElement>('.mood')) haunt(e); }, 1000);
 function column(id: string): HTMLElement {
-  const close = button('Close', () => change(watched().filter((x) => x !== id))); close.dataset.k = `close ${id}`; const swap = button('Change', () => toggle({ swap: id })); swap.dataset.k = `change ${id}`; swap.title = 'Put another session here'; if (id.startsWith(NEW)) { const t = tools.find((x) => x.key === id.slice(NEW.length)); return el('section', 'col', el('div', 'top', ...(t ? [portrait(t.look, 'read')] : []), el('div', '', el('h1', '', 'New session'), el('div', 'state', t?.name ?? '')), swap, close), el('div', 'feed', el('p', 'step', 'It starts with your first message, in this tool’s folder.'))); }
+  const big = button(full ? '⤡ Exit full screen' : '⤢', () => setFull(full ? '' : id)); big.dataset.k = `full ${id}`; big.title = full ? 'Back to the sessions side by side (Esc)' : 'Full screen, with your notes beside it'; big.ariaLabel = full ? 'Exit full screen' : 'Full screen';
+  const close = button('Close', () => change(watched().filter((x) => x !== id))); close.dataset.k = `close ${id}`; const swap = button('Change', () => toggle({ swap: id })); swap.dataset.k = `change ${id}`; swap.title = 'Put another session here'; if (id.startsWith(NEW)) { const t = tools.find((x) => x.key === id.slice(NEW.length)); return el('section', 'col', el('div', 'top', ...(t ? [portrait(t.look, 'read')] : []), el('div', '', el('h1', '', 'New session'), el('div', 'state', t?.name ?? '')), swap, big, close), el('div', 'feed', el('p', 'step', 'It starts with your first message, in this tool’s folder.'))); }
   const got = find(id);
-  if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), swap, close));
+  if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), swap, ...(full ? [big] : []), close));
   const [t, s] = got, feed = feeds[id] ?? [], works = s.state !== 'needs' && s.state !== 'rest', now = works ? feed.filter((x) => x.open).at(-1) : undefined; close.ariaLabel = `Close ${s.title}`;
-  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('div', 'titled', el('h1', '', s.title), pen(s, (name) => ask('rename', { id: s.id, name }))), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), swap, close)); out.ariaLabel = `${t.name}: ${s.title}`;
+  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('div', 'titled', el('h1', '', s.title), pen(s, (name) => ask('rename', { id: s.id, name }))), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), swap, big, close)); out.ariaLabel = `${t.name}: ${s.title}`;
   if (works) { // Nothing is written down while it thinks or writes, so say that instead of the last step
     const at = now ? now.at : s.last ?? 0, clock = el('span', 'clock'); clock.dataset.since = String(at || ''); const box = el('div', 'now', el('b', '', el('span', '', 'Running now'), clock), now ? now.text : 'Thinking or writing'); if (now?.command) box.append(el('pre', '', now.command)); out.append(box); tick(out);
   }
@@ -156,6 +170,7 @@ const unfolded = new Set<string>(), visible = (): Tool[] => tools.filter((t) => 
 function toggle(m: { key?: string; swap?: string }): void { menu = menu && !menu.add && menu.key === m.key && menu.swap === m.swap ? null : m; draw(); }
 function choose(id: string): void {
   const ids = watched(), old = menu?.swap; if (!old && ids.includes(id)) { if (inView().includes(id)) change(ids.filter((x) => x !== id)); else { menu = null; change(ids, id); } return; }
+  if (old && full === old) { full = id; sessionStorage.setItem(FULL, id); }
   const next = old ? ids.map((x) => (x === old ? id : x)) : [...ids, id]; if (old || next.length % SIDE === 0) menu = null; change(next, id);
 }
 /** One tool's sessions: the open ones, the closed ones on request, and a new one. */
@@ -194,6 +209,10 @@ function drawChoice(ids: string[], minute: number): void {
   m.style.top = `${by.bottom + 6}px`; m.style.left = `${Math.max(8, Math.min(menu!.key || menu!.add ? by.left : by.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`; m.style.maxHeight = `${innerHeight - by.bottom - 20}px`;
 }
 document.addEventListener('click', (e) => { const t = e.target as HTMLElement; if (menu && t.isConnected && !t.closest('#menu, #tools, [data-k^="change "]')) { menu = null; draw(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || menu || !full || e.defaultPrevented || $<HTMLDialogElement>('view').open) return;
+  const at = document.activeElement as HTMLElement | null; if (at?.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(at?.tagName ?? '')) return; setFull('');
+});
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !menu) return; const k = opens(); menu = null; draw(); [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus(); });
 window.addEventListener('resize', () => { if (menu) { menu = null; draw(); } });
 const free = (): HTMLElement => el('section', 'col add', loaded && !tools.length ? emptyStart('Your chats with Claude appear here.') : el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'All your ghosts are hidden. “Add” above shows one again.'));
@@ -202,12 +221,12 @@ const shown = new Map<string, string>(), ends = new Map<string, number>();
 /** Inside an editor tab a page may not open windows: the server does it. */
 if (window.top !== window) document.addEventListener('click', (e) => { const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.web'); if (a) { e.preventDefault(); void ask('link', { url: a.href }); } });
 function draw(): void {
-  const cols = $('cols'), all = watched(); page = pageOf(all, null, page); const ids = inView(), keys = ids.length < 2 ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
-  for (const c of [...cols.children] as HTMLElement[]) if (!keys.includes(c.dataset.id!)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }
+  const cols = $('cols'), all = watched(); if (full && !all.includes(full)) { full = ''; sessionStorage.removeItem(FULL); } page = pageOf(all, full || null, page); const ids = inView(), keys = full ? [full] : ids.length < 2 ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
+  for (const c of [...cols.children] as HTMLElement[]) if (c.dataset.id && !keys.includes(c.dataset.id)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }
   const low = [...cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')].filter((f) => f.scrollHeight - f.scrollTop - f.clientHeight < 40).map((f) => f.dataset.scroll);
   for (const k of ids) box.update(k, find(k)?.[1], chats[k]); // The message box stays while the rest is built again: what you type is yours
   keys.forEach((k, i) => { // Only a column that says something new is built again: its scrolling and focus stay
-    const is = JSON.stringify(k === 'add' ? [loaded, visible().length > 0] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], outputs[k], reviewed[k], review.stamp(k), loaded, minute]), old = ([...cols.children] as HTMLElement[]).find((c) => c.dataset.id === k);
+    const is = JSON.stringify(k === 'add' ? [loaded, visible().length > 0] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], outputs[k], reviewed[k], review.stamp(k), loaded, minute, !!full]), old = ([...cols.children] as HTMLElement[]).find((c) => c.dataset.id === k);
     if (old && shown.get(k) === is) return; shown.set(k, is); const c = k === 'add' ? free() : column(k); c.dataset.id = k;
     const was = old?.querySelector<HTMLElement>('[data-scroll]'), y = was?.scrollTop ?? 0, end = !was || !ends.has(k) || was.scrollHeight - was.scrollTop - was.clientHeight < 40, focus = (document.activeElement as HTMLElement | null)?.dataset.k;
     if (old) { old.className = c.className; old.ariaLabel = c.ariaLabel; for (const x of [...old.children]) if (!x.classList.contains('compose')) x.remove(); old.prepend(...c.childNodes); } else { if (k !== 'add') c.append(box.of(k)); cols.insertBefore(c, cols.children[i] ?? null); }
@@ -216,12 +235,19 @@ function draw(): void {
   });
   for (const f of cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')) if (low.includes(f.dataset.scroll)) f.scrollTop = f.scrollHeight; // A request below makes the text shorter: its end stays in view
   drawTurns(all); drawChoice(all, minute);
+  document.body.classList.toggle('full', !!full);
+  if (!full) pad.close(); else { const t = find(full)?.[0] ?? (full.startsWith(NEW) ? tools.find((x) => x.key === full.slice(NEW.length)) : undefined); if (t) pad.open(full, t.name, t.key); }
 }
 window.addEventListener('storage', (e) => { if (e.key === WATCH || e.key === SHOW) { page = pageOf(watched(), localStorage.getItem(SHOW), page); draw(); void load(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
 /** In a window of its own there is nothing but the sessions; in the main one the bar leads to the other modes. */
 if (window.name === OWN) { localStorage.setItem(OWNED, '1'); window.addEventListener('pagehide', () => localStorage.removeItem(OWNED)); window.addEventListener('pageshow', () => localStorage.setItem(OWNED, '1')); } else {
-  document.title = 'Doppelgeist'; rail({ mode: 'talk', busy: () => !!menu });
+  document.title = 'Doppelgeist'; rail({ mode: 'talk', busy: () => !!menu || !!full });
   const own = $<HTMLButtonElement>('own'); own.hidden = window.top !== window; own.onclick = () => { const w = ownWindow(); if (w) { w.focus(); location.href = 'ghosts.html'; } };
 }
+/* The line between the chat and the notes can be dragged */
+$('cols').append(grip, pad.root); grip.title = 'Drag to make one side wider';
+const wide = (percent: number): void => { if (percent >= 25 && percent <= 75) $('cols').style.setProperty('--chat', `${percent}%`); };
+wide(Number(localStorage.getItem(WIDE)));
+grip.onpointerdown = (e) => { const all = $('cols').getBoundingClientRect(); let now = 0; grip.setPointerCapture(e.pointerId); grip.onpointermove = (m) => { now = Math.round(Math.max(25, Math.min(75, (m.clientX - all.left) / all.width * 100))); wide(now); }; grip.onpointerup = () => { grip.onpointermove = null; if (now) localStorage.setItem(WIDE, String(now)); }; };
 draw(); void poll();

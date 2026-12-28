@@ -19,6 +19,8 @@ import { askFolder, firstOf, makeFolder, newIn, pickFolder, placeForNew, startFi
 import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
 import { keepRule } from './rules.mjs';
 import { renameSession, withNames } from './names.mjs';
+import { takeOver } from './takeover.mjs';
+import { notePicture, notesAct } from './notes.mjs';
 import { inside, linked, outputsOf, viewFile } from './outputs.mjs';
 import { mapOf, projectUrl } from './projects.mjs';
 import { reqAct, reqPage } from './req-page.mjs';
@@ -173,6 +175,8 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   }
   if (path === '/api/ghosts/backlog' && req.method === 'GET') { send(200, { ok: true, ...board({ tools, settings: readSettings(options.file), looks: LOOKS, ...options.backlog }), quests: readHunt(options.hunt?.file).game.quests ?? {} }); return true; }
   if (path === '/api/ghosts/reqs' && req.method === 'GET') { send(200, { ok: true, tools: withProjects(tools, options.backlog), ...reqPage(new URL(req.url, 'http://x').searchParams.get('tool') ?? '', { tools, dir: options.backlog?.reqs, backlog: options.backlog?.dir }) }); return true; }
+  const drawn = /^\/api\/ghosts\/notes\/picture\/([\w.]{1,40})$/.exec(path);
+  if (drawn && req.method === 'GET') { const p = notePicture(drawn[1], options.notes); if (p) { res.writeHead(200, { 'Content-Type': p.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' }); res.end(p.body); } else send(404, { ok: false }); return true; }
   const shot = /^\/api\/ghosts\/backlog\/picture\/([\w.-]{1,60})$/.exec(path);
   if (shot && req.method === 'GET') { const p = pictureOf(shot[1], options.backlog?.dir); if (p) { res.writeHead(200, { 'Content-Type': p.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' }); res.end(p.body); } else send(404, { ok: false }); return true; }
   if (path === '/api/ghosts/watch' && req.method === 'GET') { // At most three, and only sessions the page knows
@@ -210,6 +214,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   if (path === '/api/ghosts/commands') { // The skills a session can use, or a new one in a tool's folder
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), r = t ? await commandsOf(t.folder, options.claude ? { claude: options.claude } : {}) : { hint: 'That session is gone.' }; send(200, { ok: !r.hint, ...r }); return true;
   }
+  if (path === '/api/ghosts/notes') { let r; try { r = notesAct(body, { tools, dir: options.notes }); } catch (e) { r = { hint: `The notes could not be read or saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/usage') { const r = await usageOf(options.claude ? { claude: options.claude } : {}); send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);
@@ -230,6 +235,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   }
   const o = { ...options, tools }, act = {
     '/api/ghosts/file': () => openLinked({ id: String(body.id ?? ''), path: String(body.path ?? '') }, { tools }), '/api/ghosts/link': () => openWeb(body),
+    '/api/ghosts/takeover': () => takeOver(String(body.id ?? ''), { tools, home: options.home, names: options.names, ...options.takeover }),
     '/api/ghosts/open': () => openOutput({ id: String(body.id ?? ''), file: String(body.file ?? '') }, o), '/api/ghosts/decide': () => decide(body), '/api/ghosts/mode': () => setMode(String(body.id ?? ''), body.mode, body), '/api/ghosts/stop': () => stop(String(body.id ?? '')), '/api/ghosts/place': () => keepPlace(body, { file: options.file, root }), '/api/ghosts/rename': () => renameSession(body, o), '/api/ghosts/change': () => changeGhost(body, o), '/api/ghosts/retire': () => retire(String(body.key ?? ''), o), '/api/ghosts/rest': () => restSession(String(body.id ?? ''), o), '/api/ghosts/jump': async () => { const id = String(body.id ?? ''); return (isChat(id) ? await leave(id) : null) ?? jumpTo(id, o); } }[path];
   if (!act) { send(404, { ok: false }); return true; } let hint; try { hint = await act(); } catch (e) { hint = `That could not be saved: ${e.message}`; }
   send(200, hint ? { ok: false, hint } : { ok: true, tools: !/(change|rest|rename|retire)$/.test(path) ? undefined : withProjects(ghosts({ ...options, root }), options.backlog) }); return true;

@@ -55,6 +55,7 @@ const INCLUDE = [
   'dev/first.mjs',              // the first session of somebody who has none yet
   'dev/chat.mjs',               // chatting with a session from the watch window
   'dev/skills.mjs',             // the skills behind “/” in that chat
+  'dev/takeover.mjs',           // asks VS Code to close a session before it is run from the page
   'dev/backlog.mjs',            // the backlog: its items, on the person's own computer
   'dev/board.mjs',              // the backlog page, and giving an item to a session
   'dev/backlog-tool.mjs',       // the tool that lets a session save to it
@@ -65,6 +66,7 @@ const INCLUDE = [
   'dev/review.mjs', 'dev/rules.mjs',             // the review card: what a session changed since your last message, and whether it was tested
   'dev/wisdom.mjs',             // Wisdom in the Hunt: what the person's own good decisions earn
   'dev/req-page.mjs',           // the requirements page, and giving one to a session
+  'dev/notes.mjs',              // the notes beside a session on full screen
   'dev/names.mjs',              // the names people give their sessions
   'dev/ghosts.mjs',             // the ghosts page: its tools, looks and jumps
   'mcp/arch-files.mjs',

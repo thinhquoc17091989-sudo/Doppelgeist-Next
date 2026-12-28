@@ -10,6 +10,9 @@ import { dirname, join } from 'node:path';
 const FILE = () => join(homedir(), '.doppelgeist', 'names.json'), MOST = 500;
 function read(file) { try { const o = JSON.parse(readFileSync(file, 'utf8')); return new Map(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => typeof v?.name === 'string' && Array.isArray(v.was))); } catch { return new Map(); } }
 
+/** Every name a session has had here: an open tab may still show an older one. */
+export function namesOf(id, file = FILE()) { const n = read(file).get(id); return n ? [n.name, ...n.was].filter((x) => typeof x === 'string' && x) : []; }
+
 /** The sessions with the names people gave them. */
 export function withNames(sessions, file = FILE()) {
   const names = read(file); if (!names.size) return sessions;

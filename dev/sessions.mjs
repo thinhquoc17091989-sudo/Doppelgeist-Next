@@ -14,7 +14,7 @@ const list = (dir) => { try { return readdirSync(dir, { withFileTypes: true }); 
 /** Two spellings of one Windows folder (c:\ and C:\, / and \) are the same folder. */
 export const folderKey = (dir, platform = process.platform) => { const d = resolve(dir).replace(/[\\/]+$/, ''); return platform === 'win32' ? d.replace(/\//g, '\\').toLowerCase() : d; };
 
-function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+export function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 
 /** The sessions that run now. A file whose process is gone was left behind by a crash. */
 export function runningSessions({ home = CLAUDE(), isAlive = alive } = {}) {

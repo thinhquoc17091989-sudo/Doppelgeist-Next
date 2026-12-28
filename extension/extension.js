@@ -23,6 +23,7 @@ const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 const openLink = require('./open-link.js');
 const anyAi = require('./any-ai.js');
 const hunt = require('./hunt.js');
+const takeover = require('./takeover.js');
 
 /** One server per window. Starting it twice would fight over the port and confuse the page. */
 let server = null;
@@ -842,6 +843,7 @@ function activate(context) {
   // Links from Jira to a part's code (docs/open-code-from-link.md): no server needed.
   openLink.register(context, { packageDir, say });
   // The Hunt under the AI chat, and commits in the status bar.
+  takeover.register(context, { vscode, say });
   hunt.register(context, { ensureServer: () => ensureServer(context), folder: workspaceRoot, say });
 
   context.subscriptions.push(

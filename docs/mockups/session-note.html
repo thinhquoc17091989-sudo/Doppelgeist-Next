@@ -1,0 +1,207 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Doppelgeist: a session on full screen, with a note</title>
+<style>
+:root{--bg:#dfecd6;--panel:#eaf3e6;--bar:#f4f8ec;--card:#fff;--line:#cfdec6;--rim:#b3c9a6;--text:#2a2240;--muted:#6a6380;--hot:#a33c06;--ask:#fff0dc;--ask-rim:#f0bd8a;--main:#2a2240;--soft:#dfecd6}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;background:var(--card);border:1px solid var(--rim);border-radius:8px;padding:6px 11px;white-space:nowrap}
+button:hover{border-color:var(--text)}button.main{background:var(--main);border-color:var(--main);color:#fff}button.flat{background:none;border-color:transparent;padding:4px 8px}button.flat:hover{background:var(--soft)}button.small{font-size:12px;padding:3px 8px}
+.pick{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 14px;background:var(--main);color:#fff}
+.pick button{background:none;color:#fff;border-color:#ffffff55}.pick button[aria-pressed=true]{background:#ff9a4d;border-color:#ff9a4d;color:#1b1c20;font-weight:600}.pick span{flex:1 1 300px;opacity:.85}
+.app{flex:1;min-height:0;display:flex}
+nav{width:46px;flex:none;background:var(--bar);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:16px;color:var(--muted)}
+nav i{width:20px;height:16px;border:2px solid currentColor;border-radius:4px}
+.full{flex:1;min-width:0;display:flex;flex-direction:column;padding:10px;gap:8px}
+.head{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px}
+.head .name{flex:1;min-width:0}.head b{display:block;font-size:15px}.head small{color:var(--hot)}
+.ghost{width:30px;height:32px;flex:none;border-radius:15px 15px 4px 4px;background:#f6a45c;position:relative}
+.ghost::before{content:"";position:absolute;left:7px;top:11px;width:5px;height:7px;border-radius:3px;background:var(--main);box-shadow:11px 0 0 var(--main)}
+.halves{flex:1;min-height:0;display:flex}
+.side{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#chat{width:50%;flex:none}#note{flex:1}
+.grip{width:10px;flex:none;cursor:col-resize;display:grid;place-items:center}.grip::after{content:"";width:4px;height:44px;border-radius:2px;background:var(--rim)}
+.feed{flex:1;overflow:auto;padding:14px 18px}.you{width:fit-content;max-width:80%;margin:0 0 14px auto;padding:8px 13px;border-radius:14px 14px 4px 14px;background:var(--main);color:#fff}
+.compose{border-top:1px solid var(--line);padding:10px 14px}.compose textarea{width:100%;font:inherit;color:inherit;padding:8px 10px;border:1px solid var(--rim);border-radius:8px;resize:vertical}
+.row{display:flex;gap:6px;margin-top:8px;align-items:center}.row .end{margin-left:auto;color:var(--muted);font-size:12px}
+table{border-collapse:collapse;width:100%;background:var(--card);margin:6px 0}td,th{border:1px solid var(--rim);padding:5px 9px;text-align:left;vertical-align:top;min-width:60px}th{background:var(--soft);font-weight:600}
+.under{display:flex;gap:6px;margin:0 0 14px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--bar)}
+.bar .sep{width:1px;height:18px;background:var(--line);margin:0 6px}.bar .end{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--rim);border-radius:8px;padding:4px 8px}
+.paper{flex:1;overflow:auto;background:var(--card);padding:22px 30px;outline:none}.paper h2{margin:0 0 8px;font-size:20px}.paper h3{margin:18px 0 6px;font-size:15px}.paper p{margin:0 0 8px}.paper ul{padding-left:22px}
+.check{list-style:none;padding-left:2px!important}.check li::before{content:"☐";margin-right:9px;cursor:pointer}.check li.done::before{content:"☑"}.check li.done{color:var(--muted);text-decoration:line-through}
+.float{position:fixed;display:flex;gap:4px;padding:4px;background:var(--main);border-radius:9px;box-shadow:0 8px 24px #0003;z-index:5}.float button{background:none;border-color:transparent;color:#fff;font-size:12px;padding:3px 8px}.float button:hover{background:#ffffff22}
+.stack{flex:1;overflow:auto;padding:12px 14px}
+.block{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px 9px 8px;margin-bottom:9px}
+.block.picked{border-color:#ff9a4d;background:var(--ask)}.block input[type=checkbox]{margin:3px 0 0;accent-color:#f26a1b}
+.block .top{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--muted)}.block .top b{flex:1}.block .body{outline:none;margin-top:2px}.block .body ul{margin:4px 0;padding-left:20px}.block .body p{margin:2px 0}
+.add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--muted);font-size:12px;border:1.5px dashed var(--rim);border-radius:10px;padding:8px 12px}
+.picked-bar{display:flex;gap:8px;align-items:center;padding:8px 14px;border-top:1px solid var(--ask-rim);background:var(--ask)}.picked-bar b{flex:1}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--main);color:#fff;padding:8px 14px;border-radius:9px;z-index:9}
+/* Where the button is: the usual three sessions */
+.three{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px}.three .head{border-radius:12px 12px 0 0}.three .side{border-radius:12px}.three .head{border:0;border-bottom:1px solid var(--line)}
+.look{box-shadow:0 0 0 3px #ff9a4d}
+@media(max-width:900px){.halves{flex-direction:column}#chat{width:auto!important;flex:1}.grip{display:none}.three{grid-template-columns:1fr}}
+</style>
+
+<div class="pick">
+  <button data-view="button">Where the button is</button>
+  <button data-view="a">A. One page</button>
+  <button data-view="b">B. Blocks</button>
+  <span id="about"></span>
+</div>
+
+<div class="app">
+  <nav><i></i><i></i><i></i><i></i><i></i></nav>
+
+  <div class="three" id="three"></div>
+
+  <div class="full" id="full">
+    <div class="head"><span class="ghost"></span><span class="name"><b>Riding together</b><small>Bike Share · Finished, waiting for you</small></span>
+      <button>Change</button><button data-view="button">⤡ Exit full screen</button><button>Close</button></div>
+    <div class="halves">
+      <section class="side" id="chat">
+        <div class="feed" id="feed">
+          <div class="you">How should two people ride on one account?</div>
+          <p>Three ways. The second one needs the least new code.</p>
+          <table><tr><th>Way</th><th>Who pays</th><th>Work</th></tr><tr><td>A code for the friend</td><td>Each their own</td><td>3 days</td></tr><tr><td>Two bikes, one account</td><td>The account owner</td><td>2 days</td></tr><tr><td>Guest account</td><td>The friend</td><td>6 days</td></tr></table>
+          <div class="under"><button class="small" id="take">Put table in note →</button><button class="small" id="copyReply">Copy table</button></div>
+          <div class="you">What happens if only one bike comes back?</div>
+          <p>Today the ride stays open and keeps counting. I would close it bike by bike, and show both on the bill.</p>
+          <div class="under"><button class="small" id="takeText">Put answer in note →</button></div>
+        </div>
+        <div class="compose"><textarea id="box" rows="3" placeholder="Write to this session"></textarea><div class="row"><button class="main">Send</button><button>To backlog</button><span class="end">Opus 5.6 · medium</span></div></div>
+      </section>
+      <div class="grip" id="grip" title="Drag to make one side wider"></div>
+
+      <!-- A -->
+      <section class="side" id="note" data-only="a">
+        <div class="bar">
+          <button class="flat" data-do="formatBlock" data-v="h3" title="Heading"><b>H</b></button><button class="flat" data-do="bold" title="Bold"><b>B</b></button><button class="flat" data-do="italic" title="Italic"><i>I</i></button><span class="sep"></span>
+          <button class="flat" data-do="insertUnorderedList">• List</button><button class="flat" id="checks">☐ To do</button><button class="flat" id="newTable">▦ Table</button>
+          <span class="end"><span>Saved</span><select title="Whose note this is"><option>Note of Bike Share</option><option>Note of this session</option></select></span>
+        </div>
+        <div class="paper" id="paper" contenteditable="true" spellcheck="false">
+          <h2>Riding together</h2>
+          <p>Visitors often come in pairs, and only one of them has the app.</p>
+          <h3>Decided</h3>
+          <ul><li>Two bikes at most</li><li>One bill, for the person with the account</li></ul>
+          <h3>Still open</h3>
+          <ul class="check"><li class="done">Who pays?</li><li>Only one bike comes back</li><li>Can the friend end the ride?</li></ul>
+          <h3>Prices to compare</h3>
+          <table><tr><th>Ride</th><th>Today</th><th>For two</th></tr><tr><td>30 minutes</td><td>2.00</td><td>3.50</td></tr><tr><td>One day</td><td>9.00</td><td>16.00</td></tr></table>
+          <p>Ideas: </p>
+        </div>
+      </section>
+
+      <!-- B -->
+      <section class="side" id="blocks" data-only="b" style="flex:1">
+        <div class="bar"><select title="Pages of notes"><option>Riding together</option><option>Weather warning</option><option>Loose ideas</option></select><button class="flat">+ New page</button>
+          <span class="end"><span>Saved</span><select title="Whose note this is"><option>Notes of Bike Share</option><option>Notes of this session</option></select></span></div>
+        <div class="stack" id="stack"></div>
+        <div class="picked-bar" id="pickedBar" hidden><b></b><button class="main" id="ask">Ask Claude about these</button><button id="toBacklog">To backlog</button><button class="flat" id="none">Clear</button></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="float" id="tableTools" hidden><button data-t="row">+ Row</button><button data-t="col">+ Column</button><button data-t="copy">Copy table</button><button data-t="drop">Delete</button></div>
+<div class="float" id="textTools" hidden><button id="askSel">Ask Claude about this</button><button id="copySel">Copy</button></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const ABOUT = {
+  button: 'A ⤢ Full screen button sits next to Change on every session. Press the marked one.',
+  a: 'One long page, like a Word or OneNote page. Type anywhere. Click in a table for its buttons; select text to ask about it.',
+  b: 'The note is a stack of blocks: text, to do, table. Tick some and hand just those to Claude or the backlog.',
+};
+let view = 'a', later;
+const toast = (t) => { $('#toast').textContent = t; $('#toast').hidden = false; clearTimeout(later); later = setTimeout(() => { $('#toast').hidden = true; }, 2200); };
+function show(v) {
+  view = v; $('#three').hidden = v !== 'button'; $('#full').hidden = v === 'button';
+  if (v !== 'button') for (const e of $$('[data-only]')) e.hidden = e.dataset.only !== v;
+  $('#about').textContent = ABOUT[v]; $('#tableTools').hidden = $('#textTools').hidden = true;
+  for (const b of $$('.pick button')) b.setAttribute('aria-pressed', b.dataset.view === v);
+  history.replaceState(null, '', '#' + v);
+}
+for (const b of $$('[data-view]')) b.onclick = () => show(b.dataset.view);
+
+$('#three').innerHTML = [['Fix the late fee', 'Bike Share · Reading'], ['Riding together', 'Bike Share · Finished'], ['Battery warning', 'Lock Firmware · Finished']].map(([t, s], i) =>
+  `<section class="side"><div class="head"><span class="ghost"></span><span class="name"><b>${t}</b><small>${s}</small></span><button class="small">Change</button><button class="small ${i === 1 ? 'look' : ''}" title="Full screen, with a note">⤢ Full</button><button class="small">Close</button></div><div class="feed"><div class="you">${t}</div></div><div class="compose"><textarea rows="2" placeholder="Write to this session"></textarea></div></section>`).join('');
+for (const b of $$('#three [title^="Full"]')) b.onclick = () => show('a');
+
+// Copying: as a table for Word, Excel or a wiki, and as tab-separated text for everything else
+function copy(node, said) {
+  const hold = document.createElement('div'); hold.style.cssText = 'position:fixed;left:-9999px;background:#fff'; hold.append(node.cloneNode(true)); document.body.append(hold);
+  const r = document.createRange(); r.selectNodeContents(hold); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); s.removeAllRanges(); hold.remove(); toast(said);
+}
+const emptyTable = () => '<table><tr><th>Name</th><th>Value</th><th>Note</th></tr><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></table>';
+
+// The chat hands things to the note
+const replyTable = () => $('#feed table');
+function intoNote(html, title) {
+  if (view === 'b') { addBlock(title, html); $('#stack').scrollTop = 1e6; } else { $('#paper').insertAdjacentHTML('beforeend', `<h3>${title}</h3>${html}<p><br></p>`); $('#paper').scrollTop = 1e6; }
+  toast('Put in the note');
+}
+$('#take').onclick = () => intoNote(replyTable().outerHTML, 'Three ways');
+$('#takeText').onclick = () => intoNote('<p>Close the ride bike by bike, and show both on the bill.</p>', 'One bike comes back');
+$('#copyReply').onclick = () => copy(replyTable(), 'Table copied. Paste it anywhere.');
+function toBox(text) { const b = $('#box'); b.value = `${b.value}${b.value ? '\n\n' : ''}About this from my note:\n${text.trim()}\n\n`; b.focus(); b.scrollTop = 1e6; }
+
+// A: the page
+for (const b of $$('[data-do]')) b.onmousedown = (e) => { e.preventDefault(); document.execCommand(b.dataset.do, false, b.dataset.v || null); };
+function insert(html) { const p = $('#paper'); if (!p.contains(getSelection().anchorNode)) { p.focus(); getSelection().selectAllChildren(p); getSelection().collapseToEnd(); } document.execCommand('insertHTML', false, html); }
+$('#newTable').onmousedown = (e) => { e.preventDefault(); insert(emptyTable() + '<p><br></p>'); };
+$('#checks').onmousedown = (e) => { e.preventDefault(); insert('<ul class="check"><li>To do</li></ul>'); };
+document.addEventListener('click', (e) => { const li = e.target.closest('.check li'); if (li && e.offsetX < 4) li.classList.toggle('done'); });
+
+// Buttons of the table you are in, and of the text you selected
+let cell = null;
+function place(tool, rect) { tool.hidden = false; tool.style.left = Math.max(8, Math.min(rect.left, innerWidth - tool.offsetWidth - 8)) + 'px'; tool.style.top = Math.max(8, rect.top - tool.offsetHeight - 6) + 'px'; }
+document.addEventListener('selectionchange', () => {
+  const s = getSelection(), at = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+  const inNote = at && at.closest('#paper, #stack .body'), td = inNote && at.closest('td, th');
+  if (inNote && !s.isCollapsed && !td) place($('#textTools'), s.getRangeAt(0).getBoundingClientRect()); else $('#textTools').hidden = true;
+  if (td) { cell = td; place($('#tableTools'), td.closest('table').getBoundingClientRect()); } else $('#tableTools').hidden = true;
+});
+for (const b of $$('#tableTools button')) b.onmousedown = (e) => {
+  e.preventDefault(); const table = cell.closest('table');
+  if (b.dataset.t === 'row') { const r = table.insertRow(cell.parentElement.rowIndex + 1); for (let i = 0; i < table.rows[0].cells.length; i++) r.insertCell().innerHTML = '<br>'; }
+  if (b.dataset.t === 'col') { const at = cell.cellIndex + 1; [...table.rows].forEach((r, i) => { const c = document.createElement(i ? 'td' : 'th'); c.innerHTML = i ? '<br>' : 'New'; r.insertBefore(c, r.cells[at] || null); }); }
+  if (b.dataset.t === 'copy') copy(table, 'Table copied. Paste it anywhere.');
+  if (b.dataset.t === 'drop') { table.remove(); $('#tableTools').hidden = true; }
+};
+$('#askSel').onmousedown = (e) => { e.preventDefault(); toBox(getSelection().toString()); $('#textTools').hidden = true; };
+$('#copySel').onmousedown = (e) => { e.preventDefault(); document.execCommand('copy'); toast('Copied'); };
+
+// B: blocks
+function picked() { const all = $$('#stack .block').filter((b) => b.querySelector('input').checked); for (const b of $$('#stack .block')) b.classList.toggle('picked', all.includes(b)); $('#pickedBar').hidden = !all.length; $('#pickedBar b').textContent = `${all.length} block${all.length === 1 ? '' : 's'} picked`; return all; }
+function addBlock(title, html) {
+  const b = document.createElement('div'); b.className = 'block';
+  b.innerHTML = `<input type="checkbox" aria-label="Pick this block"><div><div class="top"><b contenteditable="true" spellcheck="false">${title}</b><button class="flat small" data-b="copy">Copy</button><button class="flat small" data-b="chat">← To chat</button><button class="flat small" data-b="up" title="Move up">↑</button><button class="flat small" data-b="drop" title="Delete">✕</button></div><div class="body" contenteditable="true" spellcheck="false">${html}</div></div>`;
+  b.querySelector('input').onchange = picked;
+  for (const x of b.querySelectorAll('[data-b]')) x.onclick = () => {
+    const body = b.querySelector('.body');
+    if (x.dataset.b === 'copy') copy(body, 'Block copied');
+    if (x.dataset.b === 'chat') toBox(body.innerText);
+    if (x.dataset.b === 'up' && b.previousElementSibling) b.previousElementSibling.before(b);
+    if (x.dataset.b === 'drop') { b.remove(); picked(); }
+  };
+  $('#stack .add').before(b); return b;
+}
+$('#stack').innerHTML = '<div class="add">Add a block: <button class="small" data-new="Text">¶ Text</button><button class="small" data-new="To do">☐ To do</button><button class="small" data-new="Table">▦ Table</button><span>or type / on an empty line</span></div>';
+for (const x of $$('[data-new]')) x.onclick = () => addBlock(x.dataset.new, x.dataset.new === 'Table' ? emptyTable() : x.dataset.new === 'To do' ? '<ul class="check"><li>To do</li></ul>' : '<p><br></p>').querySelector('.body').focus();
+addBlock('Why', '<p>Visitors often come in pairs, and only one of them has the app.</p>');
+addBlock('Decided', '<ul><li>Two bikes at most</li><li>One bill, for the person with the account</li></ul>');
+addBlock('Still open', '<ul class="check"><li class="done">Who pays?</li><li>Only one bike comes back</li><li>Can the friend end the ride?</li></ul>');
+addBlock('Prices to compare', '<table><tr><th>Ride</th><th>Today</th><th>For two</th></tr><tr><td>30 minutes</td><td>2.00</td><td>3.50</td></tr><tr><td>One day</td><td>9.00</td><td>16.00</td></tr></table>');
+$('#ask').onclick = () => toBox(picked().map((b) => `${b.querySelector('.top b').innerText}:\n${b.querySelector('.body').innerText}`).join('\n\n'));
+$('#toBacklog').onclick = () => toast('In the app: saved to the backlog of Bike Share');
+$('#none').onclick = () => { for (const i of $$('#stack input')) i.checked = false; picked(); };
+
+// Drag the line between the halves
+$('#grip').onpointerdown = (e) => { const all = $('.halves').getBoundingClientRect(); e.target.setPointerCapture(e.pointerId); e.target.onpointermove = (m) => { $('#chat').style.width = Math.max(28, Math.min(72, (m.clientX - all.left) / all.width * 100)) + '%'; }; e.target.onpointerup = () => { e.target.onpointermove = null; }; };
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && view !== 'button') show('button'); });
+show(['button', 'a', 'b'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'a');
+</script>
+</html>
