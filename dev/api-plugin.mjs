@@ -36,6 +36,7 @@ import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
 import { ghostsApi, ours } from './ghosts.mjs';
 import { claudeFor } from './ask-claude.mjs';
+import { EVERY, markPage, pageOpen } from '../bin/page-open.mjs';
 import { findClaude } from './chat.mjs';
 import { aiOf, chooseAi, forClaude, setUpFor } from '../bin/which-ai.mjs';
 import { cleanArchitecture } from '../bin/clean-architecture.mjs';
@@ -253,7 +254,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null,
   claude = null,
   // Tests only: publish without a child process, and twg as a function (publish/job.mjs, publish/confluence.mjs).
-  publishLaunch = null, publishRunner = null } = {}) {
+  publishLaunch = null, publishRunner = null,
+  // Another project's page (dev/projects.mjs): the addresses of the Doppelgeist page that may hold it in a frame.
+  framedBy = [] } = {}) {
   // Looking takes PowerShell a few seconds; a page asking again within a few seconds gets the
   // same answer, from one look.
   let clisSeen = { at: 0, list: Promise.resolve([]) };
@@ -578,6 +581,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
        * fires several events for one logical change and would otherwise open three windows.
        */
       const clients = new Set();
+      // The pages of Doppelgeist itself (ghosts, sessions, …): they are told of a proposal and show it, but no drawing is on them.
+      // While one is open, a file says so to the servers of the other VS Code windows.
+      const shells = new Set();
+      let beat = null;
       let lastSeen = loadProposals()?.text ?? null;
       // The proposal as it stands when Doppelgeist starts is its first version, if nothing is recorded yet.
       try { if (lastSeen) recordVersions(root, lastSeen); } catch { /* history is a convenience */ }
@@ -600,7 +607,16 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
         if (specOffer) { specOffer = null; sayOffer(); }
 
-        if (clients.size === 0 && !autoOpen) {
+        const waiting = /```mermaid/.test(current.text);
+        for (const res of shells) { try { res.write(`data: ${JSON.stringify({ type: 'proposals-changed', waiting })}\n\n`); } catch { shells.delete(res); } }
+
+        if (clients.size === 0 && shells.size > 0) {
+          // A Doppelgeist window is open: it goes to the drawing itself. No second window; that one only comes forward.
+          console.log(`  Doppelgeist: a proposal in ${current.name} — shown in the open window`);
+          if (waiting && onProposal) { try { onProposal(reviewUrl(server), current.name, shells.size); } catch { /* the page says it too */ } }
+        } else if (clients.size === 0 && pageOpen()) {
+          console.log(`  Doppelgeist: a proposal in ${current.name} — the open Doppelgeist window of another project shows it`);
+        } else if (clients.size === 0 && !autoOpen) {
           // Started with --no-open: respect that later too, rather than springing a window
           // on someone who explicitly asked for none.
           console.log(`  Doppelgeist: Kiro proposed a change in ${current.name} (no page open; not opening one)`);
@@ -833,8 +849,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         try { draftsWatcher?.close(); } catch { /* already closed */ }
         try { watcher?.close(); } catch { /* already closed */ }
         try { draftWatcher?.close(); } catch { /* already closed */ }
-        for (const res of clients) { try { res.end(); } catch { /* already gone */ } }
-        clients.clear();
+        for (const res of [...clients, ...shells]) { try { res.end(); } catch { /* already gone */ } }
+        clients.clear(); shells.clear(); clearInterval(beat);
       };
       server.httpServer?.once('close', cleanup);
       process.once('exit', cleanup);
@@ -845,7 +861,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       server.middlewares.use((req, res, next) => {
         // Another website must not lay this page, unseen, over its own buttons: only its own pages and the editor's
         // webview, which shows it in a tab, may put it in a frame.
-        res.setHeader('Content-Security-Policy', "frame-ancestors 'self' vscode-webview: vscode-file:");
+        res.setHeader('Content-Security-Policy', ["frame-ancestors 'self' vscode-webview: vscode-file:", ...framedBy].join(' '));
         const path = (req.url ?? '').split('?')[0].toLowerCase();
         if (!path.startsWith('/api/') || path === '/api/ghosts' || path.startsWith('/api/ghosts/') || ours(req)) return next();
         const hint = 'Only Doppelgeist’s own page can do this.';
@@ -859,8 +875,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           Connection: 'keep-alive',
         });
         res.write('retry: 2000\n\n');
-        clients.add(res);
-        req.on('close', () => clients.delete(res));
+        if (!/[?&]shell\b/.test(req.url ?? '')) { clients.add(res); req.on('close', () => clients.delete(res)); return; }
+        shells.add(res);
+        if (shells.size === 1) { markPage(); beat = setInterval(markPage, EVERY); beat.unref?.(); }
+        req.on('close', () => { shells.delete(res); if (!shells.size) clearInterval(beat); });
       });
 
       // Publishing to Confluence from the review (.kiro/specs/architecture-export, R12–R18): one job at a

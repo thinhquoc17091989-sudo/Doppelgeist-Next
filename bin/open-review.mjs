@@ -8,6 +8,7 @@
  *                                proposals file; it pushes to any open page, and opens one
  *                                itself if none is open. Starting a second server here
  *                                would just fight the first for the port.
+ *   - A Doppelgeist window open   -> do nothing, whatever project it is for: it shows the proposal.
  *   - Doppelgeist not running      -> start it detached and return immediately. It opens the
  *                                review page on startup, which shows the new proposal.
  *
@@ -17,6 +18,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { localCall } from './local-call.mjs';
+import { pageOpen } from './page-open.mjs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,6 +53,8 @@ async function doppelIsRunning() {
 
 if (await doppelIsRunning()) {
   console.log(`Doppelgeist already running at ${URL_ROOT} — it will surface the proposal itself.`);
+} else if (pageOpen()) {
+  console.log('A Doppelgeist window is open — it shows the proposal.');
 } else if (!existsSync(resolve(PACKAGE_DIR, 'bin/doppel.mjs'))) {
   // The installed extension has no Vite, so bin/doppel.mjs is not there. Its built page is,
   // and that is all the plain server needs: someone working only in the Kiro CLI, with no

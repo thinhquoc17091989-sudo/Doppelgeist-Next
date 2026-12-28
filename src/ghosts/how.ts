@@ -1,5 +1,5 @@
 /** How a session works: its model, its effort, and whether it asks. One button under a chat shows all three, and opens what can be changed. */
-import { button, el, line, type Answer, type Session } from './common';
+import { button, el, line, runs, type Answer, type Session } from './common';
 import { askUsage, usagePart, usageStamp } from './usage';
 
 export type How = { model?: string; effort?: string };
@@ -45,9 +45,9 @@ export function howButton(id: string, fresh: boolean, change: () => Promise<Answ
   const row = (title: string, about: string, l: [string, string][], now: string | undefined, pick: (v: string) => void): HTMLElement => { const seg = el('div', 'seg', ...l.map(([v, t]) => { const b = button(t, () => pick(v)); b.dataset.k = `${title} ${v}`; b.setAttribute('aria-pressed', String(v === now)); b.disabled = there; return b; })); seg.role = 'group'; seg.ariaLabel = title; return el('div', 'part', el('h3', '', title), seg, ...(about ? [el('p', '', about)] : [])); };
   const draw = (): void => {
     const c = chosenFor(id), last = { model: s?.model, effort: s?.effort }, n = there ? { ...last, later: false } : next(c, last), text = label(n) || (fresh ? 'Your usual model' : 'Model not known yet'), mode = there ? 'Open in VS Code' : c.auto ? 'Auto' : 'Asks every time', says = s ? line(s) : '';
-    const now = JSON.stringify([text, mode, n, last, there, says, pop.matches(':popover-open') && usageStamp()]); if (now === was) return; was = now; top.textContent = text; sub.textContent = n.later && !fresh ? `${mode} · next message` : mode; open.title = `${text}, ${mode}`;
+    const now = JSON.stringify([text, mode, n, last, there, says, pop.matches(':popover-open') && usageStamp()]); if (now === was) return; was = now; top.textContent = text; const soon = s && s.live && runs(s.state) ? 'next step' : 'next message'; sub.textContent = n.later && !fresh ? `${mode} · ${soon}` : mode; open.title = `${text}, ${mode}`;
     const f = document.activeElement as HTMLElement | null, k = f && pop.contains(f) ? f.dataset.k : undefined, answered = label(last), usual = !there && !!(c.model || c.effort);
-    pop.replaceChildren(el('div', 'now', el('b', '', text), el('span', '', fresh ? 'A new session' : says), ...(n.later && answered ? [el('span', '', `Its last answer came from ${answered}. This starts with your next message.`)] : [])),
+    pop.replaceChildren(el('div', 'now', el('b', '', text), el('span', '', fresh ? 'A new session' : says), ...(n.later && answered ? [el('span', '', `Its last answer came from ${answered}. This starts with its ${soon}.`)] : [])),
       row('Model', '', MODELS.map((m) => [m, big(m)]), MODELS.find((m) => n.model && same(m, n.model)), (model) => set({ model })), row('Effort', 'More effort thinks longer and uses more of your limit.', EFFORTS, n.effort, (effort) => set({ effort })),
       ...(there ? [el('p', 'there', 'It is open in VS Code. To change the model or the effort, type /model there.')] : [row('Commands and file changes', c.auto ? 'It works on its own. Claude Code checks each step, and may stop a risky one or ask you.' : 'It asks you here before each one.', [['ask', 'Ask me every time'], ['auto', 'Auto']], c.auto ? 'auto' : 'ask', (v) => set({ auto: v === 'auto' }))]),
       usagePart(), ...(usual ? [(() => { const b = button('Back to my usual model and effort', () => set({ model: undefined, effort: undefined }), 'link'); b.dataset.k = 'usual'; return b; })()] : []));

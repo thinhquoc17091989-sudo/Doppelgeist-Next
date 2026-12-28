@@ -22,6 +22,6 @@ export default defineConfig({
     // tests run side by side: the 5 s default failed whole-diagram tests under load only.
     testTimeout: 20_000,
     // A test that approves a design must not earn Wisdom in the person's own game.
-    env: { DOPPELGEIST_HUNT: join(tmpdir(), 'doppelgeist-tests', 'hunt.json') },
+    env: { DOPPELGEIST_HUNT: join(tmpdir(), 'doppelgeist-tests', 'hunt.json'), DOPPEL_PAGE_MARK: join(tmpdir(), 'doppelgeist-tests', 'page-open') },
   },
 });

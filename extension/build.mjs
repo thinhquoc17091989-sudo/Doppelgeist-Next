@@ -35,6 +35,7 @@ const INCLUDE = [
   'dev/export.mjs',             // writes the export: SVGs, Mermaid, model.json
   'dev/code-at.mjs',            // the code at a view's approved commit, for model.json's line data
   'bin/local-call.mjs',         // calls to the review server that no proxy can intercept
+  'bin/page-open.mjs',          // whether a window of Doppelgeist is open, so that no second one is
   'bin/import-design.mjs',      // run by cli-hook.mjs when Kiro's turn ends
   'bin/proposals-template.mjs',
   'bin/cli-agent.mjs',          // the Kiro CLI agent file, and adding its hooks to someone's own

@@ -231,7 +231,8 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   }
   if (path === '/api/ghosts/project') { // The address of a tool's own architecture page
     const all = board({ tools, settings: readSettings(options.file), looks: LOOKS, ...options.backlog }).tools, t = all.find((x) => x.key === body.key); let url = '', hint = t ? '' : 'That tool is gone.';
-    if (t) try { url = await projectUrl(t.folder, { root }); } catch (e) { hint = `Its page could not be opened: ${e.message}`; } send(200, hint ? { ok: false, hint } : { ok: true, url }); return true;
+    const at = Number(String(req.headers.host ?? '').split(':').pop()); // It is shown in a frame on this page, which is another address to the browser
+    if (t) try { url = await projectUrl(t.folder, { root, framedBy: at > 0 ? [`http://127.0.0.1:${at}`, `http://localhost:${at}`] : [] }); } catch (e) { hint = `Its page could not be opened: ${e.message}`; } send(200, hint ? { ok: false, hint } : { ok: true, url }); return true;
   }
   const o = { ...options, tools }, act = {
     '/api/ghosts/file': () => openLinked({ id: String(body.id ?? ''), path: String(body.path ?? '') }, { tools }), '/api/ghosts/link': () => openWeb(body),

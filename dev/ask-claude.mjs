@@ -29,7 +29,7 @@ export function claudeFor(root, { claude, tell = () => {}, auto = () => false } 
     /** Returns { where, session } or { hint }. */
     async send(request) {
       if (!setUpFor(root).claude) return { hint: NOT_SET_UP };
-      const mode = auto() ? 'auto' : 'ask', text = forClaude(request); if (id && isChat(id) && !chatOf(id).busy) await setMode(id, mode); // Changed since: it ends once idle, and a new one starts below
+      const mode = auto() ? 'auto' : 'ask', text = forClaude(request); if (id && isChat(id) && !chatOf(id).busy) await setMode(id, mode); // Changed since: it is told
       const again = !!id && isChat(id), started = Date.now(), r = say({ id: again ? id : undefined, folder: root, live: again, text, mode, design: true }, options); if (r.hint) return r;
       id = r.id; since = started; last = ''; clearInterval(timer); timer = setInterval(look, EVERY); timer.unref?.();
       setTimeout(() => { if (id === r.id && isChat(id)) note('cli-ack.json', { prompt: text.slice(0, 300) }); }, 6000).unref?.(); look();

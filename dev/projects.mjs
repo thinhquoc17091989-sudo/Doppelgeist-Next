@@ -13,6 +13,9 @@ const diagrams = (d) => { try { return readdirSync(d, { withFileTypes: true }).s
 /** 'on': an approved diagram. 'check': a proposal waits to be looked at. 'no': neither, and that is fine. */
 export const archOf = (folder) => (diagrams(join(folder, 'architecture')) ? 'on' : ['proposals.md', 'doppel/proposals.md'].some((f) => read(join(folder, f)).includes('```mermaid')) ? 'check' : 'no');
 
+/** Whether a proposal with a drawing waits there: the first map, or a change to it. */
+export const waitsIn = (folder) => ['proposals.md', 'doppel/proposals.md'].some((f) => read(join(folder, f)).includes('```mermaid'));
+
 /** The files of a project's diagrams, each by its path under architecture/. */
 const filesOf = (d, rel = '') => { try { return readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesOf(join(d, e.name), `${rel}${e.name}/`) : e.name.endsWith('.md') ? [`${rel}${e.name}`] : [])).sort(); } catch { return []; } };
 const when = (f) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
@@ -33,9 +36,9 @@ export async function prepare(folder, { kiro = false, claude = false } = {}) {
 
 const open = new Map();
 /** The address of a project's own page. It is served from here until Doppelgeist stops; `root` is the project this one already serves. */
-export async function projectUrl(folder, { root = '', port = 5190, start } = {}) {
+export async function projectUrl(folder, { root = '', port = 5190, start, framedBy } = {}) {
   if (root && keyOf(root) === keyOf(folder)) return './'; if (!existsSync(folder)) throw new Error(`${folder} is gone.`); const k = keyOf(folder);
-  if (!open.has(k)) { const go = start ?? (await import('../bin/serve.mjs')).startDoppel; const s = go({ root: folder, packageDir: HERE, port, autoOpen: false, part: true }); open.set(k, s); s.catch(() => open.delete(k)); }
+  if (!open.has(k)) { const go = start ?? (await import('../bin/serve.mjs')).startDoppel; const s = go({ root: folder, packageDir: HERE, port, autoOpen: false, part: true, framedBy }); open.set(k, s); s.catch(() => open.delete(k)); }
   return (await open.get(k)).url;
 }
 export async function closeProjects() { const l = [...open.values()]; open.clear(); await Promise.allSettled(l.map(async (s) => (await s).close())); }

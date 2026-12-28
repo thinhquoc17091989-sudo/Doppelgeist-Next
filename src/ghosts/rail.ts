@@ -2,7 +2,7 @@
  * The bar on the left of every page: the six modes and nothing else. It is thin, and lies over the page
  * with names and large icons while the pointer or the keyboard is on it, so the page never moves.
  */
-import { backlogOf, button, el, watched, type Tool } from './common';
+import { architectureOf, awaitMap, backlogOf, button, el, mapsAsked, runs, watched, type Tool } from './common';
 
 export type Mode = 'ghosts' | 'talk' | 'board' | 'reqs' | 'arch' | 'stats';
 const MODES: [Mode, string, string, string][] = [
@@ -18,6 +18,18 @@ const FULL = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5';
 export const pageOfMode = (m: Mode, tool = ''): string => (m === 'board' ? (tool ? backlogOf(tool) : 'backlog.html') : m === 'reqs' ? `requirements.html${tool ? `?tool=${encodeURIComponent(tool)}` : ''}` : m === 'arch' ? 'architecture.html' : m === 'talk' ? 'watch.html' : m === 'stats' ? 'stats.html' : 'ghosts.html');
 /** What waits for you in a mode: finished work to look at, requirements to agree to, or sessions that ask. */
 export const waiting = (m: Mode, tools: Tool[]): number => tools.reduce((n, t) => n + (t.hidden ? 0 : m === 'board' ? t.project?.check ?? 0 : m === 'reqs' ? t.project?.reqs?.need ?? 0 : m === 'talk' ? t.needs : 0), 0);
+
+/**
+ * The projects whose map is now there to look at: one asked for from this window, once its session is done with it, or
+ * one that appeared while the page was open. `seen` keeps how each project stood.
+ */
+export function newMaps(tools: Tool[], seen: Map<string, string>, asked: [string, string][]): Tool[] {
+  return tools.filter((t) => {
+    const arch = t.project?.arch, was = seen.get(t.key); if (arch) seen.set(t.key, arch); if (arch !== 'check') return false;
+    const id = asked.find(([k]) => k === t.key)?.[1]; if (!id) return was === 'no';
+    const s = t.sessions.find((x) => x.id === id); return !s || (!runs(s.state) && !s.asks);
+  });
+}
 
 const KEEP = 'doppelgeist.rail', STILL = 'doppelgeist.still', SVG = 'http://www.w3.org/2000/svg';
 function icon(d: string): SVGElement { const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
@@ -58,7 +70,27 @@ export function rail(o: Options): { draw: () => void; take: (tools: Tool[]) => v
       ...(o.full ? [row(button('', () => { shut(); o.full!(); }, 'mode fit'), 'full', icon(FULL), 'Full screen', 'Only the drawing', 0)] : []));
     inner.scrollTop = y; if (k) [...nav.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus();
   };
-  const take = (l: Tool[]): void => { tools = l; try { sessionStorage.setItem(KEEP, JSON.stringify(l.map((t) => ({ needs: t.needs, hidden: t.hidden, project: { check: t.project?.check ?? 0, reqs: { need: t.project?.reqs?.need ?? 0 } } })))); } catch { /* full: the next page waits for its first answer */ } draw(); };
+  // A drawn map is shown in this window. Never over something half written or open: then a note says so, and waits.
+  const seen = new Map<string, string>(), waited = new Map<string, boolean>(), note = el('div'); note.id = 'mapready'; note.setAttribute('role', 'status'); note.hidden = true; document.body.append(note);
+  const holds = (): boolean => !!o.busy?.() || !!document.querySelector('dialog[open], :popover-open') || [...document.querySelectorAll('textarea')].some((t) => !!t.value.trim()) || (typing(document.activeElement) && !!((document.activeElement as HTMLInputElement).value ?? document.activeElement!.textContent ?? '').trim());
+  const forget = (key: string): void => { awaitMap(key, ''); if (note.dataset.key === key) note.hidden = true; };
+  const showMap = (key: string): void => { forget(key); location.href = architectureOf(key); };
+  // `go`: it may be shown at once, as a map asked for here or of this window's own project; another tool's only says so.
+  const ready = (t: Tool, go: boolean, changed = false): void => {
+    if (o.mode === 'arch' && (o.tool?.() === t.key || (t.here && new URLSearchParams(location.search).has('here')))) { forget(t.key); return; } // It is on the screen already
+    if (go && !holds()) { showMap(t.key); return; }
+    note.dataset.key = t.key; note.hidden = false;
+    note.replaceChildren(button(`${changed ? `A change to the map of ${t.name} waits for you` : `The map of ${t.name} is drawn`}. Look at it ▸`, () => showMap(t.key), 'main'), button('✕', () => forget(t.key), 'shut')); note.lastElementChild!.setAttribute('aria-label', 'Later');
+  };
+  // Told of a proposal at once, also while this window is behind others. Let go when the page is left: a browser
+  // keeps only six connections to one address, and a page kept for Back would hold on to its own.
+  let events: EventSource | null = null;
+  const hear = (e: MessageEvent): void => { let m: { type?: string; waiting?: boolean }; try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; } if (m.type !== 'proposals-changed' || !m.waiting) return;
+    void fetch('api/ghosts').then((r) => r.json()).then((a: { ok: boolean; tools?: Tool[] }) => { if (!a.ok || !a.tools) return; take(a.tools); const t = a.tools.find((x) => x.here); if (t && t.project?.arch === 'on') ready(t, false, true); }).catch(() => { /* the next look finds it */ }); };
+  const listen = (): void => { events?.close(); events = new EventSource('api/events?shell'); events.onmessage = hear; };
+  listen(); window.addEventListener('pagehide', () => { events?.close(); events = null; }); window.addEventListener('pageshow', (e) => { if (e.persisted) listen(); });
+  const take = (l: Tool[]): void => { const asked = mapsAsked(); for (const t of newMaps(l, seen, asked)) ready(t, t.here || asked.some(([k]) => k === t.key));
+    for (const t of l) { const now = t.project?.waits; if (now && waited.get(t.key) === false && t.project!.arch === 'on') ready(t, false, true); if (now !== undefined) waited.set(t.key, now); } tools = l; try { sessionStorage.setItem(KEEP, JSON.stringify(l.map((t) => ({ needs: t.needs, hidden: t.hidden, project: { check: t.project?.check ?? 0, reqs: { need: t.project?.reqs?.need ?? 0 } } })))); } catch { /* full: the next page waits for its first answer */ } draw(); };
 
   // Before the page's own keys, so Esc closes what is open first and leaves the mode only after that
   window.addEventListener('keydown', (e) => {

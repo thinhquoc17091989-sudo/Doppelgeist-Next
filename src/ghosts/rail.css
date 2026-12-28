@@ -21,3 +21,6 @@ body.railed { padding-left: 48px; }
 #rail kbd { color: var(--muted); }
 #rail .fit { margin-top: auto; }
 @media (prefers-reduced-motion: reduce) { #rail, #rail * { transition: none; } }
+#mapready { position: fixed; z-index: 40; right: 18px; bottom: 18px; display: flex; gap: 4px; max-width: min(92vw, 520px); padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--bar); box-shadow: 0 8px 24px rgb(0 0 0 / .28); }
+#mapready[hidden] { display: none; }
+#mapready .shut { flex: none; }

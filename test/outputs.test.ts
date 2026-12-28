@@ -29,6 +29,13 @@ describe('what a session shows', () => {
   });
 });
 
+describe('a path written from a subfolder, after a cd', () => {
+  it('is found when one folder has it, and not guessed between two or from a bare name', () => {
+    file('app/game/mockups/a.html'); file('app/b.html'); log(says('Open `game/mockups/a.html` or `b.html`.')); expect(names()).toEqual(['app/game/mockups/a.html']); expect(linked(folder, 'game/mockups/a.html:3')?.line).toBe(3);
+    file('other/game/mockups/a.html'); expect(names()).toEqual([]); expect(linked(folder, 'game/mockups/a.html')).toBeNull();
+  });
+});
+
 describe('a mockup that a script made', () => {
   const T = Date.UTC(2026, 0, 1), at = (ms: number): string => new Date(T + ms).toISOString(), run = (id: string, command: string): object => ({ type: 'assistant', timestamp: at(0), message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } }), done = (id: string): object => ({ type: 'user', timestamp: at(9000), message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
   const saved = (p: string, ms: number): void => utimesSync(file(p), (T + ms) / 1000, (T + ms) / 1000);

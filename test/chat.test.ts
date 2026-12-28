@@ -40,7 +40,7 @@ it('lets go of a session that was opened elsewhere, after its turn', async () =>
 describe('a message sent while it works', () => {
   it('is shown at once, and read before the session starts anew with another mode', async () => {
     const id = tell('long'); expect(withWaiting(id, [])).toEqual([]); tell('and this', { id }); expect(withWaiting(id, [{ kind: 'you', at: 0, text: 'long' }])).toMatchObject([{ text: 'long' }, { kind: 'you', text: 'and this', waits: true }]);
-    expect(withWaiting(id, [{ kind: 'you', at: Date.now(), text: 'and this' }])).toHaveLength(1); await setMode(id, 'auto'); expect(chatOf(id).mine).toBe(true); stop(id); expect((await until(id, (c) => !c.mine)).note).toBe('read and this'); expect(withWaiting(id, [])).toEqual([]);
+    expect(withWaiting(id, [{ kind: 'you', at: Date.now(), text: 'and this' }])).toHaveLength(1); await setMode(id, 'auto'); expect(chatOf(id).mine).toBe(true); stop(id); expect((await until(id, (c) => c.note === 'read and this')).mine).toBe(true); expect(withWaiting(id, [])).toEqual([]);
   });
   it('is given back when the session ends before it read it', async () => { const id = tell('long'); tell('and this', { id }); tell('die', { id }); expect((await until(id, (c) => !c.mine)).note).toMatch(/not read this yet, send it again: “and this”/); });
 });
@@ -48,17 +48,25 @@ describe('a message sent while it works', () => {
 describe('auto', () => {
   const how = async (id: string): Promise<string> => (await until(id, (c) => !!c.note)).note;
   it.each([[undefined, 'manual, asks'], ['ask', 'manual, asks'], ['bypassPermissions', 'manual, asks'], ['auto', 'auto']])('%s starts it as %s', async (mode, is) => expect(await how(tell('mode', { mode }))).toBe(is));
-  it('changes over once it is idle, and the next message starts it anew', async () => {
-    const id = tell('hi'); await until(id, (c) => !c.busy); expect(await setMode(id, 'ask')).toBeNull(); expect(chatOf(id).mine).toBe(true); await setMode(id, 'auto'); expect(chatOf(id).mine).toBe(false); expect(await how(tell('mode', { id, mode: 'auto' }))).toBe('auto');
-    tell('long', { id, mode: 'auto' }); await setMode(id, 'ask'); expect(chatOf(id)).toMatchObject({ mine: true, later: true }); stop(id); await until(id, (c) => !c.mine); expect(await how(tell('mode', { id, mode: 'ask' }))).toBe('manual, asks');
+  it('changes while it works, without ending the session: the rules that make it ask go and come', async () => {
+    const id = tell('hi'); await until(id, (c) => !c.busy); expect(await setMode(id, 'auto')).toBeNull(); expect(chatOf(id)).toMatchObject({ mine: true, later: false }); expect(await how(tell('mode', { id }))).toBe('auto');
+    tell('long', { id }); expect(await setMode(id, 'ask')).toBeNull(); expect(chatOf(id)).toMatchObject({ mine: true, busy: true, later: false }); stop(id); await until(id, (c) => !c.busy); tell('mode', { id }); expect((await until(id, (c) => c.note !== 'stopped' && !!c.note)).note).toBe('manual, asks');
+  });
+  it('asks from now on even while a new start is waiting for the turn to end', async () => {
+    const id = tell('long', { mode: 'auto', model: 'opus' }); await setMode(id, 'auto', {}); expect(chatOf(id)).toMatchObject({ busy: true, later: true }); await setMode(id, 'ask', {}); tell('mode', { id }); stop(id); expect((await until(id, (c) => !c.mine)).note).toBe('manual, asks');
+  });
+  it('does not go on when it cannot be told to ask', async () => { const id = tell('long', { model: 'fable' }); expect((await until(id, (c) => !c.mine)).note).toMatch(/could not be told to ask/); });
+  it('keeps asking when Auto cannot be had, and says so', async () => {
+    const id = tell('hi', { model: 'haiku' }); await until(id, (c) => !c.busy); expect(await setMode(id, 'auto', { model: 'haiku' })).toMatch(/Auto is not available/); expect(chatOf(id).note).toMatch(/asks you/); expect(await how(tell('mode', { id }))).toBe('manual, asks');
   });
 });
 
 describe('model and effort', () => {
   const how = async (id: string): Promise<string> => (await until(id, (c) => !!c.note)).note;
   it.each([[{}, 'none none'], [{ model: 'sonnet', effort: 'high' }, 'sonnet high'], [{ model: '--dangerously-skip-permissions', effort: 'x y' }, 'none none']])('%j starts it with %s', async (o, is) => expect(await how(tell('how', o))).toBe(is));
-  it('change over once it is idle, from the next message on', async () => {
-    const id = tell('hi', { model: 'opus' }); await until(id, (c) => !c.busy); await setMode(id, 'ask', { model: 'opus' }); expect(chatOf(id).mine).toBe(true); await setMode(id, 'ask', { model: 'haiku', effort: 'low' }); expect(chatOf(id).mine).toBe(false); expect(await how(tell('how', { id, model: 'haiku', effort: 'low' }))).toBe('haiku low');
+  it('change while the session runs; going back to your usual one starts it anew, once idle', async () => {
+    const id = tell('hi', { model: 'opus' }); await until(id, (c) => !c.busy); expect(await setMode(id, 'ask', { model: 'haiku', effort: 'low' })).toBeNull(); expect(chatOf(id).mine).toBe(true); expect(await how(tell('how', { id }))).toBe('haiku low');
+    await setMode(id, 'ask', {}); expect(chatOf(id).mine).toBe(false); expect(await how(tell('how', { id }))).toBe('none none');
   });
 });
 

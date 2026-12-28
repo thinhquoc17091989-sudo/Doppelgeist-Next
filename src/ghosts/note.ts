@@ -68,6 +68,7 @@ export function notePanel(write: (id: string, text: string) => void, say: (text:
     resizable(body, () => hideTools(), () => changed(n, body));
     /* In a cell, Ctrl+A takes what is in that cell, not the whole note */
     body.onkeydown = (e) => {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { tab(e, n, body); return; }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'a') return;
       const s = getSelection()!, at = s.anchorNode, inside = (at instanceof Element ? at : at?.parentElement)?.closest('td, th');
       if (inside && body.contains(inside)) { e.preventDefault(); s.selectAllChildren(inside); }
@@ -114,6 +115,20 @@ export function notePanel(write: (id: string, text: string) => void, say: (text:
     if (!made || !body.isConnected) { saved.textContent = made ? 'Not saved' : 'Saved'; return; }
     body.focus(); if (at) { s.removeAllRanges(); s.addRange(at); } else { s.selectAllChildren(body); s.collapseToEnd(); }
     document.execCommand('insertHTML', false, made); const n = noteOf(body); if (n) changed(n, body);
+  }
+  /** Tab in a list puts the line a level lower, Shift+Tab a level higher. In a table it goes to the next cell, and past the last one to a new row. */
+  function tab(e: KeyboardEvent, n: Note, body: HTMLElement): void {
+    const s = getSelection()!, at = s.anchorNode instanceof Element ? s.anchorNode : s.anchorNode?.parentElement; if (!at || !body.contains(at)) return;
+    const li = at.closest('li'), cell = at.closest<HTMLTableCellElement>('td, th');
+    if (li && (!cell || cell.contains(li))) {
+      e.preventDefault(); if (!e.shiftKey) document.execCommand('indent'); else if (li.parentElement?.parentElement?.closest('ul, ol')) document.execCommand('outdent');
+      for (const inner of body.querySelectorAll('ul.check ul:not(.check)')) inner.className = 'check';
+      changed(n, body); return;
+    }
+    const table = cell?.closest('table'); if (!cell || !table) return;
+    e.preventDefault(); const cells = [...table.querySelectorAll<HTMLTableCellElement>('td, th')]; let next = cells[cells.indexOf(cell) + (e.shiftKey ? -1 : 1)];
+    if (!next && !e.shiftKey) { const row = cell.parentElement as HTMLTableRowElement, more = document.createElement('tr'); for (let i = 0; i < row.cells.length; i++) more.append(made('td')); row.after(more); next = more.cells[0]; changed(n, body); }
+    if (next) s.selectAllChildren(next);
   }
   /** A click makes a small picture large and a large one small, and shows what else can be done with it. */
   function resize(img: HTMLImageElement, n: Note, body: HTMLElement): void {

@@ -35,11 +35,21 @@ export function inside(folder, path, hidden = false) {
 export function linked(folder, written) {
   let p = String(written ?? '').trim(), line = 0; const at = /(?:#L(\d{1,7})(?:-L?\d+)?|:(\d{1,7})(?::\d+|-\d+)?)$/.exec(p); if (at) { line = Number(at[1] ?? at[2]); p = p.slice(0, at.index); }
   try { p = /^file:/i.test(p) ? fileURLToPath(p) : decodeURIComponent(p); } catch { /* as it is */ } if (!p || /^[a-z][a-z+.-]+:/i.test(p)) return null;
-  const f = inside(folder, process.platform === 'win32' ? p.replace(/^\/([a-z])\//i, '$1:/') : p, true); return f && { file: f.full, line };
+  const q = process.platform === 'win32' ? p.replace(/^\/([a-z])\//i, '$1:/') : p, f = inside(folder, q, true) ?? below(folder, q); return f && { file: f.full, line };
+}
+/**
+ * A path written from a folder of the project, after a `cd` the transcript does not tell: "game/a.html" for
+ * "app/game/a.html". Taken only when one folder has it, and never for a bare name.
+ */
+function below(folder, p) {
+  if (isAbsolute(p) || !/[\\/]/.test(p) || p.startsWith('.')) return null;
+  let dirs; try { dirs = readdirSync(folder, { withFileTypes: true }); } catch { return null; }
+  const found = dirs.filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules').flatMap((d) => inside(folder, join(folder, d.name, p)) ?? []);
+  return found.length === 1 ? found[0] : null;
 }
 function place(folder, cwd, written) {
   let p = written.trim(); try { p = /^file:/i.test(p) ? fileURLToPath(p) : decodeURIComponent(p); } catch { /* as it is */ } if (/^[a-z][a-z+.-]+:/i.test(p)) return null; // A web address
-  if (process.platform === 'win32') p = p.replace(/^\/([a-z])\//i, '$1:/'); return inside(folder, p) ?? (cwd ? inside(folder, resolve(cwd, p)) : null);
+  if (process.platform === 'win32') p = p.replace(/^\/([a-z])\//i, '$1:/'); return inside(folder, p) ?? (cwd ? inside(folder, resolve(cwd, p)) : null) ?? below(folder, p);
 }
 
 const read = new Map();
@@ -60,7 +70,7 @@ export function outputsOf(id, folder, { home = join(homedir(), '.claude') } = {}
       for (const { cwd, p, from, to } of s.maybe.splice(0)) { const f = place(folder, cwd, p), t = f && statSync(f.full).mtimeMs; if (f && t >= from - 1000 && t <= to + 1000) s.paths.set(`${cwd ?? ''}\n${p}`, [cwd, p]); }
     }
   } catch { read.delete(id); } finally { if (fd !== undefined) closeSync(fd); }
-  const out = new Map(); for (const [cwd, p] of s.paths.values()) { const f = place(folder, cwd, p); if (f) out.set(f.full, f); }
+  const out = new Map(); for (const [cwd, p] of s.paths.values()) { const f = place(folder, cwd, p); if (f) out.set(process.platform === 'win32' ? f.full.toLowerCase() : f.full, f); } // One file, however its drive was written
   return [...out.values()].map((f) => ({ file: f.rel, name: basename(f.rel), at: Math.round(statSync(f.full).mtimeMs), kind: /\.html?$/i.test(f.rel) ? 'page' : /\.pdf$/i.test(f.rel) ? 'pdf' : /\.md$/i.test(f.rel) ? 'text' : 'picture' })).sort((a, b) => b.at - a.at).slice(0, MOST);
 }
 

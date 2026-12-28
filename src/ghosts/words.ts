@@ -29,6 +29,9 @@ export function bits(text: string): Bit[] {
 /** Where the links of a message go, outside its code. */
 export const links = (text: string): string[] => blocks(text).flatMap((b) => { const of = (s: string): string[] => bits(s).flatMap((x) => (x.is === 'link' ? [x.to] : x.is === 'b' ? of(x.text) : [])); return b.is === 'code' ? [] : b.is === 'list' ? b.rows.flatMap((r) => of(r.text)) : b.is === 'table' ? b.rows.flat().flatMap(of) : of(b.text); });
 
+/** The files a message names as code: `mockups/a.html`. */
+export const codes = (text: string): string[] => blocks(text).flatMap((b) => { const of = (s: string): string[] => bits(s).flatMap((x) => (x.is === 'code' ? [x.text] : x.is === 'b' ? of(x.text) : [])); return b.is === 'code' ? [] : b.is === 'list' ? b.rows.flatMap((r) => of(r.text)) : b.is === 'table' ? b.rows.flat().flatMap(of) : of(b.text); });
+
 /** What a click on a path does; nothing for a path that is not something to look at. `link`: it was written as a link, not as code. */
 export type Opens = (path: string, link: boolean) => (() => void) | undefined;
 /** A web address opens in a window of its own. Its title is where it really goes. */

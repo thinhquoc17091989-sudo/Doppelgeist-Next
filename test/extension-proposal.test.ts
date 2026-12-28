@@ -12,10 +12,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { get as httpGet, type IncomingMessage } from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { startDoppel } from '../bin/serve.mjs';
+// @ts-expect-error plain JavaScript without types
+import { markPage } from '../bin/page-open.mjs';
 
 const PROPOSAL = (n: number) => [
   '# habit-tracker', '', '```mermaid', 'flowchart TD',
@@ -31,6 +34,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'doppel-prop-'));
   mkdirSync(join(root, 'architecture'));
   writeFileSync(join(root, 'proposals.md'), '# Nothing proposed\n');
+  process.env['DOPPEL_PAGE_MARK'] = join(root, 'page-open'); // Its own: one test's open window is not the next one's
 });
 afterEach(async () => {
   await server?.close();
@@ -105,6 +109,40 @@ describe('a proposal arriving', () => {
     expect(raised).toEqual([{ file: 'proposals.md', pages: 1 }]);
     expect(opened, 'no second page').toHaveLength(0);
     (stream as IncomingMessage | null)?.destroy();
+  });
+
+  it('opens no second window while a page of Doppelgeist is open: that one is told, and shows the drawing', async () => {
+    const opened: string[] = [], raised: string[] = [];
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5443, autoOpen: true, onNeedsPage: (url: string) => opened.push(url), onProposal: (_url: string, file: string) => raised.push(file) });
+    let stream: IncomingMessage | null = null, heard = '';
+    await new Promise<void>((resolve) => httpGet(`${server!.url}api/events?shell`, (res) => { stream = res; res.on('data', (d) => { heard += String(d); }); resolve(); }));
+    writeFileSync(join(root, 'proposals.md'), PROPOSAL(3));
+    expect(await waitFor(() => raised.length > 0 && heard.includes('proposals-changed')), 'the open page was told, and brought forward').toBe(true);
+    expect(heard).toContain('"waiting":true');
+    expect(opened).toHaveLength(0);
+    (stream as IncomingMessage | null)?.destroy();
+
+    // Another VS Code window gets a proposal for its own project, while that page is open
+    const other = mkdtempSync(join(tmpdir(), 'doppel-prop-other-'));
+    mkdirSync(join(other, 'architecture'));
+    writeFileSync(join(other, 'proposals.md'), '# Nothing proposed\n');
+    const second = await startDoppel({ root: other, packageDir: process.cwd(), port: 5446, autoOpen: true, onNeedsPage: (url: string) => opened.push(url) });
+    try {
+      writeFileSync(join(other, 'proposals.md'), PROPOSAL(3));
+      await new Promise((r) => setTimeout(r, 1200));
+      expect(opened, 'the page that is open shows it').toHaveLength(0);
+    } finally { await second.close(); rmSync(other, { recursive: true, force: true }); }
+  });
+
+  it('starts no server and opens nothing from a hook while a window of Doppelgeist is open', () => {
+    markPage();
+    const said = execFileSync(process.execPath, [join(process.cwd(), 'bin', 'open-review.mjs')], { cwd: root, env: { ...process.env, DOPPEL_PORT: '5448' }, encoding: 'utf8' });
+    expect(said).toContain('A Doppelgeist window is open');
+  });
+
+  it('lets the Doppelgeist page that asked for it hold another project’s page in a frame', async () => {
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5449, autoOpen: false, part: true, framedBy: ['http://127.0.0.1:5173'] });
+    expect((await fetch(`${server!.url}api/state`)).headers.get('content-security-policy')).toBe("frame-ancestors 'self' vscode-webview: vscode-file: http://127.0.0.1:5173");
   });
 
   it('respects a host that asked for no automatic opening', async () => {

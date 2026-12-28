@@ -2,7 +2,7 @@
 import { portrait, type State } from './sprite';
 
 export type Session = { id: string; title: string; live: boolean; chat?: boolean; app?: string; since: number; state: State; asked: string; steps: string[]; said: string; question: { text: string; options: string[] } | null; /** It stopped in the middle, for an answer. */ asks?: boolean; thinks?: boolean; last?: number; model?: string; effort?: string };
-export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[]; project?: { arch: Arch; drawing: boolean; next: number; ideas: number; check: number; reqs?: { n: number; need: number } } };
+export type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; here: boolean; sessions: Session[]; project?: { arch: Arch; /** A proposal with a drawing waits. */ waits?: boolean; drawing: boolean; next: number; ideas: number; check: number; reqs?: { n: number; need: number } } };
 /** Whether a project has an architecture: approved, waiting to be looked at, or none. */
 export type Arch = 'on' | 'check' | 'no';
 export type Answer = { ok: boolean; hint?: string; tools?: Tool[]; looks?: string[]; id?: string; files?: string[]; text?: string; key?: string; name?: string; gold?: number; xp?: number; where?: string };
@@ -19,6 +19,10 @@ export const line = (s: Session): string => (s.state === 'needs' || s.state === 
 export const doing = (s: Session): string => s.state === 'needs' ? (s.question ? 'Has a question' : 'Finished, waiting for you') : s.state === 'rest' ? (s.live ? 'Resting' : 'Closed') : s.thinks ? 'Thinking' : DOES[s.state];
 
 export const runs = (st: State): boolean => st !== 'needs' && st !== 'rest';
+/** The maps asked for from this window, each with the session that draws it: the window shows each when it is drawn. */
+const MAPPING = 'doppelgeist.mapping';
+export function mapsAsked(): [string, string][] { try { const l: unknown = JSON.parse(sessionStorage.getItem(MAPPING) ?? '[]'); return Array.isArray(l) ? l.filter((x): x is [string, string] => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string') : []; } catch { return []; } }
+export function awaitMap(key: string, id: string): void { const rest = mapsAsked().filter(([k]) => k !== key); sessionStorage.setItem(MAPPING, JSON.stringify(id ? [...rest, [key, id]] : rest)); }
 /** The most active first: what runs, what needs you, what is open, and then the latest. */
 export const active = (l: Session[]): Session[] => { const rank = (s: Session): number => (runs(s.state) ? 0 : s.state === 'needs' ? 1 : s.live ? 2 : 3); return [...l].sort((a, b) => rank(a) - rank(b) || b.since - a.since); };
 /** A small ghost. One that runs uses its tool and hops along a moving road; every other one stands still. */
