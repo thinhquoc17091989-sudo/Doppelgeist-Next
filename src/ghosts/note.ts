@@ -19,7 +19,7 @@ export const tabbed = (table: HTMLTableElement): string => [...table.rows].map((
 function data(img: HTMLImageElement): string { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d')!.drawImage(img, 0, 0); return c.width ? c.toDataURL('image/png') : ''; }
 const file = async (img: HTMLImageElement): Promise<File> => { const b = await (await fetch(`${PICTURES}${img.dataset.p}`)).blob(); return new File([b], img.dataset.p!, { type: b.type }); };
 
-export type Panel = { root: HTMLElement; open: (id: string, name: string, key: string) => void; close: () => void; put: (title: string, html: string) => void; copyTable: (table: HTMLTableElement) => void };
+export type Panel = { root: HTMLElement; open: (id: string, name: string, key: string) => void; close: () => void; put: (title: string, html: string) => void; /** A picture, kept with the notes and put in one of them. */ picture: (title: string, image: Blob) => void; copyTable: (table: HTMLTableElement) => void };
 
 export function notePanel(write: (id: string, text: string) => void, say: (text: string) => void, attach: (id: string, files: File[]) => void): Panel {
   let id = '', tool = '', scope = '', notes: Note[] = [], last: HTMLElement | null = null, loading = 0, ready = false;
@@ -203,8 +203,9 @@ export function notePanel(write: (id: string, text: string) => void, say: (text:
   });
   list.addEventListener('scroll', hideTools);
 
-  return {
+  const panel: Panel = {
     root,
+    picture: (title, image) => { void (async () => { try { const a = await ask(here(), { op: 'picture', picture: await shrink(image) }); if (a.ok && a.name) panel.put(title, picture(a.name, true)); else say(a.hint ?? 'That picture could not be kept.'); } catch { say('That picture could not be kept.'); } })(); },
     open: (session, name, key) => {
       const fresh = session.startsWith('new:'), value = !fresh && localStorage.getItem(OF) === 'session' ? 'session' : 'tool';
       if (id === session && tool === key && scope) return;
@@ -218,4 +219,5 @@ export function notePanel(write: (id: string, text: string) => void, say: (text:
     put: (title, html) => { const body = target(); if (!body) return; body.insertAdjacentHTML('beforeend', clean(`${title ? `<h3>${title}</h3>` : ''}${html}<p><br></p>`)); const n = notes.find((x) => x.id === body.closest<HTMLElement>('[data-note]')?.dataset.note); if (n) changed(n, body); body.lastElementChild?.scrollIntoView({ block: 'nearest' }); say(`Put in “${n?.title || 'Untitled'}”.`); },
     copyTable,
   };
+  return panel;
 }

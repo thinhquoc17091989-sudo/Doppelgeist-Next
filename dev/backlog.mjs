@@ -31,7 +31,7 @@ function write(item, dir) { mkdirSync(dir, { recursive: true }); const f = join(
 export function readItem(id, dir = DIR()) {
   if (!ID.test(String(id))) return null;
   try { const o = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8')); if (typeof o.folder !== 'string' || !o.folder) return null;
-    return { ...empty(), ...fieldsOf(o), id, folder: o.folder, key: keyOf(o.folder), lane: LANES.includes(o.lane) ? o.lane : 'idea', order: Number(o.order) || 0, at: Number(o.at) || 0, finished: Number(o.finished) || 0, fresh: o.fresh === true, arch: o.arch === true, chat: line(o.chat, 64), chat_title: line(o.chat_title, 160), sessions: (Array.isArray(o.sessions) ? o.sessions : []).filter((s) => /^[\w-]{1,64}$/.test(s?.id)).map((s) => ({ id: s.id, at: Number(s.at) || 0 })), pictures: (Array.isArray(o.pictures) ? o.pictures : []).filter((p) => PICTURE.test(p)) };
+    return { ...empty(), ...fieldsOf(o), id, folder: o.folder, key: keyOf(o.folder), lane: LANES.includes(o.lane) ? o.lane : 'idea', order: Number(o.order) || 0, at: Number(o.at) || 0, finished: Number(o.finished) || 0, fresh: o.fresh === true, arch: o.arch === true, chat: line(o.chat, 64), chat_title: line(o.chat_title, 160), sessions: (Array.isArray(o.sessions) ? o.sessions : []).filter((s) => /^[\w-]{1,64}$/.test(s?.id)).map((s) => ({ id: s.id, at: Number(s.at) || 0, ...(s.paste === true ? { paste: true } : {}) })), pictures: (Array.isArray(o.pictures) ? o.pictures : []).filter((p) => PICTURE.test(p)) };
   } catch { return null; } // Gone, or edited by hand into something else
 }
 /** Every item, in the order the board shows them. */
@@ -52,8 +52,10 @@ export function moveItem(id, lane, { before = '', folder = '', dir = DIR(), now 
 }
 export function keepItem(id, dir = DIR()) { const i = readItem(id, dir); return i && write({ ...i, fresh: false }, dir); }
 /** Remembers the session an item was given to. */
-export function handOver(id, session, { dir = DIR(), now = Date.now() } = {}) { const i = readItem(id, dir); return i && write({ ...i, lane: 'run', fresh: false, finished: 0, sessions: [...i.sessions.filter((s) => s.id !== session), { id: session, at: now }].slice(-20) }, dir); }
+export function handOver(id, session, { dir = DIR(), now = Date.now(), paste = false } = {}) { const i = readItem(id, dir); return i && write({ ...i, lane: 'run', fresh: false, finished: 0, sessions: [...i.sessions.filter((s) => s.id !== session), { id: session, at: now, ...(paste ? { paste: true } : {}) }].slice(-20) }, dir); }
 export function removeItem(id, dir = DIR()) { const i = readItem(id, dir); if (!i) return false; rmSync(join(dir, `${id}.json`), { force: true }); for (const p of i.pictures) rmSync(join(dir, 'pictures', p), { force: true }); return true; }
+/** Where a picture of an item lies, for a message that is pasted by hand. */
+export const picturePath = (name, dir = DIR()) => join(dir, 'pictures', name);
 /** A picture of an item, as it was added. */
 export function pictureOf(name, dir = DIR()) { const m = PICTURE.exec(name), f = join(dir, 'pictures', name); return m && existsSync(f) ? { type: `image/${m[1]}`, body: readFileSync(f) } : null; }
 

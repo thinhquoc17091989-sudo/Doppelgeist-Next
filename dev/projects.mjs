@@ -36,9 +36,9 @@ export async function prepare(folder, { kiro = false, claude = false } = {}) {
 
 const open = new Map();
 /** The address of a project's own page. It is served from here until Doppelgeist stops; `root` is the project this one already serves. */
-export async function projectUrl(folder, { root = '', port = 5190, start, framedBy } = {}) {
+export async function projectUrl(folder, { root = '', port = 5190, start, framedBy, openIde } = {}) {
   if (root && keyOf(root) === keyOf(folder)) return './'; if (!existsSync(folder)) throw new Error(`${folder} is gone.`); const k = keyOf(folder);
-  if (!open.has(k)) { const go = start ?? (await import('../bin/serve.mjs')).startDoppel; const s = go({ root: folder, packageDir: HERE, port, autoOpen: false, part: true, framedBy }); open.set(k, s); s.catch(() => open.delete(k)); }
+  if (!open.has(k)) { const go = start ?? (await import('../bin/serve.mjs')).startDoppel; const s = go({ root: folder, packageDir: HERE, port, autoOpen: false, part: true, framedBy, openIde }); open.set(k, s); s.catch(() => open.delete(k)); }
   return (await open.get(k)).url;
 }
 export async function closeProjects() { const l = [...open.values()]; open.clear(); await Promise.allSettled(l.map(async (s) => (await s).close())); }

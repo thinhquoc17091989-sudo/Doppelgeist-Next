@@ -12,11 +12,14 @@ date as you build.
 - See which one is working and which one is waiting for you.
 - Continue a closed session, or start a new one in any project, right from this window.
 - When a task is finished, answer **Does it work?** with one click.
+- **Pin** an answer, a table or a file in a chat, and jump back to it from the 📌 list.
+- On full screen, keep your notes beside the chat, with tabs for the documents and diagrams it made.
 
 ![Sessions of three different projects side by side, each with its own message box](https://raw.githubusercontent.com/thinhquoc17091989-sudo/Doppelgeist-Next/v0.3.15/docs/images/marketplace/sessions.jpg)
 
 Sessions you start here run inside the one VS Code window DoppelGeist was opened from, so keep it
-open. A session already open in another VS Code window gets your message by copy and paste.
+open. For a session already open in another VS Code window, you choose: close it there and send from
+here, or copy your message and paste it there.
 
 ## ⚔️ Game mode: your real work fights the monsters
 
@@ -47,7 +50,7 @@ open. A session already open in another VS Code window gets your message by copy
 
 | | |
 | --- | --- |
-| **Backlog** | One board for ideas and bugs across all your projects. Start a session on an item with one press. |
+| **Backlog** | One board for ideas and bugs across all your projects. Start a session on an item with one press, or right-click it to send it to a session you already have. |
 | **Requirements** | What each project must do, with its checks, for you to agree to. |
 | **Publish** | Send the approved architecture to Confluence. |
 

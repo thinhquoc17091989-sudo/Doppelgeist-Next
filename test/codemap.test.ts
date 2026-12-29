@@ -156,6 +156,31 @@ describe('the snapshot, on disk', () => {
   });
 });
 
+describe('opening a file of a page no editor runs', () => {
+  it('starts the IDE on the project at that file, and only says so when it did', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doppel-ide-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src', 'fee.py'), 'def late_fee():\n    return 2\n');
+    const started: Array<[string, string, number | undefined]> = [];
+    let found = true;
+    const server = await startDoppel({ root, packageDir: process.cwd(), port: 5515, autoOpen: false, clis: null,
+      openIde: async (folder: string, file: string, line?: number) => { started.push([folder, file, line]); return found; } });
+    const post = async (route: string, body: object) => (await fetch(`${server.url}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    try {
+      expect(await post('api/open-file', { path: 'src/fee.py' })).toMatchObject({ ok: true, opening: true });
+      expect(await post('api/open-symbol', { symbol: 'late_fee', patterns: ['src/'] })).toMatchObject({ ok: true, opening: true, path: 'src/fee.py', line: 1 });
+      expect(started).toEqual([[root, join(root, 'src', 'fee.py'), undefined], [root, join(root, 'src', 'fee.py'), 1]]);
+      expect(await post('api/open-file', { path: '../outside.txt' })).toMatchObject({ ok: false });
+      expect(started).toHaveLength(2);
+      found = false; // No IDE on this computer: the path is given back, to be copied
+      expect(await post('api/open-file', { path: 'src/fee.py' })).toMatchObject({ ok: false, path: 'src/fee.py' });
+    } finally {
+      await server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('a mapped block the architecture changed', () => {
   let root: string;
   beforeEach(() => {

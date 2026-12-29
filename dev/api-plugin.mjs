@@ -256,7 +256,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   // Tests only: publish without a child process, and twg as a function (publish/job.mjs, publish/confluence.mjs).
   publishLaunch = null, publishRunner = null,
   // Another project's page (dev/projects.mjs): the addresses of the Doppelgeist page that may hold it in a frame.
-  framedBy = [] } = {}) {
+  framedBy = [],
+  // Where no editor runs this server: starts the IDE on the project (dev/ghosts.mjs, openInIde).
+  openIde = null } = {}) {
+  const startIde = async (file, line) => { try { return !!(await openIde?.(root, file, line)); } catch { return false; } };
   // Looking takes PowerShell a few seconds; a page asking again within a few seconds gets the
   // same answer, from one look.
   let clisSeen = { at: 0, list: Promise.resolve([]) };
@@ -1558,7 +1561,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               return sendJson(res, 200, { ok: false, hint: `${rel || 'that file'} is not in this project` });
             }
             const line = Number.isInteger(body.line) && body.line > 0 ? body.line : undefined;
-            if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `Open it in your editor: ${rel}${line ? `:${line}` : ''}`, path: rel });
+            if (!onOpenFile) {
+              if (await startIde(statSync(abs).isDirectory() ? '' : abs, line)) return sendJson(res, 200, { ok: true, opening: true, path: rel, ...(line ? { line } : {}) });
+              return sendJson(res, 200, { ok: false, hint: `Open it in your editor: ${rel}${line ? `:${line}` : ''}`, path: rel });
+            }
             try {
               await onOpenFile(abs, { folder: statSync(abs).isDirectory(), ...(line ? { line } : {}) });
               return sendJson(res, 200, { ok: true, path: rel, ...(line ? { line } : {}) });
@@ -1583,7 +1589,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               ?? (body.phrase ? findPhrase(String(body.phrase), files, patterns)
               : findDefinition(symbol, files, patterns, !!body.part) ?? (body.part ? findPhrase(symbol, files, patterns) : null));
             if (!hit) return sendJson(res, 200, { ok: false, hint: `${body.phrase ? 'That step' : symbol || 'That'} is not found in the code` });
-            if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `It is at ${hit.path}:${hit.line}`, ...hit });
+            if (!onOpenFile) return sendJson(res, 200, await startIde(join(root, hit.path), hit.line) ? { ok: true, opening: true, ...hit } : { ok: false, hint: `It is at ${hit.path}:${hit.line}`, ...hit });
             try {
               await onOpenFile(join(root, hit.path), { folder: false, line: hit.line });
               return sendJson(res, 200, { ok: true, ...hit });

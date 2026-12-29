@@ -1,0 +1,245 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Doppelgeist: a document or a diagram beside the chat, and your notes one click away</title>
+<style>
+:root{--bg:#dfecd6;--panel:#eaf3e6;--bar:#f4f8ec;--card:#fff;--line:#cfdec6;--rim:#b3c9a6;--text:#2a2240;--muted:#6a6380;--hot:#a33c06;--ask:#fff0dc;--ask-rim:#f0bd8a;--main:#2a2240;--soft:#dfecd6;--new:#f26a1b;--good:#2f6b3a;--goodbg:#dff2dd;--dia:#7a4bd6}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;background:var(--card);border:1px solid var(--rim);border-radius:8px;padding:5px 11px;white-space:nowrap}
+button:hover{border-color:var(--text)}button.main{background:var(--main);border-color:var(--main);color:#fff}button.flat{background:none;border-color:transparent;padding:4px 8px}button.flat:hover{background:var(--soft)}
+.pick{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 14px;background:var(--main);color:#fff}
+.pick button{background:none;color:#fff;border-color:#ffffff55}.pick button[aria-pressed=true]{background:#ff9a4d;border-color:#ff9a4d;color:#1b1c20;font-weight:600}.pick span{flex:1 1 320px;opacity:.88;font-size:13px}
+.app{flex:1;min-height:0;display:flex}
+nav{width:46px;flex:none;background:var(--bar);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:16px;color:var(--muted)}
+nav i{width:20px;height:16px;border:2px solid currentColor;border-radius:4px}
+.full{flex:1;min-width:0;display:flex;flex-direction:column;padding:10px;gap:8px}
+.head{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px 14px}
+.head .name{flex:1;min-width:0}.head b{display:block;font-size:15px}.head small{color:var(--hot)}
+.ghost{width:30px;height:32px;flex:none;border-radius:15px 15px 4px 4px;background:#f6a45c;position:relative}
+.ghost::before{content:"";position:absolute;left:7px;top:11px;width:5px;height:7px;border-radius:3px;background:var(--main);box-shadow:11px 0 0 var(--main)}
+.halves{flex:1;min-height:0;display:flex;position:relative}
+.side{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#chat{width:40%;flex:none}#beside{flex:1}
+.grip{width:10px;flex:none;display:grid;place-items:center;cursor:col-resize}.grip::after{content:"";width:4px;height:44px;border-radius:2px;background:var(--rim)}
+.feed{flex:1;overflow:auto;padding:14px 16px}.you{width:fit-content;max-width:85%;margin:0 0 12px auto;padding:8px 13px;border-radius:14px 14px 4px 14px;background:var(--main);color:#fff}
+.feed p{margin:0 0 10px}
+.made{display:flex;gap:10px;align-items:center;width:100%;text-align:left;white-space:normal;margin:0 0 14px;padding:9px 12px;border-radius:10px}
+.made .pic{width:30px;height:34px;flex:none;border:1.5px solid var(--rim);border-radius:5px;display:grid;place-items:center;font-size:15px;background:var(--bar)}
+.made span{flex:1;min-width:0}.made small{display:block;color:var(--muted)}.made em{font-style:normal;color:var(--muted);font-size:12px}.made.on{border-color:var(--new);box-shadow:0 0 0 2px #f26a1b33}
+.compose{border-top:1px solid var(--line);padding:10px 14px}.compose textarea{width:100%;font:inherit;color:inherit;padding:8px 10px;border:1px solid var(--rim);border-radius:8px;resize:none}
+.row{display:flex;gap:6px;margin-top:8px}
+.tabs{display:flex;align-items:flex-end;gap:3px;padding:7px 8px 0;background:var(--bar);border-bottom:1px solid var(--line);overflow:auto hidden;flex:none}
+.tab{display:flex;gap:7px;align-items:center;border:1px solid transparent;border-bottom:0;border-radius:9px 9px 0 0;background:none;padding:6px 12px;color:var(--muted)}
+.tab[aria-selected=true]{background:var(--card);border-color:var(--line);color:var(--text);font-weight:600;margin-bottom:-1px;padding-bottom:7px}
+.tab .x{opacity:.45;font-weight:400}.tab .x:hover{opacity:1}.tab .dot{width:8px;height:8px;border-radius:4px;background:var(--new)}
+.tabs .end{margin-left:auto;align-self:center;font-size:12px;color:var(--muted);padding:0 4px 4px}
+kbd{font:11px/1.6 ui-monospace,Consolas,monospace;border:1px solid var(--rim);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--card);color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--card);font-size:13px}
+.bar .end{margin-left:auto;display:flex;gap:6px;align-items:center}.bar .muted{color:var(--muted)}
+.chip{font-size:12px;border-radius:20px;padding:2px 10px;background:var(--goodbg);color:var(--good);border:1px solid #b5dcae}
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card)}
+.paper{flex:1;overflow:auto;padding:18px 28px;outline:none}.paper h2{margin:0 0 8px;font-size:20px}.paper h3{margin:18px 0 6px;font-size:15px}.paper p{margin:0 0 8px}.paper ul{padding-left:22px;margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:6px 0}td,th{border:1px solid var(--rim);padding:5px 9px;text-align:left}th{background:var(--soft);font-weight:600}
+.check{list-style:none;padding-left:2px!important}.check li::before{content:"☐";margin-right:9px}
+.canvas{flex:1;min-height:0;overflow:auto;background:#fbfaf6 radial-gradient(#d9d5c9 1px,transparent 1px) 0 0/18px 18px;display:grid;place-items:center;padding:10px}
+.canvas svg{width:100%;max-width:640px;height:auto;max-height:100%}
+svg .box{fill:#fff;stroke:var(--dia);stroke-width:1.6}svg .store{fill:#eef6ff}svg .out{stroke-dasharray:4 4;fill:#f6f5f2}svg .ui{fill:#fffaf0}
+svg text{font:600 13px Inter,"Segoe UI",sans-serif;fill:var(--text);text-anchor:middle}svg .lab{font-weight:400;font-size:11px;fill:var(--muted);paint-order:stroke;stroke:#fbfaf6;stroke-width:5px}
+svg .ln{fill:none;stroke:var(--dia);stroke-width:1.5;marker-end:url(#tip)}
+.foot{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:7px 10px;border-top:1px solid var(--line);font-size:13px}
+.foot .end{margin-left:auto;display:flex;gap:6px}
+pre{margin:0;flex:1;overflow:auto;padding:14px 18px;font:12.5px/1.6 ui-monospace,Consolas,monospace;background:var(--card)}
+.block{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:9px}
+.block .top{display:flex;gap:6px;font-size:12px;color:var(--muted)}.block .top b{flex:1}.block .body{outline:none;margin-top:2px}.block .body p{margin:2px 0}
+.block.fresh{border-color:var(--new);background:var(--ask)}.block img,.mini{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+.stack{flex:1;overflow:auto;padding:12px 14px;background:var(--panel)}
+/* B: notes wait as a strip at the edge, and slide over */
+.edge{width:30px;flex:none;margin-left:8px;writing-mode:vertical-rl;border-radius:10px;background:var(--bar);font-weight:600;padding:10px 4px}
+.drawer{position:absolute;top:0;bottom:0;right:38px;width:min(430px,70%);box-shadow:-18px 0 40px #2a224033;z-index:4;transition:transform .18s,opacity .18s}
+.drawer.shut{transform:translateX(30px);opacity:0;pointer-events:none}
+/* C: notes stay below, one line until you use them */
+.under{border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+.under .lip{display:flex;gap:8px;align-items:center;padding:5px 12px;background:var(--bar);border:0;border-radius:0;text-align:left;font-weight:600}
+.under.open{flex:0 0 42%}.under.open .stack{flex:1}
+.float{position:fixed;display:flex;gap:4px;padding:4px;background:var(--main);border-radius:9px;box-shadow:0 8px 24px #0003;z-index:8}.float button{background:none;border-color:transparent;color:#fff;font-size:12px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--main);color:#fff;padding:8px 14px;border-radius:9px;z-index:9;max-width:90vw}
+@media(max-width:900px){.halves{flex-direction:column}#chat{width:auto;flex:1}.grip{display:none}}
+</style>
+
+<div class="pick">
+  <button data-way="a">A. Tabs (suggested)</button>
+  <button data-way="b">B. Notes slide over</button>
+  <button data-way="c">C. Notes below</button>
+  <span id="about"></span>
+</div>
+
+<div class="app">
+  <nav><i></i><i></i><i></i><i></i><i></i></nav>
+  <div class="full">
+    <div class="head"><span class="ghost"></span><span class="name"><b>Late return fee</b><small>Bike Share · Finished, waiting for you</small></span>
+      <button>Change</button><button>⤡ Exit full screen</button><button>Close</button></div>
+    <div class="halves" id="halves">
+      <section class="side" id="chat">
+        <div class="feed" id="feed">
+          <div class="you">Write down how the late fee works</div>
+          <p>I wrote the rules in one file. The two places that counted the fee are now one.</p>
+          <button class="made" data-open="doc"><span class="pic">📄</span><span><b>fee-rules.md</b><small>docs/fee-rules.md · 1 page</small></span><em>Show beside ▸</em></button>
+          <div class="you">Draw me how a return is charged</div>
+          <p>Here is the flow from returning a bike to the bill.</p>
+          <button class="made" data-open="dia"><span class="pic">⧉</span><span><b>Diagram: a return, up to the bill</b><small>Mermaid · 6 boxes</small></span><em>Show beside ▸</em></button>
+        </div>
+        <div class="compose"><textarea id="ask" rows="2" placeholder="Message Claude…"></textarea><div class="row"><button class="main">Send</button><button>To backlog</button></div></div>
+      </section>
+      <div class="grip" id="grip"></div>
+      <section class="side" id="beside"></section>
+    </div>
+  </div>
+</div>
+
+<template id="doc">
+  <div class="bar"><span class="muted">docs/fee-rules.md</span><span class="chip">Changed by Claude just now</span><span class="end"><button class="flat" data-do="vs">Open in VS Code ↗</button></span></div>
+  <div class="paper" id="paper">
+    <h2>Late return fee</h2>
+    <p>A ride that ends after its booked time pays a fee. Select any text here to put it in your notes.</p>
+    <h3>Grace time</h3>
+    <p>Up to <b>10 minutes</b> late costs nothing extra.</p>
+    <h3>After that</h3>
+    <table><tr><th>Late by</th><th>Fee</th></tr><tr><td>11 to 30 minutes</td><td>2.00</td></tr><tr><td>31 to 60 minutes</td><td>5.00</td></tr><tr><td>More than 1 hour</td><td>5.00, plus 3.00 each further hour</td></tr></table>
+    <h3>Still open</h3>
+    <ul class="check"><li>Is the fee dropped when the station was full?</li><li>Do monthly members pay it too?</li></ul>
+  </div>
+</template>
+
+<template id="dia">
+  <div class="bar"><b>A return, up to the bill</b><span class="chip">✓ Layout checked</span>
+    <span class="end"><button class="flat" data-do="before">As written</button><button class="flat" data-do="code">Code</button><button data-do="pic">Add to note</button></span></div>
+  <div class="canvas" id="canvas"></div>
+  <div class="foot" id="foot"></div>
+</template>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const ABOUT = {
+  a: 'The right half has tabs. Notes is always the first one. Ctrl + ` jumps between Notes and what you were reading.',
+  b: 'The document or diagram keeps the whole half. Notes wait at the edge and slide over it (Ctrl + `).',
+  c: 'Notes stay under the document, as one line until you use them. Both can be seen at once, each with less room.',
+};
+let way = 'a', tab = 'notes', last = 'doc', open = [], drawer = false, before = false, code = false, fresh = '', dot = '';
+const NAMES = { doc: '📄 fee-rules.md', dia: '⧉ A return' };
+const blocks = [{ title: 'Ask Sam on Friday', html: '<p>Keep 10 minutes free. Members too?</p>' }];
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
+function toast(t) { document.querySelector('.toast')?.remove(); const e = el('div', 'toast', t); document.body.append(e); setTimeout(() => e.remove(), 2600); }
+
+/* The diagram. "As written" is the order the text names the boxes in; "tidied" is what the layout engine makes of it. */
+const BOXES = {
+  tidy: { rider: [120, 50], lock: [120, 160], ride: [320, 160], fee: [320, 280], price: [520, 280], bill: [320, 390] },
+  raw: { rider: [520, 390], lock: [120, 50], ride: [520, 160], fee: [120, 280], price: [320, 50], bill: [320, 390] },
+};
+const KIND = { rider: ['ui', 'Rider'], lock: ['', 'Bike lock'], ride: ['', 'Ride service'], fee: ['', 'Late fee'], price: ['store', 'Price list'], bill: ['out', 'Billing'] };
+const LINKS = [['rider', 'lock', 'returns'], ['lock', 'ride', 'locked'], ['ride', 'fee', 'minutes late'], ['fee', 'price', 'reads'], ['fee', 'bill', 'fee'], ['bill', 'rider', 'receipt']];
+function drawing(at) {
+  const W = 130, H = 44;
+  const edge = (a, b) => { const [x1, y1] = at[a], [x2, y2] = at[b], dx = x2 - x1, dy = y2 - y1, k = Math.min((W / 2) / Math.abs(dx || 1e-6), (H / 2) / Math.abs(dy || 1e-6)); return [x1 + dx * k, y1 + dy * k, x2 - dx * k, y2 - dy * k]; };
+  const lines = LINKS.map(([a, b, label]) => {
+    if (a === 'bill' && at === BOXES.tidy) return `<path class="ln" d="M255 390 H36 V50 H55"/><text class="lab" x="150" y="381">receipt</text>`;
+    const [x1, y1, x2, y2] = edge(a, b); return `<path class="ln" d="M${x1} ${y1} L${x2} ${y2}"/><text class="lab" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 4}">${label}</text>`;
+  }).join('');
+  const boxes = Object.entries(at).map(([id, [x, y]]) => `<rect class="box ${KIND[id][0]}" x="${x - W / 2}" y="${y - H / 2}" width="${W}" height="${H}" rx="9"/><text x="${x}" y="${y + 5}">${KIND[id][1]}</text>`).join('');
+  return `<svg viewBox="0 0 640 440" xmlns="http://www.w3.org/2000/svg"><defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7a4bd6"/></marker></defs>${lines}${boxes}</svg>`;
+}
+const SOURCE = `flowchart TD
+  Price[(Price list)]
+  Lock[Bike lock]
+  Ride[Ride service]
+  Fee[Late fee]
+  Bill[[Billing]]
+  Rider[/Rider/]
+  Rider -->|returns| Lock
+  Lock -->|locked| Ride
+  Ride -->|minutes late| Fee
+  Fee -->|reads| Price
+  Fee -->|fee| Bill
+  Bill -->|receipt| Rider`;
+
+function viewOf(kind) {
+  const pane = el('div', 'pane'); pane.append(document.getElementById(kind).content.cloneNode(true));
+  if (kind === 'dia') {
+    const canvas = pane.querySelector('#canvas'), foot = pane.querySelector('#foot'), chip = pane.querySelector('.chip');
+    if (code) canvas.replaceWith(el('pre', '', SOURCE.replace(/</g, '&lt;'))); else canvas.innerHTML = drawing(before ? BOXES.raw : BOXES.tidy);
+    pane.querySelector('[data-do=before]').textContent = before ? 'Tidied' : 'As written';
+    pane.querySelector('[data-do=code]').textContent = code ? 'Drawing' : 'Code';
+    chip.hidden = before;
+    foot.innerHTML = before
+      ? '<span>As the text came: <b>3 crossing lines</b>, and boxes in no order you can follow.</span>'
+      : '<span><b>No crossing lines</b> (3 before) · no box in the way · 6 boxes, small enough to read</span><span class="end"><button data-do="change">Ask to change it</button></span>';
+  }
+  return pane;
+}
+function notes() {
+  const s = el('div', 'stack');
+  blocks.forEach((b, i) => { const d = el('div', 'block' + (fresh === String(i) ? ' fresh' : ''), `<div class="top"><b>${b.title}</b><button class="flat">← To chat</button></div><div class="body" contenteditable="true">${b.html}</div>`); d.querySelector('.body').oninput = (e) => { b.html = e.target.innerHTML; }; s.append(d); });
+  const add = el('button', '', '+ Note'); add.onclick = () => { blocks.push({ title: 'New note', html: '<p></p>' }); draw(); }; s.append(add);
+  return s;
+}
+function show(kind) {
+  if (!open.includes(kind)) open.push(kind);
+  last = kind; tab = kind; drawer = false; if (dot === kind) dot = ''; draw();
+}
+function toNotes() { if (way === 'a') tab = 'notes'; else drawer = !drawer; draw(); }
+function flip() { if (way === 'a') { tab = tab === 'notes' ? (open.includes(last) ? last : open[0] || 'notes') : 'notes'; draw(); } else toNotes(); }
+
+function draw() {
+  document.querySelector('.float')?.remove();
+  document.querySelectorAll('[data-way]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.way === way));
+  $('#about').textContent = ABOUT[way];
+  document.querySelectorAll('.made').forEach((m) => m.classList.toggle('on', m.dataset.open === (way === 'a' ? tab : last) && open.includes(m.dataset.open)));
+  const side = $('#beside'), halves = $('#halves'); side.replaceChildren(); halves.querySelectorAll('.edge,.drawer').forEach((e) => e.remove());
+  const reading = open.includes(last) ? last : open[0];
+  if (way === 'a') {
+    if (tab !== 'notes' && !open.includes(tab)) tab = 'notes';
+    const tabs = el('div', 'tabs');
+    for (const k of ['notes', ...open]) {
+      const t = el('button', 'tab', `${k === 'notes' ? '✎ Notes' : NAMES[k]}${dot === k ? '<span class="dot"></span>' : ''}${k === 'notes' ? '' : '<span class="x" title="Close">✕</span>'}`);
+      t.setAttribute('aria-selected', k === tab);
+      t.onclick = (e) => { if (e.target.classList.contains('x')) { open = open.filter((x) => x !== k); if (tab === k) tab = 'notes'; draw(); return; } tab = k; if (k !== 'notes') last = k; if (dot === k) dot = ''; draw(); };
+      tabs.append(t);
+    }
+    tabs.append(el('span', 'end', '<kbd>Ctrl</kbd> <kbd>`</kbd> Notes ⇄ reading'));
+    side.append(tabs, tab === 'notes' ? notes() : viewOf(tab));
+  } else {
+    side.append(reading ? viewOf(reading) : notes());
+    if (way === 'b' && reading) {
+      const edge = el('button', 'edge', `✎ Notes (${blocks.length})`); edge.onclick = toNotes; halves.append(edge);
+      const d = el('section', 'side drawer' + (drawer ? '' : ' shut')); d.append(notes()); halves.append(d);
+    }
+    if (way === 'c' && reading) {
+      const u = el('div', 'under' + (drawer ? ' open' : '')), lip = el('button', 'lip', `✎ Notes (${blocks.length}) <span style="margin-left:auto">${drawer ? '▾' : '▴'}</span>`);
+      lip.onclick = toNotes; u.append(lip); if (drawer) u.append(notes()); side.append(u);
+    }
+  }
+}
+function addNote(title, html) {
+  blocks.push({ title, html }); fresh = String(blocks.length - 1);
+  toast('Added to your notes. You stay where you are.'); if (way === 'a') dot = 'notes'; draw();
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.way) { way = b.dataset.way; drawer = false; draw(); }
+  else if (b.dataset.open) show(b.dataset.open);
+  else if (b.dataset.do === 'before') { before = !before; code = false; draw(); }
+  else if (b.dataset.do === 'code') { code = !code; draw(); }
+  else if (b.dataset.do === 'pic') addNote('A return, up to the bill', drawing(BOXES.tidy).replace('<svg ', '<svg class="mini" style="width:100%;height:auto" ') + '<p><small>Keeps the mermaid text: open it beside the chat again from here.</small></p>');
+  else if (b.dataset.do === 'change') { const a = $('#ask'); a.value = 'In the diagram “A return, up to the bill”: '; a.focus(); }
+  else if (b.dataset.do === 'vs') toast('It would open the file in VS Code.');
+});
+/* Select text in the document: one button takes it to the notes. */
+document.addEventListener('mouseup', (e) => {
+  if (e.target.closest('.float')) return; document.querySelector('.float')?.remove();
+  const sel = getSelection(), text = String(sel).trim(); if (!text || !sel.anchorNode?.parentElement?.closest('#paper')) return;
+  const r = sel.getRangeAt(0).getBoundingClientRect(), f = el('div', 'float'), b = el('button', '', 'Add to note');
+  b.onclick = () => { getSelection().removeAllRanges(); addNote('From fee-rules.md', `<p>${text.replace(/</g, '&lt;')}</p>`); };
+  f.append(b); f.style.left = `${r.left}px`; f.style.top = `${Math.max(4, r.top - 38)}px`; document.body.append(f);
+});
+document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); flip(); } });
+open = ['doc', 'dia']; last = 'dia'; tab = 'dia'; draw();
+</script>
+</html>

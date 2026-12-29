@@ -11,6 +11,12 @@ const SHOW = 'html?|png|jpe?g|webp|gif|svg|pdf|md', LOOKS = /mock|design|proto|w
 const LINK = new RegExp(`\\]\\(<?([^)<>\\n]+?\\.(?:${SHOW}))(?:[?#:][^)<>\\n]*)?>?\\)`, 'gi'), CODE = new RegExp(`\`([^\`\\n]+?\\.(?:${SHOW}))\``, 'gi'), INTO = new RegExp(`(?:>{1,2}|\\btee)\\s*["']?([^\\s"'|;&<>]+\\.(?:${SHOW}))(?=["'\\s;|&]|$)`, 'gi'), ANY = new RegExp(`\\.(?:${SHOW})\\b`, 'i'), SHOWN = new RegExp(`\\.(?:${SHOW})$`, 'i');
 const NAMED = new RegExp(`"([^"\\n]+\\.(?:${SHOW}))"|'([^'\\n]+\\.(?:${SHOW}))'|([^\\s"'\`|;&<>()=,]+\\.(?:${SHOW}))(?![\\w.])`, 'gi');
 const OPENS = /(?:^|[\n;&|"'(])\s*(?:start(?:\s+"[^"\n]*")?|start-process(?:\s+-filepath)?|invoke-item|ii|explorer(?:\.exe)?|open|xdg-open)\s+(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"'|;&<>]+))/gi;
+/**
+ * A page or a PDF that an answer points to is there to be looked at: by its folder, or by being asked for in the same
+ * sentence ("check `app.html`", "`app.html` in your browser"). A bare `index.html` alone is only talk of a file.
+ */
+const POINTED = /[\\/][^\\/]*\.(?:html?|pdf)$/i;
+const ASKED = /\b(?:open|check|see|view|look at|try|launch|run|load|double[- ]click)\b(?:(?![.!?]\s)[^`]){0,80}`([^`\n\\/]+?\.(?:html?|pdf))`/gi, INBROWSER = /`([^`\n\\/]+?\.(?:html?|pdf))`(?=(?:(?![.!?]\s)[^`\n]){0,40}\bin (?:your|a|the) browser\b)/gi;
 /** Whether a path says that its file is there to be looked at. */
 const looks = (p) => ANY.test(p) && (LOOKS.test(p) || (/\.md$/i.test(p) && PLANS.test(p))), SHELL = /^(Bash|PowerShell)$/;
 const each = (re, s) => [...String(s ?? '').matchAll(re)].map((m) => (m[1] ?? m[2] ?? m[3]).replace(/^\$\{?\w+\}?[\\/]/, '')); // $ROOT/docs/a.html is docs/a.html
@@ -21,7 +27,7 @@ const all = (re, s) => [...String(s ?? '').matchAll(re)].map((m) => m[1]);
 /** The paths one transcript row shows, as they are written there. */
 export function shownIn(r) {
   if (r?.type !== 'assistant' || r.isSidechain || !Array.isArray(r.message?.content)) return [];
-  return r.message.content.flatMap((x) => (x.type === 'text' ? [...all(LINK, x.text), ...all(CODE, x.text).filter(looks)]
+  return r.message.content.flatMap((x) => (x.type === 'text' ? [...all(LINK, x.text), ...all(CODE, x.text).filter((p) => POINTED.test(p) || looks(p)), ...all(ASKED, x.text), ...all(INBROWSER, x.text)]
     : x.type !== 'tool_use' ? [] : [...(x.name === 'Write' || x.name === 'Edit' ? [String(x.input?.file_path ?? '')] : SHELL.test(x.name) ? all(INTO, x.input?.command) : []).filter(looks), ...(SHELL.test(x.name) ? each(OPENS, x.input?.command).filter((p) => SHOWN.test(p)) : [])]));
 }
 /** A path inside the folder, with links followed; null when it is not a file there, or is a hidden one. */

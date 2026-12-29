@@ -6,13 +6,15 @@ import { openProject, setUp } from './setup';
 import { begin, SIZES, type Quest } from './hunt/quest';
 import { MONSTERS } from './hunt/rules';
 import { pageOfMode, rail } from './rail';
+import { choose, chosenFor, label } from './how';
 import { emptyStart } from './start';
 import { portrait, type State } from './sprite';
 import { words } from './words';
 
 type Kind = 'idea' | 'bug' | 'task'; type Lane = 'idea' | 'next' | 'run' | 'check' | 'done';
-type Item = { id: string; key: string; folder: string; title: string; kind: Kind; lane: Lane; at: number; finished: number; fresh: boolean; arch: boolean; want: string; why: string; happens: string; should: string; done_when: string; steps: string[]; tried: string[]; decided: string[]; rejected: { what: string; why: string }[]; open: string[]; files: string[]; quote: string; pictures: string[]; chat: string; chat_title: string; chat_known: boolean; sessions: { id: string; at: number; title: string }[]; missing: string; brief: string; asks?: boolean; since?: number; step?: string; said?: string; known?: boolean };
-type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; arch: Arch; busy: { id: string; title: string }[] };
+type Item = { id: string; key: string; folder: string; title: string; kind: Kind; lane: Lane; at: number; finished: number; fresh: boolean; arch: boolean; want: string; why: string; happens: string; should: string; done_when: string; steps: string[]; tried: string[]; decided: string[]; rejected: { what: string; why: string }[]; open: string[]; files: string[]; quote: string; pictures: string[]; chat: string; chat_title: string; chat_known: boolean; sessions: { id: string; at: number; title: string }[]; missing: string; brief: string; asks?: boolean; since?: number; step?: string; said?: string; known?: boolean; paste?: boolean };
+type To = { id: string; title: string; app: string; state: State; since: number; asks: boolean; mine: boolean; elsewhere: boolean; model: string; effort: string; mode: 'ask' | 'auto' };
+type Tool = { key: string; name: string; folder: string; look: string; state: State; needs: number; hidden: boolean; arch: Arch; busy: { id: string; title: string }[]; to: To[] };
 type Got = Answer & { items?: Item[]; tool?: boolean; url?: string; quests?: Record<string, Quest> };
 const LANES: [Lane, string][] = [['idea', 'Ideas'], ['next', 'Up next'], ['run', 'Working'], ['check', 'Check it'], ['done', 'Done']], KIND: Record<Kind, string> = { idea: 'Idea', bug: 'Bug', task: 'Task' };
 const GONE = 'Doppelgeist is not running any more. Open it again from VS Code.', MANY = 4;
@@ -73,7 +75,7 @@ function lane(t: Tool, k: Lane): HTMLElement {
   if (old.length > most) { const b = button(`${old.length - most} more`, () => { wide.add(id); draw(true); }, 'link'); b.dataset.k = `more ${id}`; at.append(b); }
   const next = of(t.key, 'next')[0]; if (k === 'run' && !l.length && !of(t.key, 'check').length && next) { const b = button('Start the next one', () => { where = 'new'; void start(next); }, 'first'); b.dataset.k = `first ${t.key}`; b.title = next.title; at.append(b); } return at;
 }
-function drags(b: HTMLElement, i: Item): HTMLElement { b.dataset.id = i.id; b.draggable = true; b.ondragstart = (e) => { held = i.id; e.dataTransfer?.setData('text/plain', i.title); }; b.ondragend = () => { held = ''; for (const x of document.querySelectorAll('.over')) x.classList.remove('over'); }; return b; }
+function drags(b: HTMLElement, i: Item): HTMLElement { b.oncontextmenu = (e) => { e.preventDefault(); const r = b.getBoundingClientRect(); sendMenu(i, e.clientX || r.left + 20, e.clientY || r.bottom); }; b.dataset.id = i.id; b.draggable = true; b.ondragstart = (e) => { held = i.id; e.dataTransfer?.setData('text/plain', i.title); }; b.ondragend = () => { held = ''; for (const x of document.querySelectorAll('.over')) x.classList.remove('over'); }; return b; }
 function open(i: Item, cls: string, ...kids: (Node | string)[]): HTMLElement { const b = button('', () => pick(i.id), cls); b.dataset.k = `item ${i.id}`; b.setAttribute('aria-pressed', String(picked === i.id)); b.append(...kids); return b; }
 function chip(i: Item, n = 0): HTMLElement { const kind = el('i', `kind ${i.kind}`); kind.title = KIND[i.kind]; const gap = el('i', 'gap', '?'); gap.title = `Missing: ${i.missing}`; return drags(open(i, 'chip', n ? el('span', 'n', String(n)) : kind, el('span', 'grow', i.title), ...(hunted(i) ? [sword()] : []), ...(i.missing ? [gap] : [])), i); }
 function sword(): HTMLElement { const s = el('span', 'hunted', '⚔'); s.title = 'Being hunted'; return s; }
@@ -98,6 +100,41 @@ function checks(i: Item): HTMLElement[] {
   const yes = button('It is done', () => void on('move', { id: i.id, lane: 'done' }).then((a) => { if (a.ok) toast(`Done: ${i.title}`); }), 'main'), no = button('Not yet', () => { if (s && i.known) chatWith(s.id); else void on('move', { id: i.id, lane: 'next' }); }); yes.dataset.k = `yes ${i.id}`; no.dataset.k = `no ${i.id}`; no.title = s && i.known ? 'Opens the session, to say what is missing' : 'Puts it back up next'; return [yes, no];
 }
 
+/* Right-click: the item goes to a session that exists already, which goes on as it is set */
+const pop = el('div', 'sendto'); pop.popover = 'auto'; pop.role = 'dialog'; document.body.append(pop);
+const busy = (s: To): boolean => s.asks || (s.state !== 'needs' && s.state !== 'rest');
+/** How it works now; what you chose for it here counts until it has started again. */
+const autoOf = (s: To): boolean => s.mode === 'auto' || (!s.mine && chosenFor(s.id).auto);
+function howLine(s: To): string {
+  const c: { model?: string; effort?: string } = s.mine || s.elsewhere ? {} : chosenFor(s.id), with_ = label({ model: c.model || s.model, effort: c.effort || s.effort }), where = s.elsewhere ? (s.app === 'cli' ? 'Open in a terminal' : /^sdk/.test(s.app) ? 'Run by another program' : 'Open in VS Code') : busy(s) ? 'Working' : ago(s.since);
+  return [with_, autoOf(s) ? 'Auto' : 'Asks every time', where].filter(Boolean).join(' · ');
+}
+async function sendTo(i: Item, s: To): Promise<void> {
+  const c = chosenFor(s.id), auto = autoOf(s), a = await on('start', { id: i.id, session: s.id, mode: auto ? 'auto' : 'ask', model: c.model, effort: c.effort }, 'Sending…'); if (!a.ok) return;
+  if (auto && !s.mine) choose(s.id, { ...c, auto: true }); // Its chat then says what it does
+  toast(busy(s) ? `Sent. “${s.title}” reads it after its step.` : `Sent to “${s.title}”.`);
+}
+async function copyTo(i: Item, s: To): Promise<void> {
+  const a = await on('start', { id: i.id, session: s.id, copy: true }, 'Copying…'); if (!a.ok || !a.text) return;
+  let did = true; try { await navigator.clipboard.writeText(a.text); } catch { const t = el('textarea') as HTMLTextAreaElement; t.value = a.text; document.body.append(t); t.select(); did = document.execCommand('copy'); t.remove(); }
+  const went = await call('jump', { id: s.id }); toast(!did ? 'It could not be copied. Open the item and use “Show what it gets”.' : went.ok ? 'Copied. Paste it in VS Code with Ctrl+V and press Enter.' : went.hint ?? 'Copied. Paste it there.');
+}
+function sendMenu(i: Item, x: number, y: number): void {
+  const t = toolOf(i.key); if (!t) return;
+  const shut = (): void => pop.hidePopover(), head = el('b', 'head', `Send “${i.title}” to`);
+  const place = (): void => { pop.style.left = `${Math.max(8, Math.min(x, innerWidth - pop.offsetWidth - 8))}px`; pop.style.top = `${Math.max(8, Math.min(y, innerHeight - pop.offsetHeight - 8))}px`; };
+  const ask = (s: To): void => {
+    const free = s.app === 'claude-vscode' && !busy(s);
+    if (s.app !== 'claude-vscode') { shut(); void copyTo(i, s); return; } // A terminal can only be pasted into
+    const yes = button('Close and send', () => { shut(); void act('takeover', { id: s.id }, 'Closing it in VS Code…').then((a) => { if (a.ok) void sendTo(i, { ...s, elsewhere: false }); }); }, 'main'), paste = button('Copy and go', () => { shut(); void copyTo(i, s); }, free ? '' : 'main');
+    pop.replaceChildren(el('b', 'head', free ? 'Close it in VS Code and send from here?' : 'It is still busy in VS Code'), el('p', '', free ? 'A session is run from one place only. It keeps its history. Anything it still runs in the background may stop.' : 'It can be closed there when it has finished. Or take your message to it.'), el('div', 'does', ...(free ? [yes] : []), paste, button('Cancel', shut))); place();
+  };
+  const one = (s: To): HTMLElement => { const b = button('', () => { if (s.elsewhere) ask(s); else { shut(); void sendTo(i, s); } }, 'sendto-one'); b.title = s.title; b.append(el('span', '', s.title || 'A session'), el('small', '', howLine(s))); return b; };
+  const fresh = button('', () => { shut(); where = 'new'; void start(i); }, 'sendto-one'); fresh.append(el('span', '', 'A new session'), el('small', '', mode === 'auto' ? 'Auto' : 'Asks every time'));
+  pop.ariaLabel = `Send ${i.title} to a session`; pop.replaceChildren(head, ...(t.to.length ? t.to.map(one) : [el('p', '', `${t.name} has no session yet.`)]), el('hr'), fresh);
+  if (!pop.matches(':popover-open')) pop.showPopover(); place(); (pop.querySelector('button') as HTMLButtonElement).focus();
+}
+
 /* The panel: one item with everything a session needs to start on it */
 type Text = 'title' | 'want' | 'why' | 'happens' | 'should' | 'done_when'; type List = 'steps' | 'tried' | 'decided' | 'open' | 'files' | 'rejected';
 const HEAD: [Text | List, string][] = [['why', 'Why'], ['happens', 'What happens'], ['should', 'What should happen'], ['steps', 'How to make it happen'], ['tried', 'Already tried'], ['decided', 'Decided'], ['rejected', 'Rejected, and why'], ['open', 'Still open'], ['files', 'Files']];
@@ -114,7 +151,7 @@ function panel(i: Item): Node[] {
   const t = toolOf(i.key)!, waits = i.lane === 'idea' || i.lane === 'next', s = i.sessions.at(-1), b = (text: string, k: string, f: () => void, cls = ''): HTMLButtonElement => { const x = button(text, f, cls); x.dataset.k = `do ${k}`; return x; }, move = (lane: Lane) => (): void => void on('move', { id: i.id, lane });
   const out: Node[] = [el('div', 'top', mini(t.look, i.lane === 'run' ? 'build' : i.lane === 'check' ? 'needs' : 'rest'), el('div', '', t.name, el('small', '', ` · ${LANES.find(([k]) => k === i.lane)![1]}`)), choice('Kind', Object.entries(KIND), i.kind, (v) => void on('change', { id: i.id, item: { kind: v } })), b('Close', 'close', () => pick(i.id))), field(i, 'title', 'Title', 1)];
   if (i.fresh) out.push(el('div', 'box new', el('b', '', i.chat_title ? `New from “${i.chat_title}”` : 'New from a chat'), el('div', 'does', b('Keep', 'keep', () => void on('keep', { id: i.id }), 'main'), b('Keep and put up next', 'keepnext', move('next')), b('Delete', 'no', () => void on('delete', { id: i.id })))));
-  if (i.lane === 'run') out.push(el('div', 'box runs', el('b', i.asks ? 'hot' : 'go', i.asks ? 'Asks you something' : i.step ?? ''), ...(i.said ? [words(i.said)] : []), el('div', 'does', b(i.asks ? 'Answer it' : 'Watch and chat', 'chat', () => chatWith(s!.id), 'main'))));
+  if (i.lane === 'run') out.push(el('div', 'box runs', el('b', i.asks ? 'hot' : 'go', i.asks ? 'Asks you something' : i.step ?? ''), ...(i.said ? [words(i.said)] : []), el('div', 'does', b(i.asks ? 'Answer it' : 'Watch and chat', 'chat', () => chatWith(s!.id), 'main'), ...(i.paste ? [b('Take it back', 'back', move('next'))] : []))));
   if (i.lane === 'check') out.push(el('div', 'box look', el('b', '', 'The session says'), words(i.said || 'It has finished.'), el('div', 'does', ...checks(i), ...(s && i.known ? [b('Open session', 'open', () => chatWith(s.id))] : []))));
   out.push(field(i, 'want', 'What you want', 2, 'Say it in your own words')); if (i.pictures.length) out.push(el('div', 'shots', ...i.pictures.map((p, n) => { const a = el('a') as HTMLAnchorElement, img = el('img') as HTMLImageElement; a.href = img.src = `api/ghosts/backlog/picture/${p}`; a.target = '_blank'; img.alt = `Picture ${n + 1}`; a.append(img); return a; })));
   if (i.missing && waits) out.push(el('div', 'box gapbox', el('b', '', `Missing: ${i.missing}`), el('p', '', 'Without it, a session has to guess.'), el('div', 'does', ...(i.chat_known ? [b('Ask the chat it came from', 'ask', () => void talk(i, 'ask'))] : []), b('Talk it through', 'talk', () => void talk(i, 'talk')))));
@@ -134,6 +171,6 @@ async function talk(i: Item, how: 'ask' | 'talk'): Promise<void> { const a = awa
 
 const add = $<HTMLFormElement>('add'), what = $<HTMLInputElement>('what'), pics = pictureRow(add, toast); add.append(pics.root);
 add.onsubmit = (e) => { e.preventDefault(); if (pics.busy()) return; void (async () => { const key = $<HTMLSelectElement>('for').value, a = await on('add', { key, item: { title: what.value, kind: $<HTMLSelectElement>('kind').value }, pictures: pics.list() }); if (!a.ok) return; what.value = ''; pics.clear(); if (a.id && picked !== a.id) pick(a.id); what.focus(); })(); };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked && !$<HTMLDialogElement>('setup').open) { (document.activeElement as HTMLElement | null)?.blur(); pick(picked); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked && !$<HTMLDialogElement>('setup').open && !pop.matches(':popover-open')) { (document.activeElement as HTMLElement | null)?.blur(); pick(picked); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
 draw(); void poll(); window.setInterval(beat, BEAT);

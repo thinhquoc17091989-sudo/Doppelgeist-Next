@@ -21,6 +21,7 @@ import { keepRule } from './rules.mjs';
 import { renameSession, withNames } from './names.mjs';
 import { takeOver } from './takeover.mjs';
 import { notePicture, notesAct } from './notes.mjs';
+import { pinsAct } from './pins.mjs';
 import { inside, linked, outputsOf, viewFile } from './outputs.mjs';
 import { mapOf, projectUrl } from './projects.mjs';
 import { reqAct, reqPage } from './req-page.mjs';
@@ -125,6 +126,15 @@ export async function jumpTo(id, { tools, code = findCode(), run = start, wait =
   if (!code) return `VS Code was not found. Open ${t.folder} yourself.`; if (!existsSync(t.folder)) return `${t.folder} is gone.`;
   try { await run(code, [t.folder]); await Promise.all([new Promise((r) => setTimeout(r, wait)), show?.(t.folder)]); if (s.live && s.app === 'cli') return null; /* It runs in a terminal there: a second copy in a tab would mix up its history */ await run(code, ['--open-url', '--', `vscode://anthropic.claude-code/open?session=${encodeURIComponent(id)}`]); return null; } catch (e) { return `VS Code did not start: ${e.message}`; }
 }
+/** The editor Doppelgeist runs inside, when it is one that opens a folder by itself; else VS Code. */
+const ideProgram = () => (/^(code( - insiders)?|kiro|cursor)(\.exe)?$/i.test(basename(process.execPath)) ? process.execPath : findCode());
+/** Starts the IDE on a project whose page has none behind it, at a file and line. False when no IDE is found. */
+export async function openInIde(folder, file, line, { code = ideProgram(), run = start, show = null } = {}) {
+  if (!code) return false;
+  await run(code, [folder, ...(file ? ['--goto', line ? `${file}:${line}` : file] : [])]);
+  void Promise.resolve(show?.(folder)).catch(() => {}); // Over the page, once its window is there
+  return true;
+}
 function start(exe, args) {
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ELECTRON_|VSCODE_)/.test(k)) delete env[k]; // Inside the extension these turn Code.exe into plain Node
   return new Promise((ok, no) => { const p = spawn(exe, args, { env, detached: true, stdio: 'ignore' }); p.once('error', no); p.once('spawn', () => { p.unref(); ok(); }); });
@@ -215,6 +225,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), r = t ? await commandsOf(t.folder, options.claude ? { claude: options.claude } : {}) : { hint: 'That session is gone.' }; send(200, { ok: !r.hint, ...r }); return true;
   }
   if (path === '/api/ghosts/notes') { let r; try { r = notesAct(body, { tools, dir: options.notes }); } catch (e) { r = { hint: `The notes could not be read or saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
+  if (path === '/api/ghosts/pins') { let r; try { r = pinsAct(body, { tools, file: options.pins }); } catch (e) { r = { hint: `The pins could not be read or saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/usage') { const r = await usageOf(options.claude ? { claude: options.claude } : {}); send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);
@@ -232,7 +243,7 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   if (path === '/api/ghosts/project') { // The address of a tool's own architecture page
     const all = board({ tools, settings: readSettings(options.file), looks: LOOKS, ...options.backlog }).tools, t = all.find((x) => x.key === body.key); let url = '', hint = t ? '' : 'That tool is gone.';
     const at = Number(String(req.headers.host ?? '').split(':').pop()); // It is shown in a frame on this page, which is another address to the browser
-    if (t) try { url = await projectUrl(t.folder, { root, framedBy: at > 0 ? [`http://127.0.0.1:${at}`, `http://localhost:${at}`] : [] }); } catch (e) { hint = `Its page could not be opened: ${e.message}`; } send(200, hint ? { ok: false, hint } : { ok: true, url }); return true;
+    if (t) try { url = await projectUrl(t.folder, { root, openIde: (folder, file, line) => openInIde(folder, file, line, { show: options.show }), framedBy: at > 0 ? [`http://127.0.0.1:${at}`, `http://localhost:${at}`] : [] }); } catch (e) { hint = `Its page could not be opened: ${e.message}`; } send(200, hint ? { ok: false, hint } : { ok: true, url }); return true;
   }
   const o = { ...options, tools }, act = {
     '/api/ghosts/file': () => openLinked({ id: String(body.id ?? ''), path: String(body.path ?? '') }, { tools }), '/api/ghosts/link': () => openWeb(body),

@@ -52,12 +52,13 @@ function stepOf(name, input = {}) {
 
 /** What a transcript's last lines say: what was asked, the last steps, the last words, and a question left open. */
 export function readRows(rows) {
-  const out = { asked: '', steps: [], said: '', kind: 'read', question: null, model: '', effort: '' }, open = new Map(); let kind = null, mid = '', last = 0;
+  const out = { asked: '', steps: [], said: '', kind: 'read', question: null, model: '', effort: '', mode: '' }, open = new Map(); let kind = null, mid = '', last = 0;
   for (const r of rows) {
     if (r.isSidechain) continue; // A helper agent's own work
     if (r.type === 'last-prompt' && typeof r.lastPrompt === 'string' && r.lastPrompt !== out.asked && !peerOf(r.lastPrompt)) { out.asked = r.lastPrompt; mid = ''; } mid = midway(r) || mid;
     if (r.type === 'user' || r.type === 'assistant') last = Date.parse(r.timestamp) || last;
     if (r.type === 'assistant' && typeof r.message?.model === 'string' && r.message.model !== '<synthetic>') { out.model = clip(r.message.model, 60); out.effort = typeof r.effort === 'string' ? clip(r.effort, 20) : ''; }
+    if (r.type === 'user' && typeof r.permissionMode === 'string') out.mode = clip(r.permissionMode, 20); // Each typed message says how it was to be asked
     const c = r.message?.content; if (!Array.isArray(c)) continue;
     for (const x of c) {
       if (r.type === 'assistant' && x.type === 'text' && x.text?.trim()) out.said = x.text;
@@ -83,7 +84,7 @@ export function readTranscript(path, bytes = 262144) {
     let start = [], end = []; const has = (r) => typeof r.cwd === 'string' && r.cwd;
     for (let n = bytes; ; n *= 4) { start = part(0, n); if (n >= size || n > 16e6 || start.some(has)) break; } // A first message with a picture in it is one line of megabytes
     end = start;
-    for (let n = bytes; size > bytes; n *= 4) { end = part(Math.max(0, size - n), n); if (n >= size || n > 4e6 || end.some((r) => r.type === 'assistant')) break; }
+    for (let n = bytes; size > bytes; n *= 4) { end = part(Math.max(0, size - n), n); if (n >= size || n > 4e6 || (end.some((r) => r.type === 'assistant') && (n > 1e6 || end.some((r) => r.permissionMode)))) break; }
     out.folder = start.find(has)?.cwd ?? '';
     for (const [type, key] of [['ai-title', 'aiTitle'], ['custom-title', 'customTitle']]) for (const r of [...start, ...end]) if (r.type === type && typeof r[key] === 'string' && r[key]) out.title = r[key];
     Object.assign(out, readRows(end));
@@ -176,7 +177,7 @@ export function readSessions({ home = CLAUDE(), days = 7, now = Date.now(), isAl
         const mark = `${st.mtimeMs}:${st.size}`; let t = cache.get(path); if (t?.mark !== mark) { t = { mark, ...readTranscript(path) }; cache.set(path, t); }
         if (!t.folder || (!live && !t.title && !t.asked)) continue; run.delete(id); // Opened and never used
         const s = { id, status: live?.status ?? 'ended', since: live?.since ?? st.mtimeMs, kind: t.kind, question: live ? t.question : null };
-        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, app: live?.app ?? '', since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question, asks: !!s.question || s.status === 'waiting', thinks: s.status === 'busy' && t.thinks, last: t.last, model: t.model, effort: t.effort });
+        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, app: live?.app ?? '', since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question, asks: !!s.question || s.status === 'waiting', thinks: s.status === 'busy' && t.thinks, last: t.last, model: t.model, effort: t.effort, mode: t.mode });
       } catch { /* gone since it was listed */ }
     }
   }

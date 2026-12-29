@@ -14,12 +14,13 @@ import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startDoppel } from './serve.mjs';
+import { openInIde } from '../dev/ghosts.mjs';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(process.argv[2] ?? process.cwd());
 const port = Number(process.env.DOPPEL_PORT || 5173);
 
-const server = await startDoppel({ root, packageDir: PACKAGE_DIR, port, autoOpen: true });
+const server = await startDoppel({ root, packageDir: PACKAGE_DIR, port, autoOpen: true, openIde: openInIde });
 console.log(`Doppelgeist is running: ${server.url} (for ${root})`);
 
 const cmd = process.platform === 'win32' ? CMD : process.platform === 'darwin' ? 'open' : 'xdg-open';

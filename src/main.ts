@@ -1,3 +1,4 @@
+import { SHOWING } from './ui/show-guard.ts';
 import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
 import { elkInWorker } from './core/elk-engine.ts';
 import ElkWorker from 'elkjs/lib/elk-worker.min.js?worker';
@@ -2973,10 +2974,12 @@ function draw() {
 let mermaidLib: Promise<typeof import('mermaid').default> | null = null;
 let mermaidSeq = 0;
 let lastMermaidSrc: string | null | undefined;
+let shownText: string | null = null;
 
 /** The diagram as Mermaid itself would read it: the fenced block, not Doppelgeist's model of it.
  *  A static file is reprinted first so renames made here show up in this view too. */
 function mermaidSource(f: OpenFile): string | null {
+  if (shownText !== null) return shownText; // a diagram from a chat is shown as it was written
   const md = f.dialect === 'static' ? print(f.model) : f.text;
   const fenced = /```mermaid[^\n]*\n([\s\S]*?)```/.exec(md);
   return (fenced ? fenced[1]! : md).trim() || null;
@@ -4904,8 +4907,8 @@ function mainFileOf(code: string[]): string | undefined {
 
 async function openSymbol(symbol: string, patterns: string[], fallback?: string, part = false, phrase?: string, at?: string): Promise<void> {
   try {
-    const r = await (await fetch('/api/open-symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol, patterns, part, ...(phrase ? { phrase } : {}), ...(at ? { at } : {}) }) })).json() as { ok?: boolean; hint?: string; path?: string; line?: number };
-    if (r.ok) { toast(`${symbol} → ${r.path}:${r.line}`); return; }
+    const r = await (await fetch('/api/open-symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol, patterns, part, ...(phrase ? { phrase } : {}), ...(at ? { at } : {}) }) })).json() as { ok?: boolean; opening?: boolean; hint?: string; path?: string; line?: number };
+    if (r.ok) { toast(`${r.opening ? 'Opening the IDE… ' : ''}${symbol} → ${r.path}:${r.line}`); return; }
     // Found, with no editor to open it in (the review in a plain browser): said, and copied.
     if (r.path) { await navigator.clipboard?.writeText(`${r.path}:${r.line}`).catch(() => undefined); toast(`${r.hint ?? `${symbol} is at ${r.path}:${r.line}`} · copied`); return; }
     if (fallback) { await openInEditor(fallback); return; }
@@ -4997,11 +5000,11 @@ function sharedZone(e: ArchElement, m: Model): HTMLElement {
   return zone;
 }
 
-/** A project file in the editor (or a folder in its Explorer), brought to the front; else its path copied. */
+/** A project file in the editor (or a folder in its Explorer), brought to the front, the IDE started when need be; else its path copied. */
 async function openInEditor(path: string): Promise<void> {
   try {
-    const r = await (await fetch('/api/open-file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })).json() as { ok?: boolean; hint?: string; path?: string };
-    if (r.ok) return;
+    const r = await (await fetch('/api/open-file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })).json() as { ok?: boolean; opening?: boolean; hint?: string; path?: string };
+    if (r.ok) { if (r.opening) toast('Opening the IDE…'); return; }
     await navigator.clipboard?.writeText(r.path ?? path).catch(() => undefined);
     toast(`${r.hint ?? 'could not open it'} · path copied`);
   } catch { toast('could not reach the project server'); }
@@ -11693,7 +11696,51 @@ function drawMapStart(): void {
   $('#paneProposal').append(card);
 }
 
+/**
+ * One diagram from a chat, drawn here with the same engine as a project's own (`?show=1`): the page that holds
+ * this one sends the text, and gets back how the drawing stands, or a picture of it.
+ */
+function showOne(): void {
+  document.documentElement.classList.add('show');
+  chooseAppearance();
+  const tell = (m: object): void => window.parent.postMessage(m, location.origin);
+  let drawable = false;
+  const draws = async (text: string, kind: string): Promise<void> => {
+    const suffix = kind === 'sequence' ? '.seq' : kind === 'state' ? '.state' : kind === 'activity' ? '.activity' : '';
+    const f = toFile(`architecture/__chat__${suffix}.md`, `\`\`\`mermaid\n${text.trim()}\n\`\`\`\n`);
+    for (const e of f.model.elements) e.status = 'approved'; // Nothing here waits for anyone's yes
+    f.editable = false;
+    drawable = kind !== 'other' && (f.dialect !== 'static' || f.model.elements.length > 0);
+    state.files = [f]; state.openTabs = [f.name]; state.activeName = f.name; state.selected = null; state.panels = false;
+    shownText = text.trim();
+    state.view = drawable ? 'doppel' : 'mermaid';
+    applyView(); // shows that view's pane, and draws
+    if (drawable) { await layOut(f, ++layoutRound, true); draw(); }
+    const big = drawable && f.dialect === 'static' ? reviewability(f.model, 1).issues.filter((i) => i.verdict === 'split').map((i) => i.message) : [];
+    tell({ doppel: 'drawn', drawable, boxes: f.dialect === 'static' ? f.model.elements.length : 0, crossings: f.dialect === 'static' ? f.metrics?.crossings : undefined, big });
+  };
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    const d = e.data as { doppel?: string; text?: unknown; kind?: unknown; on?: unknown } | null;
+    if (d?.doppel === 'draw' && typeof d.text === 'string') void draws(d.text, String(d.kind));
+    else if (d?.doppel === 'written') { state.view = d.on === true || !drawable ? 'mermaid' : 'doppel'; applyView(); }
+    else if (d?.doppel === 'picture' && state.view === 'mermaid') {
+      const drawing = $('#mermaidOut').querySelector('svg'); if (!drawing) return;
+      const copy = drawing.cloneNode(true) as SVGSVGElement, box = drawing.viewBox.baseVal; // at its own size, whatever the zoom
+      copy.removeAttribute('style'); copy.setAttribute('width', String(box.width)); copy.setAttribute('height', String(box.height));
+      tell({ doppel: 'picture', svg: new XMLSerializer().serializeToString(copy) });
+    } else if (d?.doppel === 'picture') {
+      const { root, bounds } = readDrawing($('#canvas') as unknown as SVGSVGElement), cs = getComputedStyle($('#canvasWrap'));
+      const color = (name: string, fallback: string) => hexColor(cs.getPropertyValue(name).trim() || fallback).hex;
+      tell({ doppel: 'picture', svg: exportSvg({ view: 'chat', title: 'Diagram', root, bounds, theme: 'light', colors: { background: color('--paper', '#ffffff'), ink: color('--ink', '#1b1c20'), faint: color('--faint', '#8a8f98') }, contexts: new Set(), names: new Map(), details: new Map(), links: [] }) });
+    }
+  });
+  window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); tell({ doppel: 'flip' }); } });
+  tell({ doppel: 'ready' });
+}
+
 async function init() {
+  if (SHOWING) { showOne(); return; }
   chooseAppearance(); // this browser's own look, until the project's arrives with its state
   draw(); // paint the shell immediately so the page is never blank while the fetch resolves
   await reloadProject(false);

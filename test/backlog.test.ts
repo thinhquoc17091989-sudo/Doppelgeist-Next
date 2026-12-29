@@ -110,3 +110,29 @@ describe('the tool a session saves with', () => {
   });
   it('does not lose an item when several are saved at once', () => { const l = Array.from({ length: 30 }, (_, n) => add({ title: `T${n}` })); handOver(l[3]!.id, 's', { dir }); expect(readBacklog(dir)).toHaveLength(30); expect(readdirSync(dir).every((f) => f.endsWith('.json'))).toBe(true); });
 });
+
+describe('sending an item to a session that exists', () => {
+  const old = (o: object = {}): object => ({ id: '11111111-2222-3333-4444-555555555555', title: 'Bell work', app: 'claude-vscode', state: 'rest', live: false, since: 1, last: 1, steps: [], said: 'Old words', question: null, model: 'claude-opus-5-6', effort: 'high', mode: 'auto', ...o });
+  const ID = '11111111-2222-3333-4444-555555555555';
+
+  it('offers the tool’s sessions on the board, each with how it works', () => {
+    add({ title: 'A' }); const [t] = board({ tools: [tool([old(), old({ id: 'b', live: true, mode: 'default' })])], settings: { tools: {} }, looks: ['lantern'], dir, home }).tools;
+    expect(t.to).toMatchObject([{ id: ID, mode: 'auto', mine: false, elsewhere: false, model: 'claude-opus-5-6', effort: 'high' }, { id: 'b', mode: 'ask', elsewhere: true }]);
+  });
+  it('goes on in a closed session with the mode it had', async () => {
+    const i = add({ title: 'Bell' }), r = await act('start', { id: i.id, session: ID, mode: 'ask' }, [old()]); expect(r).toEqual({ id: ID }); expect(chatOf(ID)).toMatchObject({ mine: true, mode: 'auto' }); expect(readItem(i.id, dir)).toMatchObject({ lane: 'run', sessions: [{ id: ID }] });
+  });
+  it('leaves a running one as it is', async () => {
+    const first = add({ title: 'One' }), r = await act('start', { id: first.id, mode: 'ask' }), second = add({ title: 'Two' });
+    expect(await act('start', { id: second.id, session: r.id, mode: 'auto' }, [old({ id: r.id, live: true })])).toEqual({ id: r.id }); expect(chatOf(r.id!).mode).toBe('ask');
+  });
+  it('gives the words to paste for one that is open elsewhere, and waits for the paste', async () => {
+    const i = add({ title: 'Bell' }, { pictures: [PNG] }), there = old({ live: true });
+    expect((await act('start', { id: i.id, session: ID }, [there])).hint).toMatch(/somewhere else/); expect(readItem(i.id, dir).lane).toBe('idea');
+    const r = await act('start', { id: i.id, session: ID, copy: true }, [there]); expect(r.text).toContain('Idea: Bell'); expect(r.text).toMatch(/Look at this picture:\n.*pictures.*\.png$/); expect(chatOf(ID).mine).toBe(false);
+    const later = Date.now() + 60_000, kept = readItem(i.id, dir); expect(standing(kept, [there], chatOf, later)).toMatchObject({ lane: 'run', paste: true, step: 'Waiting for you to paste it there', said: '' });
+    expect(standing(kept, [old({ live: true, last: later })], chatOf, later)).toMatchObject({ lane: 'check', paste: false });
+    expect(await act('move', { id: i.id, lane: 'next' }, [there])).toEqual({}); expect(readItem(i.id, dir).lane).toBe('next');
+  });
+  it('sends to no session of another tool', async () => { const i = add({ title: 'A' }); expect((await act('start', { id: i.id, session: 'nobody' }, [old()])).hint).toMatch(/gone/); });
+});

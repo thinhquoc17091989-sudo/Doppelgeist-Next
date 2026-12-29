@@ -39,6 +39,7 @@ describe('what a session does', () => {
     expect(readRows([asks('go'), uses('1', 'Read', { file_path: 'a.ts' }), uses('2', 'Edit', { file_path: 'src/a.ts' })])).toMatchObject({ kind: 'build', steps: ['Read a.ts', 'Changed a.ts'] });
     expect(readRows([uses('1', 'Edit', { file_path: 'a.ts' }), result('1'), asks('next')])).toMatchObject({ kind: 'read', steps: [] });
   });
+  it('tells how the session was to be asked', () => expect(readRows([{ ...asks('go'), permissionMode: 'default' }, { ...asks('on'), permissionMode: 'auto' }, result('1')]).mode).toBe('auto'));
   it('sees a question only while it has no answer', () => {
     const q = uses('q', 'AskUserQuestion', { questions: [{ question: 'Red or blue?', options: [{ label: 'Red' }, { label: 'Blue' }] }] });
     expect(readRows([says('One thing.'), q]).question).toEqual({ text: 'Red or blue?', options: ['Red', 'Blue'] });

@@ -5,14 +5,17 @@ import { emptyStart } from './start';
 import { chatBox, NEW, type Chat } from './chat';
 import { fold, type Item } from './fold';
 import { outputAt, withCards, type Output, type Told } from './made';
+import { pinning } from './pins';
 import { wordAt, type Doing } from './mood';
 import { rail } from './rail';
 import { pen } from './rename';
 import { fromReply } from './note-html';
 import { notePanel } from './note';
+import { beside } from './beside';
+import { keyOfDrawing, titleOf } from './diagram';
 import { reviews, toOpen, type Lines, type Review } from './review';
 import { portrait } from './sprite';
-import { linked, words, type Opens } from './words';
+import { linked, words, type Draws, type Opens } from './words';
 import { levelOf } from './hunt/rules';
 
 type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]>; reviews?: Record<string, Review | null> };
@@ -57,6 +60,23 @@ const review = reviews({
 /** A new session has no id until its first message: its place in the window then becomes the session's. */
 const box = chatBox(ask, (was, id) => { if (full === was) { full = id; sessionStorage.setItem(FULL, id); } change(watched().map((x) => (x === was ? id : x))); });
 const pad = notePanel((id, text) => box.write(id, text), (text) => tell(text), (id, files) => box.attach(id, files)), grip = el('div', 'grip');
+/** A diagram in a reply: a card that shows it beside the chat, on full screen. */
+const draws = (id: string): Draws => (text, heading) => {
+  const d = { title: titleOf(text, heading), text }, b = button('', () => { if (full !== id) setFull(id); side.diagram(d); }, 'made');
+  b.dataset.k = `draw ${id} ${keyOfDrawing(text)}`; b.append(el('span', '', el('b', '', d.title), el('small', '', 'Diagram')), el('span', 'open', 'Show beside')); return b;
+};
+const side = beside({ pad, write: (id, text) => box.write(id, text), say: (text) => tell(text), open: (id, file) => void ask('file', { id, path: file }), opens: (id) => opener(id), draws });
+/** What you select in a file beside the chat can go into a note. */
+const pick = el('div', 'float'); pick.hidden = true; document.body.append(pick);
+document.addEventListener('mouseup', (e) => {
+  if (pick.contains(e.target as Node)) return; pick.hidden = true;
+  const s = getSelection(), from = (s?.anchorNode instanceof Element ? s.anchorNode : s?.anchorNode?.parentElement)?.closest('.beside .paper'); if (!full || !s || s.isCollapsed || !from) return;
+  const range = s.getRangeAt(0), r = range.getBoundingClientRect(), name = from.closest('.view')?.querySelector('.viewbar b')?.textContent ?? '', add = button('Add to note', () => { const c = range.commonAncestorContainer, table = (c instanceof Element ? c : c.parentElement)?.closest('table'); pad.put(`From ${name}`, table ? table.outerHTML : el('div', '', range.cloneContents()).innerHTML); /* cells alone are no table */ s.removeAllRanges(); pick.hidden = true; }, 'flat');
+  add.onmousedown = (x) => x.preventDefault(); pick.replaceChildren(add); pick.hidden = false; pick.style.left = `${Math.max(8, r.left)}px`; pick.style.top = `${Math.max(8, r.top - pick.offsetHeight - 6)}px`;
+});
+document.addEventListener('keydown', (e) => { if (full && e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); side.flip(); } });
+/* A pin of a chat that is not on screen brings it there, in the place of the one you were reading */
+const pins = pinning({ say: (text) => tell(text), open: (session, from) => { const l = watched(); change(l.includes(session) ? l : l.includes(from) ? l.map((x) => (x === from ? session : x)) : [session, ...l], session); if (full) setFull(session); } });
 /** What a reply says can be taken over into a note, and each of its tables on its own. */
 function takes(id: string, x: Item, said: HTMLElement): HTMLElement {
   const under = (...kids: [string, string, () => void][]): HTMLElement => el('div', 'under', ...kids.map(([text, k, act]) => { const b = button(text, act); b.dataset.k = `${k} ${id} ${x.at}`; return b; }));
@@ -64,9 +84,20 @@ function takes(id: string, x: Item, said: HTMLElement): HTMLElement {
   said.append(under(['Put answer in note →', 'take', () => pad.put('', fromReply(x.text))])); return said;
 }
 
-const show = (id: string, o: Output): void => { if (o.kind === 'pdf') void ask('open', { id, file: o.file }); else view(id, o); };
+const show = (id: string, o: Output): void => { if (o.kind === 'pdf') void ask('open', { id, file: o.file }); else if (o.kind === 'text' && /\.(md|markdown)$/i.test(o.file)) { if (full !== id) setFull(id); side.file(o); } else view(id, o); };
 const KIND = { page: 'Page', picture: 'Picture', pdf: 'PDF', text: 'Document' };
-function card(id: string, o: Output): HTMLElement { const b = button('', () => show(id, o), 'made'); b.dataset.k = `made ${id} ${o.file}`; b.title = o.file; b.append(el('span', '', el('b', '', o.name), el('small', '', `${KIND[o.kind]} · changed ${ago(o.at)}`)), el('span', 'open', 'Open')); return b; }
+function card(id: string, o: Output): HTMLElement { const b = button('', () => show(id, o), 'made'); b.dataset.k = `made ${id} ${o.file}`; b.dataset.file = o.file; b.title = o.file; b.append(el('span', '', el('b', '', o.name), el('small', '', `${KIND[o.kind]} · changed ${ago(o.at)}`)), el('span', 'open', /\.(md|markdown)$/i.test(o.file) ? 'Show beside' : 'Open')); return b; }
+/** Up to three cards stand by themselves. More go into one box, a line each; from five on, three show until you ask. */
+const SHOWN = 3, MANY = { page: 'page', picture: 'picture', pdf: 'PDF', text: 'document' };
+function cards(id: string, list: Output[], at: number): HTMLElement[] {
+  if (list.length <= SHOWN) return list.map((o) => card(id, o));
+  const key = `${id} files ${at}`, box = el('div', 'madebox'), fill = (): void => {
+    const fits = list.length === SHOWN + 1, all = fits || opened.has(key), rest = list.slice(SHOWN), /* a button for one line saves nothing */ kinds = (Object.keys(MANY) as Output['kind'][]).flatMap((k) => { const n = rest.filter((o) => o.kind === k).length; return n ? [`${n} ${MANY[k]}${n > 1 ? 's' : ''}`] : []; });
+    const more = button(all ? '▴ Show less' : `▾ ${rest.length} more: ${kinds.join(', ')}`, () => { if (all) opened.delete(key); else opened.add(key); fill(); (box.lastElementChild as HTMLElement).focus(); }, 'more'); more.dataset.k = key; more.setAttribute('aria-expanded', String(all));
+    box.replaceChildren(el('b', '', `${list.length} files`), ...(all ? list : list.slice(0, SHOWN)).map((o) => card(id, o)), ...(fits ? [] : [more]));
+  };
+  fill(); return [box];
+}
 /** The chat was compacted, by itself or with /compact: Claude Code summed it up and went on from there. Nobody wrote that: a line that opens. */
 function summary(id: string, x: Item): HTMLElement {
   const key = `${id} sum ${x.at}`, d = el('details', 'steps sum', el('summary', '', 'Chat compacted: Claude summed up everything above')) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
@@ -80,13 +111,17 @@ function peer(id: string, x: Item): HTMLElement {
 /** The report of a helper this session sent out: one line that opens, with the report as it is meant to be read. */
 function agent(id: string, x: Item): HTMLElement {
   const key = `${id} agent ${x.at}`, first = x.text.split('\n').find((l) => l.trim())?.replace(/^[#>\s-]+|[*`]/g, '') ?? '', d = el('details', 'peer agent', el('summary', 'line', el('i', '', 'Helper'), ...(x.from ? [el('b', '', x.from)] : []), el('span', '', first), ...(x.waits ? [el('small', '', 'Not read yet')] : []))) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
-  const fill = (): void => { if (d.open && d.children.length < 2) { const w = words(x.text, opener(id)); w.classList.add('whole'); w.dataset.scroll = key; d.append(w); } }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
+  const fill = (): void => { if (d.open && d.children.length < 2) { const w = words(x.text, opener(id), draws(id)); w.classList.add('whole'); w.dataset.scroll = key; d.append(w); } }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
 }
 /** What a link in a chat opens: something the session made, here; another file of its project, in VS Code. */
 const opener = (id: string): Opens => (p, link) => { const o = outputAt(p, outputs[id] ?? []); if (o) return () => show(id, o); return link && !p.startsWith('#') && !/^(?!file:)[a-z][a-z+.-]+:/i.test(p) ? () => void ask('file', { id, path: p }) : undefined; };
+/** A message can be pinned, so it says when it was written and what it is. */
 function item(id: string, x: Item): HTMLElement {
+  const e = built(id, x); if (x.kind !== 'step') { e.dataset.at = String(x.at); e.dataset.kind = x.kind; } return e;
+}
+function built(id: string, x: Item): HTMLElement {
   if (x.kind === 'sum') return summary(id, x); if (x.kind === 'peer') return peer(id, x); if (x.kind === 'agent') return agent(id, x);
-  if (x.kind === 'you') return el('div', 'you', ...linked(x.text), ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') { const e = el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id)) : x.text); return full && x.kind === 'said' ? takes(id, x, e) : e; }
+  if (x.kind === 'you') return el('div', 'you', ...linked(x.text), ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') { const e = el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id), draws(id)) : x.text); return full && x.kind === 'said' ? takes(id, x, e) : e; }
   const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', ...linked(x.output))); return e;
 }
 /** A mockup or picture, large. Its page runs in a sandbox, cut off from this one (dev/outputs.mjs). */
@@ -100,8 +135,8 @@ function view(id: string, o: Output): void {
 const opened = new Set<string>();
 function folded(id: string, feed: Told[]): HTMLElement[] {
   return fold(feed).flatMap((p) => {
-    const cards = ('item' in p ? [p.item] : p.steps).flatMap((x) => (x as Told).cards.map((o) => card(id, o))); if ('item' in p) return [item(id, p.item), ...cards]; const key = `${id} ${p.key}`, d = el('details', 'steps', el('summary', '', p.sum, ...(p.failed ? [el('span', 'bad', `, ${p.failed} failed`)] : []))) as HTMLDetailsElement;
-    (d.firstElementChild as HTMLElement).dataset.k = key; const fill = (): void => { if (d.open && d.children.length < 2) d.append(...p.steps.map((x) => item(id, x))); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return [d, ...cards];
+    const items = ('item' in p ? [p.item] : p.steps) as Told[], under = cards(id, items.flatMap((x) => x.cards), items[0]!.at); if ('item' in p) return [item(id, p.item), ...under]; const key = `${id} ${p.key}`, d = el('details', 'steps', el('summary', '', p.sum, ...(p.failed ? [el('span', 'bad', `, ${p.failed} failed`)] : []))) as HTMLDetailsElement;
+    (d.firstElementChild as HTMLElement).dataset.k = key; const fill = (): void => { if (d.open && d.children.length < 2) d.append(...p.steps.map((x) => item(id, x))); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return [d, ...under];
   });
 }
 /** The line under the last message while it works: its ghost floats, and the letters bob one after the other. */
@@ -120,7 +155,7 @@ function column(id: string): HTMLElement {
   const got = find(id);
   if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), swap, ...(full ? [big] : []), close));
   const [t, s] = got, feed = feeds[id] ?? [], works = s.state !== 'needs' && s.state !== 'rest', now = works ? feed.filter((x) => x.open).at(-1) : undefined; close.ariaLabel = `Close ${s.title}`;
-  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('div', 'titled', el('h1', '', s.title), pen(s, (name) => ask('rename', { id: s.id, name }))), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), swap, big, close)); out.ariaLabel = `${t.name}: ${s.title}`;
+  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('div', 'titled', el('h1', '', s.title), pen(s, (name) => ask('rename', { id: s.id, name }))), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), pins.button(id), swap, big, close)); out.ariaLabel = `${t.name}: ${s.title}`;
   if (works) { // Nothing is written down while it thinks or writes, so say that instead of the last step
     const at = now ? now.at : s.last ?? 0, clock = el('span', 'clock'); clock.dataset.since = String(at || ''); const box = el('div', 'now', el('b', '', el('span', '', 'Running now'), clock), now ? now.text : 'Thinking or writing'); if (now?.command) box.append(el('pre', '', now.command)); out.append(box); tick(out);
   }
@@ -234,9 +269,12 @@ function draw(): void {
     if (focus && document.activeElement === document.body) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === focus)?.focus();
   });
   for (const f of cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')) if (low.includes(f.dataset.scroll)) f.scrollTop = f.scrollHeight; // A request below makes the text shorter: its end stays in view
-  drawTurns(all); drawChoice(all, minute);
+  drawTurns(all); drawChoice(all, minute); pins.mark();
   document.body.classList.toggle('full', !!full);
-  if (!full) pad.close(); else { const t = find(full)?.[0] ?? (full.startsWith(NEW) ? tools.find((x) => x.key === full.slice(NEW.length)) : undefined); if (t) pad.open(full, t.name, t.key); }
+  if (!full) { pad.close(); side.close(); pick.hidden = true; } else {
+    const t = find(full)?.[0] ?? (full.startsWith(NEW) ? tools.find((x) => x.key === full.slice(NEW.length)) : undefined); if (t) pad.open(full, t.name, t.key);
+    side.show(full, outputs[full] ?? [], feeds[full]?.filter((x) => x.kind === 'said').map((x) => x.text));
+  }
 }
 window.addEventListener('storage', (e) => { if (e.key === WATCH || e.key === SHOW) { page = pageOf(watched(), localStorage.getItem(SHOW), page); draw(); void load(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
@@ -246,8 +284,8 @@ if (window.name === OWN) { localStorage.setItem(OWNED, '1'); window.addEventList
   const own = $<HTMLButtonElement>('own'); own.hidden = window.top !== window; own.onclick = () => { const w = ownWindow(); if (w) { w.focus(); location.href = 'ghosts.html'; } };
 }
 /* The line between the chat and the notes can be dragged */
-$('cols').append(grip, pad.root); grip.title = 'Drag to make one side wider';
+$('cols').append(grip, side.root); grip.title = 'Drag to make one side wider';
 const wide = (percent: number): void => { if (percent >= 25 && percent <= 75) $('cols').style.setProperty('--chat', `${percent}%`); };
 wide(Number(localStorage.getItem(WIDE)));
 grip.onpointerdown = (e) => { const all = $('cols').getBoundingClientRect(); let now = 0; grip.setPointerCapture(e.pointerId); grip.onpointermove = (m) => { now = Math.round(Math.max(25, Math.min(75, (m.clientX - all.left) / all.width * 100))); wide(now); }; grip.onpointerup = () => { grip.onpointermove = null; if (now) localStorage.setItem(WIDE, String(now)); }; };
-draw(); void poll();
+draw(); void pins.load(); void poll();

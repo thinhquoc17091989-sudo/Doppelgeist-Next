@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pins: mockup</title>
+<style>
+  :root { --bg: #e0ebd9; --panel: #edf4e9; --card: #fff; --text: #2a2140; --muted: #6b6878; --line: #cfdcc7; --rim: #b7cbb0; --ask: #fff0dc; --rimask: #f0c48e; --main: #2a2140; --pin: #e8772e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 14px/1.5 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--rim); border-radius: 8px; padding: 4px 11px; cursor: pointer; }
+  button.main, button[aria-pressed="true"] { background: var(--main); border-color: var(--main); color: #fff; }
+  .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .top p { margin: 0 0 0 6px; color: var(--muted); font-size: 13px; }
+  .cols { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 10px; justify-content: center; }
+  .chat, .side { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .chat { flex: 1; max-width: 760px; }
+  .side { flex: 1; max-width: 640px; display: none; }
+  .c .side { display: flex; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .head b { font-size: 15px; } .head small { display: block; color: var(--muted); }
+  .head .end { margin-left: auto; display: flex; gap: 6px; }
+  .count { background: var(--pin); color: #fff; border-radius: 20px; padding: 0 7px; font-size: 12px; font-weight: 700; margin-left: 4px; }
+
+  /* A: one row under the header */
+  .bar { display: none; gap: 6px; align-items: center; padding: 5px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .a .bar { display: flex; }
+  .bar button { max-width: 210px; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; padding: 1px 10px; border-radius: 20px; }
+  .bar span { color: var(--muted); font-size: 12px; }
+
+  .wrap { position: relative; flex: 1; min-height: 0; display: flex; }
+  .feed { flex: 1; overflow: auto; padding: 14px 44px 14px 16px; scroll-behavior: smooth; }
+  .block { position: relative; margin: 0 0 8px; padding: 4px 8px; border-left: 3px solid transparent; border-radius: 4px; }
+  .block:hover { background: #ffffff80; }
+  .block.on { border-left-color: var(--pin); }
+  .block > .pin { position: absolute; top: 2px; right: -34px; width: 28px; height: 28px; padding: 0; opacity: 0; }
+  .block:hover > .pin, .block > .pin:focus-visible, .block.on > .pin { opacity: 1; }
+  .block.on > .pin { background: var(--ask); border-color: var(--pin); }
+  .flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0%, 40% { background: #ffd38f; } 100% { background: transparent; } }
+  .you { margin-left: auto; width: fit-content; max-width: 70%; background: var(--main); color: #fff; border-radius: 12px; padding: 8px 14px; }
+  .you:hover { background: var(--main); }
+  .you > .pin { color: var(--text); }
+  p { margin: 0; } h3 { margin: 0; font-size: 15px; }
+  table { border-collapse: collapse; background: var(--card); } td, th { border: 1px solid var(--line); padding: 3px 12px; text-align: left; }
+  .made { display: flex; align-items: center; justify-content: space-between; background: var(--ask); border: 1px solid var(--rimask); border-radius: 9px; padding: 7px 12px; }
+  .made small { display: block; color: var(--muted); }
+  .flow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .flow i { font-style: normal; border: 2px solid #1f6f4a; border-radius: 7px; background: var(--card); padding: 4px 12px; }
+
+  /* B: marks at the right edge, where the pins are */
+  .ticks { display: none; position: absolute; right: 2px; top: 6px; bottom: 6px; width: 9px; }
+  .b .ticks { display: block; }
+  .ticks button { position: absolute; left: 0; width: 9px; height: 7px; padding: 0; border: 0; border-radius: 3px; background: var(--pin); }
+  .list { position: absolute; z-index: 5; right: 10px; top: 56px; width: 340px; max-height: 70%; overflow: auto; background: var(--card); border: 1px solid var(--rim); border-radius: 12px; box-shadow: 0 8px 28px #0004; padding: 6px; }
+  .list[hidden] { display: none; }
+  .which { display: flex; gap: 4px; padding: 2px 4px 6px; }
+  .which button { font-size: 12px; padding: 1px 9px; }
+  .item { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+  .item:hover { background: var(--panel); }
+  .item > div { flex: 1; min-width: 0; }
+  .item b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+  .item b[contenteditable] { outline: 2px solid var(--pin); border-radius: 4px; text-overflow: clip; }
+  .item small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item button { border: 0; background: none; padding: 0 5px; opacity: .45; }
+  .item:hover button { opacity: 1; }
+  .empty { padding: 10px; color: var(--muted); font-size: 13px; }
+
+  /* C: a tab beside the notes */
+  .tabs { display: flex; gap: 3px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { border-bottom: 0; border-radius: 9px 9px 0 0; background: none; border-color: transparent; }
+  .tabs button.sel { background: var(--card); border-color: var(--line); font-weight: 600; }
+  .pane { flex: 1; overflow: auto; padding: 10px; background: var(--card); border-radius: 0 0 12px 12px; }
+  .pane .item { border: 1px solid var(--line); margin-bottom: 8px; }
+  .quote { margin-top: 4px; padding-left: 8px; border-left: 3px solid var(--line); font-size: 12.5px; color: var(--muted); max-height: 58px; overflow: hidden; }
+
+  .float { position: fixed; z-index: 9; }
+  .float[hidden] { display: none; }
+  .msg { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .msg span { flex: 1; border: 1px solid var(--rim); border-radius: 9px; background: var(--card); padding: 7px 10px; color: var(--muted); }
+</style>
+
+<body class="b">
+<div class="top">
+  <button data-v="a">A · Pin row</button>
+  <button data-v="b">B · Pin list (suggested)</button>
+  <button data-v="c">C · Pins tab</button>
+  <p id="about"></p>
+</div>
+
+<div class="cols">
+  <section class="chat">
+    <div class="head">
+      <div><b>Late return fee</b><small>Bike Share · Finished, waiting for you</small></div>
+      <div class="end"><button id="open">📌 Pins<span class="count" id="count"></span></button><button>⤢</button><button>Close</button></div>
+    </div>
+    <div class="bar" id="bar"></div>
+    <div class="wrap">
+      <div class="feed" id="feed">
+        <div class="block you" data-name="What I asked first">How should we charge for bikes that come back late?</div>
+        <div class="block"><p>There are two places that count the fee today, and they disagree after 30 minutes. I would keep one of them.</p></div>
+        <div class="block" data-pin data-name="The fee table"><h3>The fee table</h3><table><tr><th>Late by</th><th>Fee</th></tr><tr><td>up to 10 minutes</td><td>0.00</td></tr><tr><td>11 to 30 minutes</td><td>2.00</td></tr><tr><td>31 to 60 minutes</td><td>5.00</td></tr></table></div>
+        <div class="block"><p>The ride service should count the minutes, and ask one module for the amount. Billing only adds it to the receipt.</p></div>
+        <div class="block" data-name="Diagram: up to the bill"><div class="made"><div><b>A return, up to the bill</b><small>Diagram</small></div><button>Show beside</button></div></div>
+        <div class="block"><div class="flow"><i>Lock</i>→<i>Ride service</i>→<i>Late fee</i>→<i>Billing</i></div></div>
+        <div class="block you">What about a full station?</div>
+        <div class="block" data-pin data-name="Decision: full station"><p><b>Decision:</b> if the station is full, the clock stops when the rider reports it, and they have 10 minutes to reach the next one.</p></div>
+        <div class="block"><p>I changed the fee module and its tests. All 14 tests pass.</p></div>
+        <div class="block" data-name="fee-rules.md"><div class="made"><div><b>fee-rules.md</b><small>Document · changed 2 min ago</small></div><button>Show beside</button></div></div>
+        <div class="block you">Good. Now the reminder message.</div>
+        <div class="block"><p>Here is a first wording: “Your bike is due in 5 minutes. Lock it at any station to avoid a fee.”</p></div>
+        <div class="block"><p>It is sent once, 5 minutes before the time is up. Members get it too. I have not sent it to anyone.</p></div>
+        <div class="block"><p>Shall I also add a second reminder when the time is up?</p></div>
+      </div>
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="msg"><span>Write to this session</span><button class="main">Send</button></div>
+    <div class="list" id="list" hidden></div>
+  </section>
+
+  <section class="side">
+    <div class="tabs"><button>✎ Notes</button><button class="sel">📌 Pins <span class="count" id="count2"></span></button><button>📄 fee-rules.md</button></div>
+    <div class="pane" id="pane"></div>
+  </section>
+</div>
+<button class="float main" id="float" hidden>📌 Pin this part</button>
+
+<script>
+const $ = (id) => document.getElementById(id), feed = $('feed');
+const ABOUT = {
+  a: 'Pins sit in one row under the header. Always in sight, but costs a line, and only the first few fit.',
+  b: 'No room taken: a 📌 button opens the list, and orange marks at the right edge show where the pins are.',
+  c: 'In full screen, Pins is a tab beside Notes, with a preview of each. Only for full screen.',
+};
+const others = [{ name: 'Lock firmware: sleep timing', where: 'Lock Firmware · yesterday' }, { name: 'Route search: the trade-off', where: 'Route Planner · Monday' }];
+let pins = [], all = false, next = 0;
+
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+const words = (b) => b.innerText.replace('📌', '').replace(/\s+/g, ' ').trim();
+const nameOf = (b) => b.dataset.name || words(b).slice(0, 48);
+
+function toggle(block, part) {
+  const i = pins.findIndex((p) => p.block === block && !part);
+  if (i >= 0) pins.splice(i, 1); else pins.push({ id: next++, block, name: part ? part.slice(0, 48) : nameOf(block), text: part || words(block) });
+  draw();
+}
+function jump(p) { $('list').hidden = true; p.block.scrollIntoView({ block: 'center' }); p.block.classList.remove('flash'); void p.block.offsetWidth; p.block.classList.add('flash'); }
+
+function item(p, preview) {
+  const name = el('b', '', p.name), drop = el('button', '', '✕'), edit = el('button', '', '✎');
+  const d = el('div', '', name, el('small', '', p.where || 'Bike Share · this chat'));
+  if (preview && p.text) d.append(el('div', 'quote', p.text));
+  const row = el('div', 'item', '📌', d);
+  if (!p.where) {
+    edit.title = 'Rename'; drop.title = 'Unpin'; row.append(edit, drop);
+    edit.onclick = (e) => { e.stopPropagation(); name.contentEditable = 'true'; name.focus(); getSelection().selectAllChildren(name); };
+    name.onclick = (e) => { if (name.isContentEditable) e.stopPropagation(); };
+    name.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } };
+    name.onblur = () => { p.name = name.textContent.trim() || p.name; draw(); };
+    drop.onclick = (e) => { e.stopPropagation(); pins.splice(pins.indexOf(p), 1); draw(); };
+    row.onclick = () => jump(p);
+  }
+  return row;
+}
+function listInto(at, preview) {
+  const which = el('div', 'which');
+  for (const [v, t] of [[false, 'This chat'], [true, 'All chats']]) { const b = el('button', '', t); b.setAttribute('aria-pressed', String(all === v)); b.onclick = (e) => { e.stopPropagation(); all = v; draw(); }; which.append(b); }
+  const shown = [...pins].sort((a, b) => a.block.offsetTop - b.block.offsetTop).concat(all ? others : []);
+  at.replaceChildren(which, ...(shown.length ? shown.map((p) => item(p, preview)) : [el('div', 'empty', 'No pins yet. Hover any part of the chat and press 📌.')]));
+}
+function draw() {
+  for (const b of feed.querySelectorAll('.block')) b.classList.toggle('on', pins.some((p) => p.block === b));
+  $('count').textContent = $('count2').textContent = pins.length;
+  const sorted = [...pins].sort((a, b) => a.block.offsetTop - b.block.offsetTop);
+  $('bar').replaceChildren(el('span', '', '📌'), ...sorted.slice(0, 3).map((p) => { const b = el('button', '', p.name); b.title = p.name; b.onclick = () => jump(p); return b; }),
+    ...(sorted.length > 3 ? [Object.assign(el('button', '', `+${sorted.length - 3} more`), { onclick: (e) => { e.stopPropagation(); $('list').hidden = false; } })] : []),
+    ...(sorted.length ? [] : [el('span', '', 'Nothing pinned yet')]));
+  $('ticks').replaceChildren(...sorted.map((p) => { const t = el('button'); t.title = p.name; t.style.top = `${(p.block.offsetTop - feed.offsetTop) / feed.scrollHeight * 100}%`; t.onclick = () => jump(p); return t; }));
+  listInto($('list'), false); listInto($('pane'), true);
+}
+
+for (const b of feed.querySelectorAll('.block')) {
+  const pin = el('button', 'pin', '📌'); pin.title = 'Pin this'; pin.onclick = () => toggle(b); b.append(pin);
+}
+$('open').onclick = (e) => { e.stopPropagation(); $('list').hidden = !$('list').hidden; };
+$('list').onclick = (e) => e.stopPropagation();
+document.addEventListener('click', () => { $('list').hidden = true; });
+
+// Selected words can be pinned by themselves
+let picked = null;
+document.addEventListener('mouseup', (e) => {
+  if (e.target === $('float')) return;
+  const s = getSelection(), block = s.anchorNode?.parentElement?.closest('.feed .block'), text = String(s).trim();
+  $('float').hidden = !block || !text;
+  if (!block || !text) return;
+  picked = { block, text }; const r = s.getRangeAt(0).getBoundingClientRect();
+  $('float').style.left = `${r.left}px`; $('float').style.top = `${r.top - 36}px`;
+});
+$('float').onmousedown = (e) => e.preventDefault();
+$('float').onclick = () => { toggle(picked.block, picked.text); $('float').hidden = true; getSelection().removeAllRanges(); };
+
+for (const b of document.querySelectorAll('.top [data-v]')) b.onclick = () => {
+  document.body.className = b.dataset.v; $('about').textContent = ABOUT[b.dataset.v]; $('list').hidden = true;
+  for (const x of document.querySelectorAll('.top [data-v]')) x.setAttribute('aria-pressed', String(x === b));
+  draw();
+};
+for (const b of feed.querySelectorAll('[data-pin]')) toggle(b);
+document.querySelector('[data-v="b"]').click();
+</script>
+</html>

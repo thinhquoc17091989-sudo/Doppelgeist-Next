@@ -8,7 +8,15 @@ it.each([['docs/mock/a%20b.html#top', a], ['C:\\w\\docs\\mock\\b.html', b], ['..
 it('puts the card under a message that names the file as code', () => {
   expect(withCards([x('said', 40, 'To compare, open `docs/mock/b.html`.'), x('step', 50)], [b]).map((i) => i.cards.map((c) => c.name))).toEqual([['b.html'], []]);
 });
-it('puts a card under each message that links it, and else where it was saved', () => {
+it('puts a file’s card under the latest answer that names it, and no other', () => {
   const cards = (feed: Item[]): string[][] => withCards(feed, [b, a, old]).map((i) => i.cards.map((c) => c.name));
-  expect(cards([x('you', 10), x('said', 12, 'See [it](docs/mock/a%20b.html) and [again](a%20b.html)'), x('step', 20), x('step', 30), x('said', 40, 'Still [it](<docs/mock/a b.html>)')])).toEqual([[], ['a b.html'], ['b.html'], [], ['a b.html']]); expect(withCards([], [a])).toEqual([]);
+  expect(cards([x('you', 10), x('said', 12, 'See [it](docs/mock/a%20b.html) and [again](a%20b.html)'), x('step', 20), x('step', 30), x('said', 40, 'Still [it](<docs/mock/a b.html>)')])).toEqual([[], [], [], [], ['a b.html', 'b.html']]); expect(withCards([], [a])).toEqual([]);
+});
+it('orders the cards as the answer names them, then what it saved and did not name, newest first', () => {
+  const [p, q, r, s] = [o('m/p.html', 21), o('m/q.html', 22), o('m/r.html', 23), o('m/s.html', 24)];
+  expect(withCards([x('you', 10), x('step', 20), x('step', 30), x('said', 40, '`m/s.html` then [p](m/p.html)')], [p, q, r, s]).map((i) => i.cards.map((c) => c.name))).toEqual([[], [], [], ['s.html', 'p.html', 'r.html', 'q.html']]);
+});
+it('leaves a saved file at its step until the turn has an answer, and never takes it into the next turn', () => {
+  const at = (feed: Item[]): number[] => withCards(feed, [b]).map((i) => i.cards.length);
+  expect(at([x('you', 10), x('step', 20), x('step', 30)])).toEqual([0, 1, 0]); expect(at([x('you', 10), x('step', 20), x('you', 30), x('said', 40, 'No file here.')])).toEqual([0, 1, 0, 0]);
 });

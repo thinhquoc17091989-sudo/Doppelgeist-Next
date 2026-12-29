@@ -60,7 +60,7 @@ export function askOf(rid, tool, input = {}) {
 }
 
 /** What the window shows of one session, beside its transcript. */
-export const chatOf = (id) => { const c = chats.get(id); return { mine: !!c, busy: !!c?.busy, later: !!c?.change, waiting: c?.waiting.length ?? 0, asks: c ? [...c.asks.values()].map((a) => askOf(a.rid, a.tool, a.input)) : [], note: notes.get(id) ?? '' }; };
+export const chatOf = (id) => { const c = chats.get(id); return { mine: !!c, mode: c?.mode, busy: !!c?.busy, later: !!c?.change, waiting: c?.waiting.length ?? 0, asks: c ? [...c.asks.values()].map((a) => askOf(a.rid, a.tool, a.input)) : [], note: notes.get(id) ?? '' }; };
 /** A session's feed with what you sent since and it has not read yet. The transcript names such a message only once it is read. */
 export function withWaiting(id, feed) {
   const l = (chats.get(id)?.waiting ?? []).filter((w) => !feed.some((x) => x.kind === 'you' && x.at >= w.at - 1000 && x.text === (w.text || 'Sent a picture')));

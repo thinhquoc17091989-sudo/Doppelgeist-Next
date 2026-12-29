@@ -68,6 +68,7 @@ const INCLUDE = [
   'dev/wisdom.mjs',             // Wisdom in the Hunt: what the person's own good decisions earn
   'dev/req-page.mjs',           // the requirements page, and giving one to a session
   'dev/notes.mjs',              // the notes beside a session on full screen
+  'dev/pins.mjs',               // the parts of chats a person pinned
   'dev/names.mjs',              // the names people give their sessions
   'dev/ghosts.mjs',             // the ghosts page: its tools, looks and jumps
   'mcp/arch-files.mjs',

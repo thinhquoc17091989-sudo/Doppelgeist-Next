@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, keepPlace, LOOKS, restSession, startPlace } from '../dev/ghosts.mjs';
+import { changeGhost, findCode, ghosts, ghostsApi, jumpTo, keepPlace, LOOKS, openInIde, restSession, startPlace } from '../dev/ghosts.mjs';
 // @ts-expect-error plain JavaScript without types
 import { renameSession } from '../dev/names.mjs';
 import { LIMIT, Queue } from '../src/ghosts/queue';
@@ -84,6 +84,12 @@ describe('jumping to a session', () => {
   it('finds the program itself on Windows, never the .cmd, which needs a shell', () => {
     expect(findCode({ platform: 'win32', env: {}, where: () => 'D:\\Code\\bin\\code\r\nD:\\Code\\bin\\code.cmd\r\n', exists: (p: string) => /Code\.exe$/.test(p) })).toMatch(/Code\.exe$/);
     expect(findCode({ platform: 'win32', env: {}, where: () => { throw new Error('no'); }, exists: () => false })).toBeNull();
+  });
+  it('starts the IDE on a folder, at a file and its line, and brings its window forward', async () => {
+    const runs: unknown[][] = [], shown: string[] = [], o = { code: 'ide', run: async (...a: unknown[]) => { runs.push(a); }, show: async (d: string) => { shown.push(d); } };
+    expect(await openInIde('D:\\bike', 'D:\\bike\\fee.py', 12, o)).toBe(true); expect(await openInIde('D:\\bike', '', undefined, o)).toBe(true);
+    expect(runs).toEqual([['ide', ['D:\\bike', '--goto', 'D:\\bike\\fee.py:12']], ['ide', ['D:\\bike']]]); expect(shown).toEqual(['D:\\bike', 'D:\\bike']);
+    expect(await openInIde('D:\\bike', '', undefined, { ...o, code: null as unknown as string })).toBe(false); expect(runs).toHaveLength(2);
   });
 });
 

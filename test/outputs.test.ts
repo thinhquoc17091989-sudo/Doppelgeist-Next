@@ -23,6 +23,15 @@ describe('what a session shows', () => {
     [uses('Bash', { command: 'powershell -NoProfile -Command "Start-Process \'C:\\w\\docs\\a.html\'"' }), ['C:\\w\\docs\\a.html']], [uses('Bash', { command: 'npm run build; start "" docs/a.html' }), ['docs/a.html']], [uses('PowerShell', { command: 'ii "a b.html"' }), ['a b.html']], [uses('Bash', { command: "python -c \"open('a.html')\"; cat docs/mockups/a.html; npm start" }), []],
     [{ ...says('[a](a.html)'), isSidechain: true }, []], [{ type: 'user', message: { content: '[a](a.html)' } }, []],
   ])('%j shows %j', (row, paths) => expect(shownIn(row)).toEqual(paths));
+  it.each([
+    ['To see it as a phone, open this file instead:\n\n`game/phone.html`', ['game/phone.html']],
+    ['**Build:** `dist/app.html`, and the report is `out/run.pdf`.', ['dist/app.html', 'out/run.pdf']],
+    ['Open `phone.html` to see it.', ['phone.html']],
+    ['Check `app.html`, then double-click `help.pdf`.', ['app.html', 'help.pdf']],
+    ['Put `app.html` in your browser.', ['app.html']],
+    ['Please check the tests. I changed `index.html`, and I checked `ghosts.html`.', []],
+    ['I changed `game/main.ts`, `notes.md` and `ghosts.html`, and wrote index.html.', []],
+  ])('a page named in %j', (text, paths) => expect(shownIn(says(text))).toEqual(paths));
   it('lists files that exist in the folder once, and finds new ones later', () => {
     file('docs/mockups/a.html'); writeFileSync(join(home, 'secret.html'), 'x'); log(uses('Write', { file_path: join(folder, 'docs/mockups/a.html') }), says('[a](docs/mockups/a.html) [gone](docs/no.html) [out](../secret.html) [web](https://x.example/a.html)')); expect(names()).toEqual(['docs/mockups/a.html']);
     file('shot 1.png'); log(says(`[p](${pathToFileURL(join(folder, 'shot 1.png')).href})`)); expect(names()).toEqual(['docs/mockups/a.html', 'shot 1.png']);

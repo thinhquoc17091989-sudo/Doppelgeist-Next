@@ -93,3 +93,13 @@ blockquote { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background:
 .danger:hover { background: #b93a30; }
 #item > .link { margin-top: 8px; }
 @media (max-width: 1300px) { main { position: relative; } #item { position: absolute; inset: 0 0 0 auto; width: min(460px, 100%); } }
+/* Right-click on an item: where to send it */
+.sendto { position: fixed; inset: auto; margin: 0; width: 340px; max-height: calc(100vh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--rim); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 8px 28px #0004; }
+.sendto .head { display: block; padding: 5px 9px 7px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sendto p { margin: 0; padding: 2px 9px 6px; font-size: 13px; }
+.sendto hr { border: 0; border-top: 1px solid var(--line); margin: 5px 0; }
+.sendto .sendto-one { display: block; width: 100%; padding: 6px 9px; border: 0; background: none; text-align: left; font-weight: 500; }
+.sendto .sendto-one:hover, .sendto .sendto-one:focus-visible { background: var(--soft); }
+.sendto-one span, .sendto-one small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sendto-one small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.sendto .does { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 9px 5px; }
