@@ -4,6 +4,7 @@ import { basename } from 'node:path';
 import { addItem, briefOf, changeItem, handOver, keepItem, keyOf, missing, moveItem, pictureOf, picturePath, readBacklog, readItem, removeItem } from './backlog.mjs';
 import { findNode, hasTool, installTool } from './backlog-tool.mjs';
 import { chatOf, picturesOf, say } from './chat.mjs';
+import { keepDesign } from './ask-claude.mjs';
 import { archOf, ASK_MAP, prepare, waitsIn } from './projects.mjs';
 import { countReqs } from './requirements.mjs';
 
@@ -49,9 +50,9 @@ export function withProjects(tools, { dir, reqs } = {}) { const l = readBacklog(
  */
 function toSession(i, b, s, pictures, { dir, o }) {
   if (!s) return { hint: 'That session is gone.' }; const words = i.arch ? ASK_MAP : briefOf(i);
-  if (b.copy) { const files = i.pictures.map((p) => picturePath(p, dir)); handOver(i.id, s.id, { dir, paste: true }); return { id: s.id, text: files.length ? `${words}\n\nLook at ${files.length === 1 ? 'this picture' : 'these pictures'}:\n${files.join('\n')}` : words }; }
+  if (b.copy) { const files = i.pictures.map((p) => picturePath(p, dir)); handOver(i.id, s.id, { dir, paste: true }); if (i.arch) keepDesign(i.folder, s.id); return { id: s.id, text: files.length ? `${words}\n\nLook at ${files.length === 1 ? 'this picture' : 'these pictures'}:\n${files.join('\n')}` : words }; }
   const r = say({ id: s.id, folder: i.folder, live: s.live, text: words, pictures, mode: b.mode === 'auto' || s.mode === 'auto' ? 'auto' : 'ask', model: b.model, effort: b.effort || s.effort, design: !!i.arch }, o);
-  if (r.hint) return r; handOver(i.id, r.id, { dir }); return { id: r.id };
+  if (r.hint) return r; handOver(i.id, r.id, { dir }); if (i.arch) keepDesign(i.folder, r.id); return { id: r.id };
 }
 
 const SAVE = 'Put what we worked out in this chat in my backlog, with the add_to_backlog tool: every idea, task and bug that is not done yet, each with its background. Look at the backlog first, so nothing is there twice. If something important is missing, ask me before you save. If you do not have that tool, tell me to start this session again.';
@@ -67,8 +68,8 @@ export async function boardAct(what, b, { tools, items = readBacklog, dir, home,
   if (what === 'add') { const pictures = picturesOf(b.pictures); if (!folder) return { hint: 'Choose a tool first.' }; if (!pictures) return { hint: 'A picture could not be added. Up to four fit, as PNG, JPEG or WebP.' }; const n = addItem(b.item, { folder, pictures, dir }); return n ? { id: n.id } : { hint: 'Write what it is about first.' }; }
   if (what === 'map') { // The first map of a project's architecture is work like any other: it stands on the board and has a session
     if (!folder) return { hint: 'That tool is gone.' }; if (!existsSync(folder)) return { hint: `${folder} is gone.` }; if (archOf(folder) !== 'no') return { hint: 'This project has a map already. Open it.' }; if (items(dir).some((x) => x.key === keyOf(folder) && x.arch && standing(x, sessions).lane === 'run')) return { hint: 'A session is drawing this map already.' };
-    if (b.how === 'self' && b.kiro !== true && b.claude !== true) return {}; const hint = await prepare(folder, { kiro: b.kiro === true, claude: b.claude === true }); if (hint || b.how === 'self') return { hint: hint ?? undefined }; const r = say({ folder, text: ASK_MAP, mode: b.mode, design: true }, o); if (r.hint) return r; // The architecture tools never ask: they check the map and hand it over
-    for (const x of items(dir)) if (x.key === keyOf(folder) && x.arch && x.lane !== 'done') removeItem(x.id, dir); const n = addItem({ kind: 'task', title: 'Draw the architecture', want: 'Read the project and propose a first map of its parts. Change no code.', done_when: 'You approved the map.' }, { folder, arch: true, dir }); handOver(n.id, r.id, { dir }); return { id: r.id };
+    if (b.how === 'self' && b.kiro !== true && b.claude !== true && b.copilot !== true) return {}; const hint = await prepare(folder, { kiro: b.kiro === true, claude: b.claude === true, copilot: b.copilot === true }); if (hint || b.how === 'self') return { hint: hint ?? undefined }; const r = say({ folder, text: ASK_MAP, mode: b.mode, design: true }, o); if (r.hint) return r; // The architecture tools never ask: they check the map and hand it over
+    for (const x of items(dir)) if (x.key === keyOf(folder) && x.arch && x.lane !== 'done') removeItem(x.id, dir); const n = addItem({ kind: 'task', title: 'Draw the architecture', want: 'Read the project and propose a first map of its parts. Change no code.', done_when: 'You approved the map.' }, { folder, arch: true, dir }); handOver(n.id, r.id, { dir }); keepDesign(folder, r.id); return { id: r.id };
   }
   if (!i) return gone;
   if (what === 'change') return changeItem(id, b.item, dir) ? {} : gone; if (what === 'keep') return keepItem(id, dir) ? {} : gone; if (what === 'delete') return removeItem(id, dir) ? {} : gone;
@@ -77,7 +78,7 @@ export async function boardAct(what, b, { tools, items = readBacklog, dir, home,
     if (standing(i, sessions).lane === 'run') return { hint: 'A session is working on it already.' }; const pictures = i.pictures.map((p) => pictureOf(p, dir)).filter(Boolean).map((p) => ({ type: p.type, data: p.body.toString('base64') }));
     if (i.arch) { const hint = await prepare(i.folder); if (hint) return { hint }; }
     if (b.session) return toSession(i, b, tools.find((t) => t.key === i.key)?.sessions.find((s) => s.id === b.session), pictures, { dir, o });
-    const r = send(b.where === 'chat' ? i.chat : '', i.arch ? ASK_MAP : briefOf(i), pictures); if (r.hint) return r; handOver(id, r.id, { dir }); return { id: r.id };
+    const r = send(b.where === 'chat' ? i.chat : '', i.arch ? ASK_MAP : briefOf(i), pictures); if (r.hint) return r; handOver(id, r.id, { dir }); if (i.arch) keepDesign(i.folder, r.id); return { id: r.id };
   }
   if (what === 'ask' || what === 'talk') {
     if (!hasTool({ home }) && !findNode()) return { hint: 'The answer is written into the item with Node.js. Install it from nodejs.org, then try again.' };

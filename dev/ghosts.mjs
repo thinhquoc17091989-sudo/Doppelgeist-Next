@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { designIds, keepDesign } from './ask-claude.mjs';
+import { findFiles } from './files.mjs';
 import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
 import { commandsOf, usageOf } from './skills.mjs';
@@ -22,6 +24,7 @@ import { renameSession, withNames } from './names.mjs';
 import { takeOver } from './takeover.mjs';
 import { notePicture, notesAct } from './notes.mjs';
 import { pinsAct } from './pins.mjs';
+import { setUpFor } from '../bin/which-ai.mjs';
 import { inside, linked, outputsOf, viewFile } from './outputs.mjs';
 import { mapOf, projectUrl } from './projects.mjs';
 import { reqAct, reqPage } from './req-page.mjs';
@@ -189,6 +192,10 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   if (drawn && req.method === 'GET') { const p = notePicture(drawn[1], options.notes); if (p) { res.writeHead(200, { 'Content-Type': p.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' }); res.end(p.body); } else send(404, { ok: false }); return true; }
   const shot = /^\/api\/ghosts\/backlog\/picture\/([\w.-]{1,60})$/.exec(path);
   if (shot && req.method === 'GET') { const p = pictureOf(shot[1], options.backlog?.dir); if (p) { res.writeHead(200, { 'Content-Type': p.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' }); res.end(p.body); } else send(404, { ok: false }); return true; }
+  if (path === '/api/ghosts/design' && req.method === 'GET') { // The chat beside this project's map: with the session that drew it, or else a new one
+    const known = new Set(tools.flatMap((t) => t.sessions.map((s) => s.id))), id = designIds(root, { file: options.design, backlog: options.backlog?.dir }).find((x) => known.has(x)) ?? '';
+    send(200, { ok: true, key: folderKey(root), id, claude: setUpFor(root).claude }); return true;
+  }
   if (path === '/api/ghosts/watch' && req.method === 'GET') { // At most three, and only sessions the page knows
     const known = new Map(tools.flatMap((t) => t.sessions.map((s) => [s.id, [t, s]]))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
     // A card only for one that has finished its turn; one you answered keeps its line
@@ -222,14 +229,17 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     send(200, hint ? { ok: false, hint } : { ok: true }); return true;
   }
   if (path === '/api/ghosts/commands') { // The skills a session can use, or a new one in a tool's folder
-    const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), r = t ? await commandsOf(t.folder, options.claude ? { claude: options.claude } : {}) : { hint: 'That session is gone.' }; send(200, { ok: !r.hint, ...r }); return true;
+    const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)) ?? (!body.id && body.key === folderKey(root) ? { folder: root } : undefined), r = t ? await commandsOf(t.folder, options.claude ? { claude: options.claude } : {}) : { hint: 'That session is gone.' }; send(200, { ok: !r.hint, ...r }); return true;
+  }
+  if (path === '/api/ghosts/files') { // Names for “@” in a message box, from the folder of that session or tool
+    const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)) ?? (!body.id && body.key === folderKey(root) ? { folder: root } : undefined), r = t ? await findFiles(t.folder, body.q) : { hint: 'That session is gone.' }; send(200, { ok: !r.hint, ...r }); return true;
   }
   if (path === '/api/ghosts/notes') { let r; try { r = notesAct(body, { tools, dir: options.notes }); } catch (e) { r = { hint: `The notes could not be read or saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/pins') { let r; try { r = pinsAct(body, { tools, file: options.pins }); } catch (e) { r = { hint: `The pins could not be read or saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/usage') { const r = await usageOf(options.claude ? { claude: options.claude } : {}); send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
-    const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)), s = t?.sessions.find((y) => y.id === body.id);
-    const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures, mode: body.mode, model: body.model, effort: body.effort }, options); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;
+    const design = body.design === true, t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)) ?? (design && !body.id && body.key === folderKey(root) ? { folder: root, sessions: [] } : undefined), s = t?.sessions.find((y) => y.id === body.id);
+    const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures, mode: body.mode, model: body.model, effort: body.effort, design }, options); if (design && !r.hint) keepDesign(root, r.id, options.design); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;
   }
   if (path.startsWith('/api/ghosts/backlog/')) {
     let r; try { r = await boardAct(path.slice(20), body, { tools, claude: options.claude, ...options.backlog }); } catch (e) { r = { hint: `That did not work: ${e.message}` }; }

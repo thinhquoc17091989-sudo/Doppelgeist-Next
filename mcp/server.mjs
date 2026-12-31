@@ -44,6 +44,7 @@ const ROOT = process.env.DOPPEL_ROOT || process.cwd();
 const UPDATE_TRACE_CMD = (() => {
   // Claude may run it by this name without asking (bin/init-claude.mjs)
   if (process.env.DOPPEL_AI === 'Claude' && existsSync(join(ROOT, '.claude/doppel/run.mjs'))) return 'node .claude/doppel/run.mjs mcp/update-trace.mjs';
+  if (process.env.DOPPEL_AI === 'Copilot' && existsSync(join(ROOT, '.github/doppel/run.mjs'))) return 'node .github/doppel/run.mjs mcp/update-trace.mjs';
   const abs = join(dirname(fileURLToPath(import.meta.url)), 'update-trace.mjs');
   const rel = relative(ROOT, abs).split('\\').join('/');
   return `node ${rel.startsWith('..') ? abs.split('\\').join('/') : rel}`;

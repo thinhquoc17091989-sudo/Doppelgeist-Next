@@ -2252,3 +2252,25 @@ a.pubTitle { color: var(--proposed); }
 .publishNotice { position: fixed; right: 18px; bottom: 18px; z-index: 850; width: min(380px, calc(100vw - 36px)); background: var(--panel); color: var(--text); border: 1px solid #c0392b; border-left-width: 4px; border-radius: 10px; box-shadow: 0 12px 34px rgba(0, 0, 0, .22); padding: 12px 14px; font: 13px/1.45 var(--sans); }
 .publishNoticeHead { font-weight: 650; margin-bottom: 4px; }
 .publishNoticeActs { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
+/* The chat beside the diagram with this architecture's session (src/ui/chatdock.ts): a button in the canvas's top right
+   corner, so left of the right panel while that one is there, and the chat along the canvas's right edge. */
+#btnChat { position: absolute; top: 12px; right: 14px; z-index: 6; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); box-shadow: 0 4px 16px -8px #0000002e; }
+#btnChat:hover { background: var(--hover); }
+#btnChat[hidden], body.chatOpen #btnChat, .bare #btnChat, .bare #chatDock { display: none; }
+body.hasChat .driftNew:not(.inline) { right: 56px; }
+body.hasChat #reqCard { right: 56px; }
+body.chatOpen #reqCard { right: 14px; }
+body.chatOpen #canvasWrap { padding-right: var(--chatw); }
+.bare body.chatOpen #canvasWrap { padding-right: 0; }
+#chatDock { position: absolute; top: 0; right: 0; bottom: 0; width: var(--chatw); z-index: 9; display: flex; background: var(--panel); border-left: 1px solid var(--line); }
+#chatDock iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; }
+#chatDock .chatGrip { position: absolute; left: -5px; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
+#chatDock .chatGrip:hover { background: var(--accent); opacity: .35; }
+body.chatTakes:not(.panelsHidden) main { grid-template-columns: 264px minmax(0, 1fr); }
+body.chatTakes:not(.panelsHidden) aside { display: none; }
+body.chatTight #legend { bottom: 66px; max-width: calc(100% - 32px); flex-wrap: wrap; }
+body.panelsHidden.drawerOpen #btnChat { right: 392px; }
+body.panelsHidden.drawerOpen.chatOpen aside { right: calc(var(--chatw) + 14px); }
+body.panelsHidden.drawerOpen.chatOpen #reqCard { right: 400px; }

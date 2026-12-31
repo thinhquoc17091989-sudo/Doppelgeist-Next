@@ -29,6 +29,14 @@ export function choose(id: string, c: How & { auto: boolean }): void {
   const a = autos().filter((x) => x !== id), h = hows().filter(([k]) => k !== id), { model, effort } = c;
   localStorage.setItem(AUTO, JSON.stringify(c.auto ? [...a, id].slice(-200) : a)); localStorage.setItem(KEEP, JSON.stringify(model || effort ? [...h, [id, { model, effort }]].slice(-200) : h));
 }
+const NEWAUTO = 'doppelgeist.newauto';
+/** Whether sessions started from here begin in Auto: off until the person turns it on, then for every project. */
+export const startsAuto = (): boolean => localStorage.getItem(NEWAUTO) === '1';
+const setStartsAuto = (on: boolean): void => localStorage.setItem(NEWAUTO, on ? '1' : '0');
+/** The mode a button that starts a session gives it. */
+export const startMode = (): 'auto' | 'ask' => (startsAuto() ? 'auto' : 'ask');
+/** Noted for a session that is beginning, so its chat says Auto and the next message keeps it. */
+export function begun(id: string, auto = startsAuto()): void { if (auto && /^(new:.+|[\w-]{8,64})$/.test(id)) choose(id, { ...chosenFor(id), auto: true }); }
 /** What goes to the server with a message. */
 export const sent = (id: string): object => { const { auto, model, effort } = chosenFor(id); return { mode: auto ? 'auto' : 'ask', model, effort }; };
 
@@ -45,11 +53,12 @@ export function howButton(id: string, fresh: boolean, change: () => Promise<Answ
   const row = (title: string, about: string, l: [string, string][], now: string | undefined, pick: (v: string) => void): HTMLElement => { const seg = el('div', 'seg', ...l.map(([v, t]) => { const b = button(t, () => pick(v)); b.dataset.k = `${title} ${v}`; b.setAttribute('aria-pressed', String(v === now)); b.disabled = there; return b; })); seg.role = 'group'; seg.ariaLabel = title; return el('div', 'part', el('h3', '', title), seg, ...(about ? [el('p', '', about)] : [])); };
   const draw = (): void => {
     const c = chosenFor(id), last = { model: s?.model, effort: s?.effort }, n = there ? { ...last, later: false } : next(c, last), text = label(n) || (fresh ? 'Your usual model' : 'Model not known yet'), mode = there ? 'Open in VS Code' : c.auto ? 'Auto' : 'Asks every time', says = s ? line(s) : '';
-    const now = JSON.stringify([text, mode, n, last, there, says, pop.matches(':popover-open') && usageStamp()]); if (now === was) return; was = now; top.textContent = text; const soon = s && s.live && runs(s.state) ? 'next step' : 'next message'; sub.textContent = n.later && !fresh ? `${mode} · ${soon}` : mode; open.title = `${text}, ${mode}`;
+    const now = JSON.stringify([text, mode, n, last, there, says, startsAuto(), pop.matches(':popover-open') && usageStamp()]); if (now === was) return; was = now; top.textContent = text; const soon = s && s.live && runs(s.state) ? 'next step' : 'next message'; sub.textContent = n.later && !fresh ? `${mode} · ${soon}` : mode; open.title = `${text}, ${mode}`;
     const f = document.activeElement as HTMLElement | null, k = f && pop.contains(f) ? f.dataset.k : undefined, answered = label(last), usual = !there && !!(c.model || c.effort);
     pop.replaceChildren(el('div', 'now', el('b', '', text), el('span', '', fresh ? 'A new session' : says), ...(n.later && answered ? [el('span', '', `Its last answer came from ${answered}. This starts with its ${soon}.`)] : [])),
       row('Model', '', MODELS.map((m) => [m, big(m)]), MODELS.find((m) => n.model && same(m, n.model)), (model) => set({ model })), row('Effort', 'More effort thinks longer and uses more of your limit.', EFFORTS, n.effort, (effort) => set({ effort })),
       ...(there ? [el('p', 'there', 'It is open in VS Code. To change the model or the effort, type /model there.')] : [row('Commands and file changes', c.auto ? 'It works on its own. Claude Code checks each step, and may stop a risky one or ask you.' : 'It asks you here before each one.', [['ask', 'Ask me every time'], ['auto', 'Auto']], c.auto ? 'auto' : 'ask', (v) => set({ auto: v === 'auto' }))]),
+      ...(there ? [] : [(() => { const box = el('input') as HTMLInputElement, l = el('label', 'every', box, 'Start every new session in Auto'); box.type = 'checkbox'; box.checked = startsAuto(); box.dataset.k = 'every'; box.onchange = () => { setStartsAuto(box.checked); if (fresh) set({ auto: box.checked }); else draw(); }; return l; })()]),
       usagePart(), ...(usual ? [(() => { const b = button('Back to my usual model and effort', () => set({ model: undefined, effort: undefined }), 'link'); b.dataset.k = 'usual'; return b; })()] : []));
     if (k) [...pop.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus(); if (pop.matches(':popover-open')) place();
   };

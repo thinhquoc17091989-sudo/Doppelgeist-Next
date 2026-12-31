@@ -22,6 +22,7 @@ import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, modulesOf, typ
 import { describeChange, type VersionChange } from './core/changes.ts';
 import { NIGHT_CANVAS, SPOOKY, nightColor } from './core/theme.ts';
 import { startBoo, type BooTarget } from './ui/boo.ts';
+import { chatDock, type ChatDock } from './ui/chatdock.ts';
 import { compareDesign, designAt, moments, wordDiff, type BlockCommits, type CommitRef, type DiagramChange, type Moment, type Recorded, type RequirementRow, type VersionCommits } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
@@ -260,6 +261,8 @@ const ghost = createGhostMode({
   cli: () => chosenCli,
   cliRow: () => destinationRow({ compact: true }),
   ensureCli: () => ensureCli(),
+  drawing: (text) => sayDrawing(text),
+  stillWorking: () => ai() === 'claude' && (aiNow?.session?.state === 'works' || aiNow?.session?.state === 'asks'),
   busyElsewhere: () => !!sheetKind || !$('#cmpView').hidden || !$('#doppelMenu').hidden || !$('#appearancePanel').hidden,
   setKindWords(words) { setKindWords(words); },
   makeInner(diagram, id, force) {
@@ -11266,7 +11269,7 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
       row.classList.add('confirm');
       const use = elt('button', 'wsDestShow wsDestStart', '✓ Use this one');
       use.title = 'Send the request to this Kiro CLI, and the next ones too';
-      use.addEventListener('click', () => { cliConfirmed = chosenCli; cliWaiting?.(true); });
+      use.addEventListener('click', () => { confirmCli(chosenCli); cliWaiting?.(true); });
       const not = elt('button', 'ghost wsDestShow', 'Not now');
       not.addEventListener('click', () => cliWaiting?.(false));
       row.append(use, not);
@@ -11302,11 +11305,14 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
 interface ClaudeNow { id: string; state: 'works' | 'asks' | 'done' | 'failed'; ask?: string; note?: string }
 let aiNow: { setUp: { kiro: boolean; claude: boolean }; found: boolean; session: ClaudeNow | null } | null = null;
 let aiLoad: Promise<void> | null = null;
+/** The chat beside the diagram with this architecture's session (src/ui/chatdock.ts). */
+let chat: ChatDock | null = null;
 const rowFills = new WeakMap<Element, () => void>();
 const refillRows = (): void => { for (const r of document.querySelectorAll('.wsDest')) rowFills.get(r)?.(); };
 
 function takeAi(r: { use?: Ai } & Partial<NonNullable<typeof aiNow>>): void {
   if (!r.use || !r.setUp) return;
+  if (aiNow && aiNow.setUp.claude !== r.setUp.claude) void chat?.refresh();
   aiNow = { setUp: r.setUp, found: !!r.found, session: r.session ?? null };
   if (ai() === r.use) return;
   setAi(r.use);
@@ -11375,6 +11381,14 @@ function claudeRow(row: HTMLElement, where: HTMLElement, compact: boolean): void
   if (cliTrustOn !== null) row.append(trustToggle(() => undefined));
 }
 
+/** Told only when it changes: the Architecture mode keeps this page open behind the others while it draws. */
+let saidDrawing = '';
+function sayDrawing(text: string): void {
+  if (text === saidDrawing || window.parent === window) return;
+  saidDrawing = text;
+  window.parent.postMessage({ doppel: 'drawing', text }, '*');
+}
+
 /** A session, in the window's Sessions mode. Inside that window it opens it; on its own the page goes there. */
 function openSession(id: string): void {
   if (window.parent !== window) window.parent.postMessage({ doppel: 'session', id }, '*');
@@ -11391,6 +11405,8 @@ $('#btnRunSession').addEventListener('click', () => { if (aiNow?.session) openSe
 function claudeSays(s: ClaudeNow): void {
   const was = aiNow?.session?.state;
   if (aiNow) aiNow.session = { id: s.id, state: s.state, ask: s.ask, note: s.note };
+  // The session at work on a request of this page is put in view in Sessions, without going there
+  if (s.state === 'works' || s.state === 'asks') { chat?.follow(s.id); if (window.parent !== window) window.parent.postMessage({ doppel: 'design', id: s.id }, '*'); }
   refillRows();
   const open = !$('#runBanner').hidden;
   if (s.state === 'asks') { showRun(`Claude asks: ${s.ask ?? 'it needs you.'}`, false); offerSession('Answer'); }
@@ -11405,7 +11421,10 @@ function claudeSays(s: ClaudeNow): void {
  * up. Some running: the reviewer confirms which, once a session, in the Kiro section on the left,
  * which flashes until they do. Without the bridge (Kiro in the IDE) the server finds the target.
  */
-let cliConfirmed: number | null = null;
+/** The Kiro CLI the reviewer chose, for as long as this window is open: not asked for again while it runs. */
+const CLI_KEPT = 'doppel.cli';
+let cliConfirmed: number | null = (() => { try { return Number(sessionStorage.getItem(CLI_KEPT)) || null; } catch { return null; } })();
+function confirmCli(pid: number | null): void { cliConfirmed = pid; try { sessionStorage.setItem(CLI_KEPT, String(pid ?? '')); } catch { /* asked again next time */ } }
 let cliWaiting: ((ok: boolean) => void) | null = null;
 async function ensureCli(): Promise<boolean> {
   await loadAi();
@@ -11428,7 +11447,7 @@ async function ensureCli(): Promise<boolean> {
       await new Promise((r) => setTimeout(r, 2500));
       clisSeen = null;
       const { list: now } = await projectClis();
-      if (now.length) { chosenCli = now[0]!.pid; cliConfirmed = chosenCli; ghost.cliChanged(); return true; }
+      if (now.length) { chosenCli = now[0]!.pid; confirmCli(chosenCli); ghost.cliChanged(); return true; }
     }
     ghost.cliChanged();
     toast('The Kiro CLI did not come up: check its window, then ask again.');
@@ -11799,6 +11818,9 @@ startBoo($('#canvasWrap'), {
 });
 
 void init();
+
+chat = chatDock($('#canvasWrap'), { say: toast, told: (id) => { if (window.parent !== window) window.parent.postMessage({ doppel: 'design', id }, '*'); } });
+void chat.refresh();
 
 // Inside the Architecture mode: Full screen there leaves only the drawing here, and Esc ends it.
 if (document.documentElement.classList.contains('inside')) {

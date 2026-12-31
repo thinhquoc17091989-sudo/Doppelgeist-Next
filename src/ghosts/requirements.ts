@@ -1,6 +1,7 @@
 /** The requirements of one project: a line for each, where it stands, and on the right all of the picked one. */
 import { $, again, button, drawn, el, openWatch, typing, type Answer, type Tool } from './common';
 import { wordDiff } from '../core/compare';
+import { begun, startMode } from './how';
 import { openProject } from './setup';
 import { rail } from './rail';
 import { emptyStart } from './start';
@@ -26,7 +27,7 @@ async function load(force = false): Promise<void> {
   if (a.ok) { tools = a.tools ?? []; if (!tools.some((t) => t.key === only && !t.hidden)) { const l = tools.filter((t) => !t.hidden), t = l.find((x) => x.project?.reqs?.n) ?? l[0]; only = t?.key ?? ''; if (only && only !== key) return load(true); } got = a; shown = only; bar.take(tools); } draw(force);
 }
 async function act(what: string, body: object, doing = ''): Promise<Got> {
-  if (busy) return { ok: false }; busy = true; if (doing) toast(doing); turn++; const a = await call(`reqs/${what}`, { key: only, mode: 'ask', ...body }); busy = false; if (!a.ok) toast(a.hint ?? 'That did not work.'); await load(a.ok); return a;
+  if (busy) return { ok: false }; busy = true; if (doing) toast(doing); turn++; const a = await call(`reqs/${what}`, { key: only, mode: startMode(), ...body }); busy = false; if (a.ok && a.id) begun(a.id); if (!a.ok) toast(a.hint ?? 'That did not work.'); await load(a.ok); return a;
 }
 async function poll(): Promise<void> { if (!document.hidden && !busy) await load(); window.setTimeout(() => void poll(), 3000); }
 function show(key: string): void { only = key; picked = find = ''; filter = 0; editing = sure = choosing = false; $<HTMLInputElement>('find').value = ''; localStorage.setItem(LAST, key); history.replaceState(null, '', `requirements.html?tool=${encodeURIComponent(key)}`); void load(true); }

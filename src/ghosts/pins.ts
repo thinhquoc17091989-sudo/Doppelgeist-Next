@@ -99,7 +99,7 @@ export function pinning(o: { open: (session: string, from: string) => void; say:
   // The button follows what you point at
   let over: Part | null = null;
   const show = (p: Part): void => {
-    over = p; const r = p.el.getBoundingClientRect(), f = p.el.closest('.feed')!.getBoundingClientRect(), side = p.el.querySelector(':scope > .open')?.getBoundingClientRect(), on = !!whole(p);
+    over = p; const r = p.el.getBoundingClientRect(), f = p.el.closest('.feed')!.getBoundingClientRect(), side = p.el.querySelector(':scope > .open, :scope > .copy')?.getBoundingClientRect(), on = !!whole(p);
     hover.hidden = false; hover.classList.toggle('on', on); hover.title = hover.ariaLabel = on ? 'Unpin this' : 'Pin this';
     hover.style.left = `${p.kind === 'you' ? r.left - 20 : side ? side.left - 30 : Math.min(r.right, f.right - 14) - 28}px`; hover.style.top = `${Math.max(f.top, r.top) + 1}px`;
   };

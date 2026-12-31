@@ -1,5 +1,8 @@
 #map { position: relative; }
 #map iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+/* A map that stays while something else is shown: out of sight, at its full size, so its drawing goes on */
+#map iframe.held { position: absolute; inset: 0; visibility: hidden; }
+#over { position: fixed; z-index: 50; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 #map .none { margin: auto; max-width: 460px; padding: 20px; text-align: center; }
 #map .none p { margin: 6px 0 0; }
 #map .none .does { justify-content: center; }

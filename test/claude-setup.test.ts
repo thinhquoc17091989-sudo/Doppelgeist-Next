@@ -24,8 +24,8 @@ import { kt, setAi } from '../src/ui/ai-name.ts';
 
 const PKG = process.cwd(), RULES = '.claude/doppel/architecture.md', KIRO = '.kiro/steering/architecture.md';
 let root: string;
-beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'dg-claude-')); });
-afterEach(() => { rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'dg-claude-')); process.env.DOPPELGEIST_DESIGN = join(root, 'design.json'); });
+afterEach(() => { delete process.env.DOPPELGEIST_DESIGN; rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 const put = (rel: string, text: string): void => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
 const get = (rel: string): string => readFileSync(join(root, rel), 'utf8'), json = (rel: string) => JSON.parse(get(rel));
 type Hook = { command: string; args: string[] };

@@ -35,7 +35,8 @@ function isSetUp(root) {
   } catch { /* no hooks folder */ }
   // Claude Code has its own copy of the same setup (bin/init-claude.mjs); either makes a project ready.
   const claude = exists(path.join(root, '.claude', 'doppel', 'architecture.md')) && read(path.join(root, '.mcp.json')).includes('doppel-drift');
-  return { ready: (mcp && steering) || claude, kiro: mcp && steering, claude, mcp, steering, hooks };
+  const copilot = exists(path.join(root, '.github', 'doppel', 'architecture.md')) && read(path.join(root, '.mcp.json')).includes('doppel-drift');
+  return { ready: (mcp && steering) || claude || copilot, kiro: mcp && steering, claude, copilot, mcp, steering, hooks };
 }
 
 /**

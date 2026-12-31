@@ -695,22 +695,24 @@ async function setUpProject(context, { ask = true } = {}) {
   }
   const pkg = path.join(context.extensionPath, 'doppel');
   const load = (f) => import(require('url').pathToFileURL(path.join(pkg, 'bin', f)).href);
-  // An update keeps to what the project has. Setting up asks: Kiro, Claude Code, or both.
+  // An update keeps to what the project has. Setting up asks: Kiro, Claude Code, GitHub Copilot, or several.
   const has = isSetUp(root), inKiro = /kiro/i.test(vscode.env.appName);
-  let want = { kiro: has.kiro, claude: has.claude };
+  let want = { kiro: has.kiro, claude: has.claude, copilot: has.copilot };
   if (ask) {
     const picks = await vscode.window.showQuickPick([
-      { id: 'kiro', label: 'Kiro', description: 'rules, hooks and tools in .kiro/', picked: has.kiro || (inKiro && !has.claude) },
-      { id: 'claude', label: 'Claude Code', description: 'rules, hooks and tools in .claude/ and .mcp.json', picked: has.claude || (!inKiro && !has.kiro) },
+      { id: 'kiro', label: 'Kiro', description: 'rules, hooks and tools in .kiro/', picked: has.kiro || (inKiro && !has.claude && !has.copilot) },
+      { id: 'claude', label: 'Claude Code', description: 'rules, hooks and tools in .claude/ and .mcp.json', picked: has.claude || (!inKiro && !has.kiro && !has.copilot) },
+      { id: 'copilot', label: 'GitHub Copilot', description: 'rules in .github/ and tools in .mcp.json; no hooks, no chat yet', picked: has.copilot },
     ], { canPickMany: true, title: 'Which AI should follow this project’s architecture?', placeHolder: 'What is in the project already stays. Each file is listed in Output > Doppelgeist.' });
     if (!picks || !picks.length) return;
-    want = { kiro: picks.some((p) => p.id === 'kiro'), claude: picks.some((p) => p.id === 'claude') };
+    want = { kiro: picks.some((p) => p.id === 'kiro'), claude: picks.some((p) => p.id === 'claude'), copilot: picks.some((p) => p.id === 'copilot') };
   }
   const result = { created: [], updated: [], skipped: [], merged: [], failed: [] };
   const add = (r) => { for (const k of Object.keys(result)) result[k].push(...(r[k] || [])); };
   if (want.kiro) add((await load('init.mjs')).runInit(root, pkg));
   if (want.claude) add((await load('init-claude.mjs')).initClaude(root, pkg));
-  const who = want.kiro && want.claude ? 'Kiro and Claude' : want.claude ? 'Claude' : 'Kiro';
+  if (want.copilot) add((await load('init-copilot.mjs')).initCopilot(root, pkg));
+  const who = [want.kiro && 'Kiro', want.claude && 'Claude', want.copilot && 'Copilot'].filter(Boolean).join(' and ') || 'Kiro';
   for (const f of result.created) say(`setup: created ${f}`);
   for (const f of result.updated || []) say(`setup: updated ${f}`);
   for (const f of result.skipped) say(`setup: left alone ${f} (already there)`);

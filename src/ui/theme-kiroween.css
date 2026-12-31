@@ -445,3 +445,4 @@
 :where(:root[data-theme="kiroween"]) .pubState.new, :where(:root[data-theme="kiroween"]) .pubState.created { color: #6dcf9e; }
 :where(:root[data-theme="kiroween"]) .pubState.changed, :where(:root[data-theme="kiroween"]) .pubState.updated { color: #e7ad58; }
 :where(:root[data-theme="kiroween"]) .publishNotice { border: 1px solid #e07165; }
+:where(:root[data-theme="kiroween"]) #btnChat { box-shadow: 0 4px 16px -8px #0000002e; }

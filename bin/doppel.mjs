@@ -121,6 +121,13 @@ if (process.argv[2] === 'init' && process.argv.includes('--claude')) {
   process.exit(0);
 }
 
+if (process.argv[2] === 'init' && process.argv.includes('--copilot')) {
+  // The same for GitHub Copilot.
+  const { initCopilot } = await import('./init-copilot.mjs');
+  reportInit(initCopilot(projectRoot, PACKAGE_DIR), 'Copilot');
+  process.exit(0);
+}
+
 if (process.argv[2] === 'init') {
   reportInit(runInit(projectRoot, PACKAGE_DIR));
   process.exit(0);

@@ -1,5 +1,5 @@
 /** What a session said, with its simple marks shown the way they are meant: headings, lists, bold, code and tables. */
-import { button, el } from './common';
+import { button, copier, el } from './common';
 
 export type Block = { is: 'p' | 'h'; text: string } | { is: 'code'; text: string; lang?: string } | { is: 'list'; rows: { deep: number; mark: string; text: string }[] } | { is: 'table'; rows: string[][] };
 const ROW = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/, FENCE = /^\s*(```|~~~)/, BAR = /^\s*\|.*\|\s*$/;
@@ -51,7 +51,7 @@ export function words(text: string, opens: Opens = () => undefined, draws?: Draw
   let heading = '';
   return el('div', 'words', ...blocks(text).map((b) => {
     if (b.is === 'h') heading = b.text;
-    if (b.is === 'code') return b.lang === 'mermaid' && draws ? draws(b.text, heading) : el('pre', '', b.text); if (b.is === 'table') return el('div', 'wide', el('table', '', ...b.rows.map((r, i) => el('tr', '', ...r.map((c) => el(i ? 'td' : 'th', '', ...inline(c, opens)))))));
+    if (b.is === 'code') return b.lang === 'mermaid' && draws ? draws(b.text, heading) : el('div', 'codebox', el('pre', '', b.text), copier(() => b.text, 'Copy this block')); if (b.is === 'table') return el('div', 'wide', el('table', '', ...b.rows.map((r, i) => el('tr', '', ...r.map((c) => el(i ? 'td' : 'th', '', ...inline(c, opens)))))));
     if (b.is === 'list') return el('div', 'items', ...b.rows.map((r) => { const box = /^\[([ xX])\]\s+/.exec(r.text), e = el('div', '', el('span', '', box ? (box[1] === ' ' ? '☐' : '☑') : r.mark), el('div', '', ...inline(box ? r.text.slice(box[0].length) : r.text, opens))); e.style.marginLeft = `${r.deep * 16}px`; return e; }));
     return el(b.is === 'h' ? 'h3' : 'p', '', ...inline(b.text, opens));
   }));

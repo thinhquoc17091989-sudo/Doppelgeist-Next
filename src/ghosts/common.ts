@@ -54,3 +54,19 @@ export function again(at: HTMLElement, is: unknown, build: () => Node[], force =
 }
 export const typing = (at: HTMLElement): boolean => { const f = document.activeElement; return !!f && at.contains(f) && /^(TEXTAREA|INPUT|SELECT)$/.test(f.tagName); };
 export function watch(ids: string[]): void { localStorage.setItem(WATCH, JSON.stringify([...new Set(ids)].slice(0, MOST))); }
+
+/** Copies; the older way is for an editor panel, where the clipboard is closed to pages. */
+export async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    const t = el('textarea') as HTMLTextAreaElement; t.value = text; document.body.append(t); t.select(); const did = document.execCommand('copy'); t.remove(); return did;
+  }
+}
+const SHEETS = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5.5 5.5h8v8h-8zM3 10.5h-.5v-8h8V3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+/** A small button that copies, and shows a tick for a moment. It has no words of its own, so a pin of what it stands in does not keep any. */
+export function copier(text: () => string, what: string): HTMLButtonElement {
+  const b = button('', () => void copyText(text()).then((did) => {
+    b.classList.toggle('done', did); b.title = b.ariaLabel = did ? 'Copied' : 'It could not be copied. Select it and press Ctrl+C.';
+    window.setTimeout(() => { b.classList.remove('done'); b.title = b.ariaLabel = what; }, 2000);
+  }), 'copy');
+  b.innerHTML = SHEETS; b.title = b.ariaLabel = what; return b;
+}

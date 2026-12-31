@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain JavaScript without types
-import { feedOf, folderKey, kindOf, readFeed, readRows, readSessions, readTranscript, runningSessions, stateOf, toolsFrom } from '../dev/sessions.mjs';
+import { feedOf, folderKey, kindOf, readFeed, readRows, readSessions, readTranscript, runningSessions, stateOf, titleOf, toolsFrom } from '../dev/sessions.mjs';
 
 let home = '';
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'sessions-')); });
@@ -94,6 +94,11 @@ describe('what the watch window shows', () => {
     ['not when it was taken back', [queue('enqueue', 'No'), queue('remove', 'No', 'cancelled'), queue('enqueue', 'No'), queue('popAll')], []], ['also with only a picture', [queue('enqueue'), midway([{ type: 'image' }])], [['Sent a picture', undefined]]], ['but no message of a program', [queue('enqueue', '<task-notification>x</task-notification>'), midway('x', 'task-notification')], []],
   ])('shows what you send while it works: %s', (_, rows, is) => expect(feedOf(rows).map((x: { text: string; waits?: boolean }) => [x.text, x.waits])).toEqual(is));
   it('knows when it thinks, and what you asked last', () => { const at = '2026-01-01T00:00:00.000Z'; expect(readRows([{ type: 'last-prompt', lastPrompt: 'One' }, uses('1', 'Read', {}), midway('Two'), { type: 'last-prompt', lastPrompt: 'One' }])).toMatchObject({ thinks: false, asked: 'Two' }); expect(readRows([midway('Two'), uses('1', 'Read', {}), { ...result('1'), timestamp: at }, { type: 'last-prompt', lastPrompt: 'Three' }])).toMatchObject({ thinks: true, asked: 'Three', last: Date.parse(at) }); });
+  it('keeps what you pasted whole, so it can be copied back, without the marks around it', () => {
+    const rows = Array.from({ length: 300 }, (_, n) => `Row ${n}: stop the ride`).join('\n');
+    transcript('long', [asks(`<pasted_content id="a1">\n${rows}\n</pasted_content id="a1">\nMake it a table.`)]);
+    expect(rows.length).toBeGreaterThan(4000); expect(readFeed('long', { home })[0].text).toBe(`${rows}\nMake it a table.`);
+  });
   it('reads a session by its id only', () => { transcript('abc', [says('Hi')]); expect(readFeed('abc', { home })).toHaveLength(1); expect(readFeed('../work-bikes/abc', { home })).toEqual([]); expect(readFeed('none', { home })).toEqual([]); });
 });
 
@@ -115,4 +120,18 @@ describe('every session', () => {
     expect(t.map((x: { name: string; state: string; sessions: S[] }) => [x.name, x.state, (x as unknown as { needs: number }).needs, x.sessions.map((y) => y.id)])).toEqual([['Alarm', 'rest', 0, ['3']], ['Bikes', 'read', 1, ['2', '1']]]);
   });
   it('keeps two spellings apart where the file system does', () => expect(folderKey('/work/Bikes', 'linux')).not.toBe(folderKey('/work/bikes', 'linux')));
+});
+
+describe('the title of a session that has none yet', () => {
+  it('is what was asked first, short, and never the placeholder Claude Code made up', () => {
+    expect(titleOf('## Please look at the **fee** table. Then add tests.')).toBe('Please look at the fee table');
+    expect(titleOf('Why is the late return fee counted twice in the ride service and the billing module?')).toBe('Why is the late return fee counted twice in the…');
+    expect(titleOf('[Image #1] the button is off')).toBe('the button is off');
+    expect(titleOf('Doppelgeist Draw mode: the reviewer is drawing a new diagram')).toBe('Drawing the architecture');
+    expect(titleOf('')).toBe('');
+    running(process.pid, { sessionId: 'a', name: 'bikes-df', nameSource: 'derived' });
+    expect(runningSessions({ home })[0]).toMatchObject({ name: '' });
+    running(process.pid, { sessionId: 'a', name: 'Fee work', nameSource: 'auto' });
+    expect(runningSessions({ home })[0]).toMatchObject({ name: 'Fee work' });
+  });
 });

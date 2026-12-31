@@ -37,6 +37,19 @@ it('lets go of a session that was opened elsewhere, after its turn', async () =>
   const b = tell('hi'); await until(b, (c) => !c.busy); yieldTo([{ ...other, id: b }]); expect(say({ id: b, folder, text: 'more' }, { claude }).hint).toMatch(/One moment/); await until(b, (c) => !c.mine);
 });
 
+describe('a session begun here', () => {
+  const titled = async (id: string): Promise<{ description: string; persist: boolean }[]> => { tell('titles', { id }); return JSON.parse((await until(id, (c) => !!c.note && !c.busy)).note); };
+  it('names itself, once, from the first message that says enough', async () => {
+    const id = tell('hi'); await until(id, (c) => !c.busy); expect(await titled(id)).toEqual([]);
+    tell('count the late return fee in one place only', { id }); await until(id, (c) => !c.busy); tell('and add a test for nine minutes late, please', { id }); await until(id, (c) => !c.busy);
+    const all = await titled(id); expect(all).toHaveLength(1); expect(all[0]).toMatchObject({ persist: true }); expect(all[0]!.description).toContain('count the late return fee'); expect(all[0]!.description).toContain('4 words or fewer');
+  });
+  it('leaves the session of the architecture requests, and one gone on with, as they are named', async () => {
+    const a = tell('draw what is inside the rides block', { design: true }); await until(a, (c) => !c.busy); expect(await titled(a)).toEqual([]);
+    const b: R = say({ id: '11111111-1111-4111-8111-111111111111', folder, text: 'go on with the late return fee' }, { claude }); ids.push(b.id!); await until(b.id!, (c) => !c.busy); expect(await titled(b.id!)).toEqual([]);
+  });
+});
+
 describe('a message sent while it works', () => {
   it('is shown at once, and read before the session starts anew with another mode', async () => {
     const id = tell('long'); expect(withWaiting(id, [])).toEqual([]); tell('and this', { id }); expect(withWaiting(id, [{ kind: 'you', at: 0, text: 'long' }])).toMatchObject([{ text: 'long' }, { kind: 'you', text: 'and this', waits: true }]);

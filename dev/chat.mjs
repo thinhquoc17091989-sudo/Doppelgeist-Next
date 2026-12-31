@@ -17,6 +17,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ownTool } from './backlog-tool.mjs';
+import { yours } from './sessions.mjs';
 
 const ASK = { permissions: { ask: ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit'] } }, NO_AUTO = 'Auto is not available for this session, so it asks you.';
 /** Saving to the person's own backlog needs no permission: what comes in is marked as new there (mcp/backlog.mjs). */
@@ -115,6 +116,15 @@ export function picturesOf(l) {
   if (l === undefined) return []; if (!Array.isArray(l) || l.length > 4) return null;
   return l.every((p) => /^image\/(png|jpeg|webp)$/.test(p?.type) && typeof p.data === 'string' && p.data.length > 0 && p.data.length < 5e6 && /^[A-Za-z0-9+/]+={0,2}$/.test(p.data)) ? l.map(({ type, data }) => ({ type, data })) : null;
 }
+/**
+ * A short name for a session, made by the session itself: Claude Code titles it beside the work, keeps the title in its
+ * transcript (VS Code reads it there too) and adds nothing to the chat. One small request, once, for a session begun here.
+ */
+const TITLE = (text) => `<request>\n${text.slice(0, 2000)}\n</request>\n\nThe title must have 4 words or fewer. Leave out filler words.`;
+function nameIt(c, text) {
+  if (!c.untitled || text.length < 20 || text.startsWith('/')) return; // "hi" says nothing to name it by: the next message may
+  c.untitled = false; void c.control({ subtype: 'generate_session_title', description: TITLE(text), persist: true });
+}
 /** Sends a message. A closed session is continued here; `folder` alone starts a new one. Returns { id } or { hint }. */
 export function say({ id, folder, live = false, text, pictures, mode, model, effort, design = false }, { claude = [findClaude()] } = {}) {
   const t = String(text ?? '').trim(), pics = picturesOf(pictures); if (!pics) return { hint: 'A picture could not be sent. Up to four fit, as PNG, JPEG or WebP.' }; if (!t && !pics.length) return { hint: 'Write a message first.' }; let c = id && chats.get(id);
@@ -124,9 +134,10 @@ export function say({ id, folder, live = false, text, pictures, mode, model, eff
     if (live) return { hint: 'This session is open somewhere else. Close it there first, or answer it there.' };
     if (!claude[0]) return { hint: 'Claude Code was not found. Install its VS Code extension first.' }; if (!existsSync(folder)) return { hint: `${folder} is gone.` };
     c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask', withOf({ model, effort }), design);
+    c.untitled = !id && !design; // A session of the architecture requests is named for what it does (dev/sessions.mjs)
   }
-  const uuid = randomUUID(); if (c.busy) c.waiting.push({ uuid, text: t.slice(0, 4000), pictures: pics.length, at: Date.now() }); // Written while it works: read after its step, or as its next turn
-  c.busy = true; clearTimeout(c.timer); notes.delete(c.id); c.send({ type: 'user', uuid, message: { role: 'user', content: [...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), ...(t ? [{ type: 'text', text: t }] : [])] }, parent_tool_use_id: null, session_id: c.id }); return { id: c.id };
+  const uuid = randomUUID(); if (c.busy) c.waiting.push({ uuid, text: yours(t), pictures: pics.length, at: Date.now() }); // Written while it works: read after its step, or as its next turn
+  c.busy = true; clearTimeout(c.timer); notes.delete(c.id); c.send({ type: 'user', uuid, message: { role: 'user', content: [...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), ...(t ? [{ type: 'text', text: t }] : [])] }, parent_tool_use_id: null, session_id: c.id }); nameIt(c, t); return { id: c.id };
 }
 /** Allows or refuses one request, or answers its questions. Returns why not, or null. */
 export function decide({ id, rid, allow, answers }) {

@@ -21,6 +21,11 @@ body.railed { padding-left: 48px; }
 #rail kbd { color: var(--muted); }
 #rail .fit { margin-top: auto; }
 @media (prefers-reduced-motion: reduce) { #rail, #rail * { transition: none; } }
+/* The map is still being drawn, behind this page */
+#rail .drawing .face::after { content: ''; position: absolute; right: 9px; bottom: 13px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: rail-drawing 1.4s ease-in-out infinite; }
+#rail .drawing small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+@keyframes rail-drawing { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { #rail .drawing .face::after { animation: none; } }
 #mapready { position: fixed; z-index: 40; right: 18px; bottom: 18px; display: flex; gap: 4px; max-width: min(92vw, 520px); padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--bar); box-shadow: 0 8px 24px rgb(0 0 0 / .28); }
 #mapready[hidden] { display: none; }
 #mapready .shut { flex: none; }

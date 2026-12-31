@@ -9,8 +9,13 @@ date as you build.
 
 - Stop switching between VS Code windows. Your projects’ Claude Code sessions sit side by side, three
   to a page, up to twelve.
-- See which one is working and which one is waiting for you.
+- See which one is working and which one is waiting for you. A session you start here names itself in
+  a few words.
 - Continue a closed session, or start a new one in any project, right from this window.
+- Type **@** in a chat to find a file of the project and put it in your message. **`*`** stands for
+  anything, as in `@*.md`, and one row takes every file that fits.
+- Tick **Start every new session in Auto** under a chat, and new ones no longer ask before each
+  command and file change. It is off until you tick it.
 - When a task is finished, answer **Does it work?** with one click.
 - **Pin** an answer, a table or a file in a chat, and jump back to it from the 📌 list.
 - On full screen, keep your notes beside the chat, with tabs for the documents and diagrams it made.
@@ -40,7 +45,15 @@ here, or copy your message and paste it there.
   and helps bring the diagram up to date.
 - **Review what comes next.** A proposed change appears inside the approved diagram, dashed, to approve
   or reject block by block.
-- Works with Kiro and Claude Code. With another AI, use **DoppelGeist: Map this project with your AI**.
+- **Keep working while it draws.** Open Sessions, Backlog or another map while inner diagrams and
+  behaviour views are generated: the drawing goes on, and Architecture is as you left it. With Claude
+  the drawing session is added to Sessions, and the same one is used the next time.
+- **Talk the diagram over.** With Claude, the chat button at the top right of the canvas opens the
+  session that drew this map, beside the diagram. Ask about it or ask for a change: what it proposes
+  appears in the diagram for you to approve.
+- Works with Kiro and Claude Code. GitHub Copilot can be set up too, to read the architecture and
+  propose changes; chat and approvals for it are not there yet.
+- With another AI, use **DoppelGeist: Map this project with your AI**.
 
 ![An approved architecture with the Orders block marked as changed since approval](https://raw.githubusercontent.com/thinhquoc17091989-sudo/Doppelgeist-Next/v0.3.15/docs/images/marketplace/code-changed.jpg)
 

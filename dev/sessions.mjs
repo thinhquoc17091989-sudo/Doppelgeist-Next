@@ -16,6 +16,22 @@ export const folderKey = (dir, platform = process.platform) => { const d = resol
 
 export function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 
+/** The name of a running session, when somebody gave it one. Claude Code's placeholder (the folder and two characters) says nothing. */
+function named(s) {
+  const name = typeof s.name === 'string' ? s.name : '';
+  if (s.nameSource === 'derived') return '';
+  return !s.nameSource && new RegExp(`^${basename(s.cwd).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-[0-9a-f]{2}$`, 'i').test(name) ? '' : name; // An older version says nothing about it
+}
+/** A title from what a person asked first, for a session that has none yet: its first sentence, kept short. */
+export function titleOf(text) {
+  const t = String(text ?? '');
+  if (t.startsWith('Doppelgeist Draw mode:') || t.startsWith('Read .doppel/ai/map-architecture.md')) return 'Drawing the architecture';
+  const line = t.replace(/<\/?pasted_content[^>]*>|\[Image[^\]]*\]/g, ' ').split('\n').map((l) => l.replace(/^\s*(#+|>+|[-*]|\d+[.)])\s+/, '').replace(/`|\*\*/g, '').replace(/\s+/g, ' ').trim()).find(Boolean) ?? '';
+  const first = line.split(/(?<=[.?!])\s/)[0], short = first.length >= 12 ? first : line;
+  if (short.length <= 50) return short.replace(/[.:,;]$/, '');
+  const cut = short.slice(0, 50); return `${cut.slice(0, cut.lastIndexOf(' ') > 25 ? cut.lastIndexOf(' ') : 50).replace(/[.:,;]$/, '')}…`;
+}
+
 /** The sessions that run now. A file whose process is gone was left behind by a crash. */
 export function runningSessions({ home = CLAUDE(), isAlive = alive } = {}) {
   const out = [];
@@ -24,7 +40,7 @@ export function runningSessions({ home = CLAUDE(), isAlive = alive } = {}) {
     try {
       const s = JSON.parse(readFileSync(join(home, 'sessions', f.name), 'utf8'));
       if (typeof s.sessionId !== 'string' || typeof s.cwd !== 'string' || !s.cwd || !Number.isInteger(s.pid) || !isAlive(s.pid)) continue;
-      out.push({ id: s.sessionId, pid: s.pid, name: typeof s.name === 'string' ? s.name : '', folder: s.cwd, status: s.status === 'busy' || s.status === 'waiting' ? s.status : 'idle', app: typeof s.entrypoint === 'string' ? s.entrypoint : '', since: Number(s.statusUpdatedAt) || Number(s.updatedAt) || 0 });
+      out.push({ id: s.sessionId, pid: s.pid, name: named(s), folder: s.cwd, status: s.status === 'busy' || s.status === 'waiting' ? s.status : 'idle', app: typeof s.entrypoint === 'string' ? s.entrypoint : '', since: Number(s.statusUpdatedAt) || Number(s.updatedAt) || 0 });
     } catch { /* being written, or not ours */ }
   }
   return out;
@@ -77,7 +93,7 @@ export function readRows(rows) {
 
 /** A transcript from its two ends: it can be 100 MB. The end grows when one long line fills it. */
 export function readTranscript(path, bytes = 262144) {
-  const out = { folder: '', title: '', ...readRows([]) }; let fd;
+  const out = { folder: '', title: '', first: '', ...readRows([]) }; let fd;
   try {
     fd = openSync(path, 'r'); const size = statSync(path).size;
     const part = (at, n) => { const b = Buffer.alloc(Math.min(n, size)); return b.toString('utf8', 0, readSync(fd, b, 0, b.length, at)).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); }; // The cut line at an end does not parse
@@ -86,6 +102,10 @@ export function readTranscript(path, bytes = 262144) {
     end = start;
     for (let n = bytes; size > bytes; n *= 4) { end = part(Math.max(0, size - n), n); if (n >= size || n > 4e6 || (end.some((r) => r.type === 'assistant') && (n > 1e6 || end.some((r) => r.permissionMode)))) break; }
     out.folder = start.find(has)?.cwd ?? '';
+    for (const r of start) { // What was asked first: it stays, so a title made of it does not change with every message
+      if (r.type !== 'user' || r.isMeta || r.isCompactSummary || r.isSidechain) continue;
+      const said = own(textOf(r.message?.content)); if (said && !peerOf(said)) { out.first = clip(said, 400); break; }
+    }
     for (const [type, key] of [['ai-title', 'aiTitle'], ['custom-title', 'customTitle']]) for (const r of [...start, ...end]) if (r.type === type && typeof r[key] === 'string' && r[key]) out.title = r[key];
     Object.assign(out, readRows(end));
   } catch { /* unreadable: no folder, so it is left out */ } finally { if (fd !== undefined) closeSync(fd); }
@@ -93,12 +113,14 @@ export function readTranscript(path, bytes = 262144) {
 }
 
 /** The page shows a person's own words, not what the editor or Claude Code added around them. */
-export const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').trim() || slash(s);
+export const own = (s) => String(s ?? '').replace(/<(system-reminder|ide_\w+|command-\w+|local-command-\w+|task-notification)>[\s\S]*?<\/\1>/g, '').replace(/<\/?pasted_content\b[^>]*>\n?/g, '').trim() || slash(s); // What you pasted stays, without the marks around it
 /** A skill or command someone used, the way they typed it. */
 function slash(s) { const t = String(s ?? ''), n = /<command-name>\s*(\/[^<\s]{1,80})\s*<\/command-name>/.exec(t)?.[1]; return n ? `${n} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1] ?? ''}`.trim() : ''; }
 /** What Claude Code itself answered to a command, such as /context. */
 const printed = (r) => (r.type === 'system' && r.subtype === 'local_command' ? (/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/.exec(String(r.content ?? ''))?.[1] ?? '').replace(/\u001b\[[\d;]*m/g, '').replace(/^\(no content\)$/, '').trim() : '');
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
+/** As much of a message of yours as the chat keeps: enough to copy back what you pasted. */
+export const yours = (s) => cut(String(s), 20000);
 export const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => x.text).join('\n') : '');
 /** What another Claude session wrote to this one, or a notice about it: nobody typed that here. { from, text }, without what Claude Code puts around it. */
 export function peerOf(s) {
@@ -118,19 +140,19 @@ export function feedOf(rows, most = 200) {
   const out = [], steps = new Map(), sent = new Map(), helpers = new Map(); let queue = []; const drop = (l) => { queue = queue.filter((q) => !l.includes(q)); for (const q of l) out.splice(out.indexOf(q), 1); };
   for (const r of rows) {
     if (r.type === 'queue-operation') { // Sent while it works: shown at once, and marked until the session has seen it
-      const p = peerIn(r.content), text = p ? p.text : own(r.content); if (r.operation === 'enqueue' && text) { const q = { ...(p ? { kind: p.agent ? 'agent' : 'peer', from: p.from } : { kind: 'you' }), at: Date.parse(r.timestamp) || 0, text: cut(text, p?.agent ? 12000 : 4000), waits: true }; queue.push(q); out.push(q); }
-      if (r.operation === 'popAll') drop(queue); if (r.operation === 'remove' && r.reason !== 'absorbed_mid_turn') drop(queue.filter((q) => q.text === cut(text, 4000)).slice(0, 1)); continue;
+      const p = peerIn(r.content), text = p ? p.text : own(r.content); if (r.operation === 'enqueue' && text) { const q = { ...(p ? { kind: p.agent ? 'agent' : 'peer', from: p.from } : { kind: 'you' }), at: Date.parse(r.timestamp) || 0, text: p?.agent ? cut(text, 12000) : p ? cut(text, 4000) : yours(text), waits: true }; queue.push(q); out.push(q); }
+      if (r.operation === 'popAll') drop(queue); if (r.operation === 'remove' && r.reason !== 'absorbed_mid_turn') drop(queue.filter((q) => q.text === (q.kind === 'you' ? yours(text) : cut(text, 4000))).slice(0, 1)); continue;
     }
     const by = r.isSidechain ? null : peerIn(r.type === 'user' ? textOf(r.message?.content) : r.type === 'attachment' && r.attachment?.type === 'queued_command' ? textOf(r.attachment.prompt) : '');
     if (by) { const kind = by.agent ? 'agent' : 'peer', text = cut(by.text, by.agent ? 12000 : 4000), q = queue.find((x) => x.kind === kind && x.from === by.from && x.text === text); if (q) { q.waits = false; queue = queue.filter((x) => x !== q); } else if (text) out.push({ kind, from: by.from, at: Date.parse(r.timestamp) || 0, text }); continue; }
-    const seen = r.isSidechain ? '' : midway(r); if (seen) { const text = cut(seen, 4000), q = queue.find((x) => x.text === text); if (q) { q.waits = false; q.pictures = pictures(r.attachment.prompt); queue = queue.filter((x) => x !== q); } else out.push({ kind: 'you', at: Date.parse(r.timestamp) || 0, text, pictures: pictures(r.attachment.prompt) }); continue; }
+    const seen = r.isSidechain ? '' : midway(r); if (seen) { const text = yours(seen), q = queue.find((x) => x.text === text); if (q) { q.waits = false; q.pictures = pictures(r.attachment.prompt); queue = queue.filter((x) => x !== q); } else out.push({ kind: 'you', at: Date.parse(r.timestamp) || 0, text, pictures: pictures(r.attachment.prompt) }); continue; }
     const answer = r.isSidechain ? '' : printed(r); if (answer) { out.push({ kind: 'said', at: Date.parse(r.timestamp) || 0, text: cut(answer, 12000) }); continue; }
     if (r.isSidechain || r.isMeta || (r.type !== 'user' && r.type !== 'assistant')) continue;
     if (r.isCompactSummary) { const text = String(textOf(r.message?.content)).trim(); if (text) out.push({ kind: 'sum', at: Date.parse(r.timestamp) || 0, text: cut(text, 12000) }); continue; } // Written by Claude Code in a person's place, when a chat is compacted
     const at = Date.parse(r.timestamp) || 0, c = r.message?.content, parts = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? [...c] : [], pics = r.type === 'user' ? pictures(c) : 0; let told = false;
     if (pics && !parts.some((x) => x.type === 'text' && own(x.text))) parts.push({ type: 'text', text: 'Sent a picture' });
     for (const x of parts) {
-      if (x.type === 'text') { const text = r.type === 'user' ? own(x.text) : String(x.text ?? '').trim(); if (text) { if (r.type === 'user') drop(queue.filter((q) => cut(text, 4000).includes(q.text))); if (r.type === 'user') for (const s of steps.values()) s.open = false; out.push({ kind: r.type === 'user' ? 'you' : 'said', at, text: cut(text, r.type === 'user' ? 4000 : 12000), ...(pics && !told ? { pictures: pics } : {}) }); told = true; } }
+      if (x.type === 'text') { const text = r.type === 'user' ? own(x.text) : String(x.text ?? '').trim(); if (text) { if (r.type === 'user') drop(queue.filter((q) => yours(text).includes(q.text))); if (r.type === 'user') for (const s of steps.values()) s.open = false; out.push({ kind: r.type === 'user' ? 'you' : 'said', at, text: r.type === 'user' ? yours(text) : cut(text, 12000), ...(pics && !told ? { pictures: pics } : {}) }); told = true; } }
       if (r.type === 'assistant' && x.type === 'tool_use' && /^(Agent|Task)$/.test(x.name)) sent.set(x.id, clip(x.input?.description, 80));
       if (r.type === 'user' && x.type === 'tool_result' && sent.has(x.tool_use_id)) { const h = /\bagentId: ([\w-]{1,64})/.exec(textOf(x.content))?.[1]; if (h) helpers.set(h, sent.get(x.tool_use_id)); }
       if (r.type === 'assistant' && x.type === 'tool_use') { const s = { kind: 'step', at, does: kindOf(x.name, x.input), file: String(x.input?.file_path ?? x.input?.notebook_path ?? ''), text: stepOf(x.name, x.input) ?? (x.name === 'AskUserQuestion' ? 'Asked you a question' : x.name), command: x.name === 'Bash' || x.name === 'PowerShell' ? cut(String(x.input?.command ?? ''), 600) : '', output: '', failed: false, open: true }; steps.set(x.id, s); out.push(s); }
@@ -177,7 +199,7 @@ export function readSessions({ home = CLAUDE(), days = 7, now = Date.now(), isAl
         const mark = `${st.mtimeMs}:${st.size}`; let t = cache.get(path); if (t?.mark !== mark) { t = { mark, ...readTranscript(path) }; cache.set(path, t); }
         if (!t.folder || (!live && !t.title && !t.asked)) continue; run.delete(id); // Opened and never used
         const s = { id, status: live?.status ?? 'ended', since: live?.since ?? st.mtimeMs, kind: t.kind, question: live ? t.question : null };
-        out.push({ id, title: t.title || live?.name || clip(t.asked, 60) || 'New session', folder: t.folder, live: !!live, app: live?.app ?? '', since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question, asks: !!s.question || s.status === 'waiting', thinks: s.status === 'busy' && t.thinks, last: t.last, model: t.model, effort: t.effort, mode: t.mode });
+        out.push({ id, title: t.title || live?.name || titleOf(t.first || t.asked) || 'New session', folder: t.folder, live: !!live, app: live?.app ?? '', since: s.since, state: stateOf(s, { seen, now }), asked: t.asked, steps: t.steps, said: t.said, question: s.question, asks: !!s.question || s.status === 'waiting', thinks: s.status === 'busy' && t.thinks, last: t.last, model: t.model, effort: t.effort, mode: t.mode });
       } catch { /* gone since it was listed */ }
     }
   }

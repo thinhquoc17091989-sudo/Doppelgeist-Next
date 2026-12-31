@@ -133,6 +133,13 @@ export interface GhostHost {
   innerKind(id: string): 'component' | 'behaviour';
   /** Kiro drew block `id`'s behaviour views (`names`, under architecture/): the block opens into the first. */
   viewsDrawn(diagram: string, id: string, names: string[]): void;
+  /**
+   * What the AI is drawing for this page now, '' when nothing: said to the window that holds the page, which then keeps
+   * it open behind the other modes. Taken down, the page would lose the blocks still to be asked and what to review.
+   */
+  drawing(text: string): void;
+  /** Whether the AI's session is still at it, where the server can tell (Claude's can, a Kiro CLI cannot). */
+  stillWorking(): boolean;
   /** Turns Draw mode on for the open diagram, when it can be drawn on: a menu item picked outside it. */
   enterGhost(): boolean;
   /** The open diagram when Draw mode could be turned on for it, whether or not it is on. */
@@ -427,9 +434,15 @@ export function createGhostMode(host: GhostHost) {
       clearTimeout(askTimer);
       // Asked for a block's behaviour, Kiro writes nothing when the views there already show it all,
       // and says so in its reply: that is an answer, not a silence.
-      askTimer = window.setTimeout(() => stopWaiting(inner?.views
-        ? kt`Kiro drew no new behaviour view of ${label.replace(/^Behaviour of /, '')} in ${ASK_WAIT_MS / 60_000} minutes: its reply says whether the views there already show it all.`
-        : kt`Kiro has not changed the draft in ${ASK_WAIT_MS / 60_000} minutes. Check its window, then ask again.`), ASK_WAIT_MS);
+      // A session still at work, or waiting for the reviewer's answer in Sessions, is waited for again: given up on,
+      // the next block was asked of it while it was still on this one, and this one's drawing was not taken as its answer.
+      const late = (): void => {
+        if (host.stillWorking()) { askTimer = window.setTimeout(late, ASK_WAIT_MS); return; }
+        stopWaiting(inner?.views
+          ? kt`Kiro drew no new behaviour view of ${label.replace(/^Behaviour of /, '')} in ${ASK_WAIT_MS / 60_000} minutes: its reply says whether the views there already show it all.`
+          : kt`Kiro has not changed the draft in ${ASK_WAIT_MS / 60_000} minutes. Check its window, then ask again.`);
+      };
+      askTimer = window.setTimeout(late, ASK_WAIT_MS);
     } catch {
       asking = null;
       say(kt('No project server: Kiro cannot be asked from here.'));
@@ -615,7 +628,10 @@ export function createGhostMode(host: GhostHost) {
       : asking ? kt`Waiting for Kiro to finish “${asking.label}”` : 'Starting the next one…');
     progEl.hidden = false;
   }
-  setInterval(drawProgress, 500);
+  setInterval(() => {
+    drawProgress();
+    host.drawing(asking?.inner || innerQueue.length || run.starting ? `Generating inside ${run.root || 'the blocks'}` : asking?.label ?? '');
+  }, 500);
 
   /** The next inner diagram in line, once Kiro is free. */
   function nextInner() {

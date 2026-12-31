@@ -31,6 +31,9 @@ export function newMaps(tools: Tool[], seen: Map<string, string>, asked: [string
   });
 }
 
+/** The frame a page shows another mode in, over itself, so that it stays as it is underneath (architecture.ts). */
+export const OVER = 'doppel-over';
+
 const KEEP = 'doppelgeist.rail', STILL = 'doppelgeist.still', SVG = 'http://www.w3.org/2000/svg';
 function icon(d: string): SVGElement { const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
 const typing = (e: Element | null): boolean => !!e && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || (e as HTMLElement).isContentEditable);
@@ -44,8 +47,17 @@ type Options = {
   /** A page that reads the tools itself hands them over with `take`. */
   feeds?: boolean;
   full?: () => void;
+  /** True when the page made the move itself, because it has to stay: it shows that page over itself. */
+  away?: (page: string) => boolean;
 };
-export function rail(o: Options): { draw: () => void; take: (tools: Tool[]) => void } {
+export function rail(o: Options): { draw: () => void; take: (tools: Tool[]) => void; cover: (on: boolean) => void } {
+  // Shown over a map that is still being drawn: Architecture is underneath, and is gone back to rather than loaded
+  const over = window.name === OVER && window.parent !== window;
+  const under = (search = ''): void => window.parent.postMessage({ doppel: 'back', search }, location.origin);
+  if (over && o.mode === 'arch') under(location.search);
+  let covered = false, drawing = '';
+  /** Goes to another mode's page. */
+  const move = (page: string): void => { if (over && page.startsWith('architecture.html')) under(new URL(page, location.href).search); else if (!o.away?.(page)) location.href = page; };
   const nav = el('nav'), inner = el('div', 'inner'); nav.id = 'rail'; nav.ariaLabel = 'Doppelgeist'; nav.append(inner); document.body.prepend(nav); document.body.classList.add('railed');
   let tools: Tool[] = [], drawn = ''; try { const l: unknown = JSON.parse(sessionStorage.getItem(KEEP) ?? '[]'); if (Array.isArray(l)) tools = l as Tool[]; } catch { /* nothing kept */ }
 
@@ -64,9 +76,9 @@ export function rail(o: Options): { draw: () => void; take: (tools: Tool[]) => v
     r.append(p, el('span', 'txt', el('b', '', name), ...(about ? [el('small', '', about)] : []))); if (end) r.append(el('kbd', '', end)); return r;
   };
   const draw = (): void => {
-    const at = o.tool?.() ?? '', n = MODES.map(([m]) => waiting(m, tools)), now = JSON.stringify([at, n]); if (now === drawn) return; drawn = now;
+    const at = o.tool?.() ?? '', n = MODES.map(([m]) => waiting(m, tools)), now = JSON.stringify([at, n, drawing]); if (now === drawn) return; drawn = now;
     const f = document.activeElement as HTMLElement | null, k = f && nav.contains(f) ? f.dataset.k : undefined, y = inner.scrollTop;
-    inner.replaceChildren(...MODES.map(([m, name, about, d], i) => { const a = el('a', 'mode') as HTMLAnchorElement; a.href = pageOfMode(m, at); if (m === o.mode) a.setAttribute('aria-current', 'page'); a.onclick = () => { sessionStorage.setItem(STILL, '1'); }; return row(a, `mode ${m}`, icon(d), name, about, n[i]!, String(i + 1)); }),
+    inner.replaceChildren(...MODES.map(([m, name, about, d], i) => { const a = el('a', 'mode') as HTMLAnchorElement; a.href = pageOfMode(m, at); if (m === o.mode) a.setAttribute('aria-current', 'page'); a.onclick = (e) => { sessionStorage.setItem(STILL, '1'); if (e.ctrlKey || e.metaKey || e.shiftKey) return; if ((over && m === 'arch') || o.away?.(a.getAttribute('href')!)) { e.preventDefault(); shut(); if (over) under(); } }; const busy = m === 'arch' ? drawing : ''; a.classList.toggle('drawing', !!busy); return row(a, `mode ${m}`, icon(d), name, busy || about, n[i]!, String(i + 1)); }),
       ...(o.full ? [row(button('', () => { shut(); o.full!(); }, 'mode fit'), 'full', icon(FULL), 'Full screen', 'Only the drawing', 0)] : []));
     inner.scrollTop = y; if (k) [...nav.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === k)?.focus();
   };
@@ -74,9 +86,10 @@ export function rail(o: Options): { draw: () => void; take: (tools: Tool[]) => v
   const seen = new Map<string, string>(), waited = new Map<string, boolean>(), note = el('div'); note.id = 'mapready'; note.setAttribute('role', 'status'); note.hidden = true; document.body.append(note);
   const holds = (): boolean => !!o.busy?.() || !!document.querySelector('dialog[open], :popover-open') || [...document.querySelectorAll('textarea')].some((t) => !!t.value.trim()) || (typing(document.activeElement) && !!((document.activeElement as HTMLInputElement).value ?? document.activeElement!.textContent ?? '').trim());
   const forget = (key: string): void => { awaitMap(key, ''); if (note.dataset.key === key) note.hidden = true; };
-  const showMap = (key: string): void => { forget(key); location.href = architectureOf(key); };
+  const showMap = (key: string): void => { forget(key); move(architectureOf(key)); };
   // `go`: it may be shown at once, as a map asked for here or of this window's own project; another tool's only says so.
   const ready = (t: Tool, go: boolean, changed = false): void => {
+    if (covered) return; // The page shown over this one says it, or goes there
     if (o.mode === 'arch' && (o.tool?.() === t.key || (t.here && new URLSearchParams(location.search).has('here')))) { forget(t.key); return; } // It is on the screen already
     if (go && !holds()) { showMap(t.key); return; }
     note.dataset.key = t.key; note.hidden = false;
@@ -94,16 +107,22 @@ export function rail(o: Options): { draw: () => void; take: (tools: Tool[]) => v
 
   // Before the page's own keys, so Esc closes what is open first and leaves the mode only after that
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || typing(document.activeElement) || document.querySelector('dialog[open], :popover-open')) return;
-    const m = MODES[Number(e.key) - 1]?.[0] ?? (e.key === 'Escape' && o.mode !== 'ghosts' && !o.busy?.() ? 'ghosts' : undefined); if (m && m !== o.mode) { e.preventDefault(); location.href = pageOfMode(m, o.tool?.()); }
+    if (covered || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || typing(document.activeElement) || document.querySelector('dialog[open], :popover-open')) return;
+    const m = MODES[Number(e.key) - 1]?.[0] ?? (e.key === 'Escape' && o.mode !== 'ghosts' && !o.busy?.() ? 'ghosts' : undefined); if (m && m !== o.mode) { e.preventDefault(); move(pageOfMode(m, o.tool?.())); }
   }, true);
   const poll = async (): Promise<void> => { if (!document.hidden) try { const a = await (await fetch('api/ghosts')).json() as { ok: boolean; tools?: Tool[] }; if (a.ok && a.tools) take(a.tools); } catch { /* the page says it */ } window.setTimeout(() => void poll(), 5000); };
   // The next start opens where the person was last: told when this page opens, when it shows something else, and when they come back to it
   let told = '';
   const tell = (again = false): void => {
+    if (covered) return; // The page over this one is what the person sees
     const now = JSON.stringify({ page: o.mode, tool: o.tool?.() ?? '', here: o.mode === 'arch' && new URLSearchParams(location.search).has('here'), ids: o.mode === 'talk' ? watched() : [] }); if (now === told && !again) return; told = now;
     void fetch('api/ghosts/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: now, keepalive: true }).catch(() => { told = ''; });
   };
   tell(); window.setInterval(() => { if (!document.hidden) tell(); }, 1000); window.addEventListener('focus', () => tell(true)); window.addEventListener('pagehide', () => tell());
-  draw(); if (!o.feeds) void poll(); return { draw, take };
+  if (over) window.addEventListener('message', (e) => {
+    const m = e.source === window.parent && e.origin === location.origin ? e.data as { doppel?: string; text?: unknown } | null : null; if (m?.doppel === 'drawing') { drawing = String(m.text ?? ''); draw(); }
+  });
+  // While another page lies over this one, it listens for nothing: a browser keeps only six connections to one address
+  const cover = (on: boolean): void => { covered = on; if (on) { events?.close(); events = null; } else { listen(); tell(true); } };
+  draw(); if (!o.feeds) void poll(); return { draw, take, cover };
 }

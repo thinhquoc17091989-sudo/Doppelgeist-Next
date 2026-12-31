@@ -18,6 +18,18 @@ a.brand { color: inherit; text-decoration: none; }
 .you { width: fit-content; max-width: 86%; margin-left: auto; padding: 9px 13px; border-radius: 14px 14px 4px 14px; background: var(--dark); color: #fff; white-space: pre-wrap; }
 .you::selection { background: #f26a1b; }
 .you small { display: block; margin-top: 4px; color: #c9cbd4; }
+/* Copy: under a short message when you point at it, and always at the foot of a long one */
+.you { position: relative; }
+.you > button.copy { position: absolute; right: 0; top: 100%; opacity: 0; height: 20px; }
+.you:hover > button.copy, .you > button.copy:focus-visible { opacity: 1; }
+.you.long { width: 86%; }
+.you.short > .text { max-height: 8.7em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.you .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 7px; white-space: normal; }
+.you .foot button { background: #ffffff1a; border-color: #ffffff33; color: #fff; }
+.you .foot button:hover { background: #ffffff30; border-color: #fff; color: #fff; }
+.you .foot button.more { padding: 2px 10px; font-size: 12px; }
+.you .foot button.more::after { content: attr(data-label); }
+.you .foot button.copy.done { color: #7fdca6; border-color: #7fdca6; }
 .feed > .said { padding: 2px 2px 4px; border: 0; border-radius: 0; background: none; }
 .feed > .you + *, .feed > * + .you { margin-top: 18px; }
 .step { color: var(--muted); font-size: 13px; }
@@ -143,6 +155,7 @@ button.link:hover { background: var(--ask); }
 .howpop .now span { display: block; font-size: 13px; color: var(--muted); }
 .howpop h3 { margin: 14px 0 5px; font-size: 13px; color: var(--muted); }
 .howpop p { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
+.howpop .every { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 13px; cursor: pointer; }
 .howpop .there { margin-top: 14px; padding: 9px 12px; border-radius: 9px; background: var(--soft); font-size: 13px; color: var(--text); }
 .howpop .seg { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--soft); }
 .howpop .seg button { flex: 1; padding: 6px 4px; border: 0; background: none; }
@@ -309,3 +322,21 @@ body.full .notepad { display: flex; flex: 1; flex-direction: column; min-width: 
 .pinrow small { font-size: 12px; font-weight: 400; color: var(--muted); }
 .pinrow .kept { margin: 2px 6px 8px; padding-left: 9px; border-left: 3px solid var(--line); max-height: 180px; overflow: auto; white-space: pre-wrap; font-size: 12.5px; }
 .pinlist .none { margin: 0; padding: 8px; font-size: 13px; color: var(--muted); }
+/* The chat beside a project's map (watch.html?one=…): the one column, to the edges of the panel it is shown in */
+body.solo #bar, body.solo .turn, body.solo #menu { display: none; }
+body.solo { height: 100vh; }
+body.solo #cols { gap: 0; padding: 0; }
+body.solo .col, body.solo.full .col { flex: 1 1 0; border: 0; border-radius: 0; }
+body.solo .feed { max-height: none; } /* A narrow panel is not a small screen: the chat takes what the message box leaves */
+body.solo .col .top { padding: 8px 10px; }
+body.solo .col .top .mini { width: 34px; height: 30px; }
+body.solo .col h1 { font-size: 14px; }
+body.solo.full #cols { flex-direction: column; padding: 0; }
+body.solo.full .grip { display: none; }
+body.solo.full .beside { border-width: 1px 0 0; border-radius: 0; }
+
+/* The files behind “@” (mention.ts): a name, and the folder it is in */
+.slash.files .file { display: flex; align-items: baseline; gap: 9px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.slash.files .file:hover { background: var(--faint); } .slash.files .file[aria-selected="true"] { background: var(--on); }
+.slash.files b { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.slash.files small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }

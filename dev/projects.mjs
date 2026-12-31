@@ -27,11 +27,12 @@ export function mapOf(folder) {
 }
 
 export const ASK_MAP = `Read ${GUIDE} in this project and follow it. Change no code. When proposals.md is written, tell me in short what you found and what I should look at.`;
-/** Puts the guide in the project; `kiro` and `claude` add the rules, hooks and tools each of them needs as well. */
-export async function prepare(folder, { kiro = false, claude = false } = {}) {
+/** Puts the guide in the project; `kiro`, `claude` and `copilot` add what each of them needs as well. */
+export async function prepare(folder, { kiro = false, claude = false, copilot = false } = {}) {
   const f = join(folder, GUIDE); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, read(join(HERE, 'extension', 'map-architecture.md')));
   if (kiro) { const { runInit } = await import('../bin/init.mjs'), r = runInit(folder, HERE); if (r.failed?.length) return `Kiro's files could not all be written: ${r.failed.join(', ')}`; }
-  if (claude) { const { initClaude } = await import('../bin/init-claude.mjs'), r = initClaude(folder, HERE); if (r.failed.length) return `Not everything for Claude could be written: ${r.failed.join(' ')}`; } return null;
+  if (claude) { const { initClaude } = await import('../bin/init-claude.mjs'), r = initClaude(folder, HERE); if (r.failed.length) return `Not everything for Claude could be written: ${r.failed.join(' ')}`; }
+  if (copilot) { const { initCopilot } = await import('../bin/init-copilot.mjs'), r = initCopilot(folder, HERE); if (r.failed.length) return `Not everything for Copilot could be written: ${r.failed.join(' ')}`; } return null;
 }
 
 const open = new Map();

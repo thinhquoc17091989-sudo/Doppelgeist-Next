@@ -1,13 +1,14 @@
 /** The watch window: three sessions side by side, more on further pages, from one tool or several: what each is doing now, and a chat with it. */
 import { BEAT, beat } from './beat';
-import { $, ago, button, el, line, mini, MOST, OWN, OWNED, ownWindow, pageOf, runs, SHOW, SIDE, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
+import { $, ago, button, copier, el, line, mini, MOST, OWN, OWNED, ownWindow, pageOf, runs, SHOW, SIDE, watch, WATCH, watched, type Answer, type Session, type Tool } from './common';
 import { emptyStart } from './start';
 import { chatBox, NEW, type Chat } from './chat';
 import { fold, type Item } from './fold';
 import { outputAt, withCards, type Output, type Told } from './made';
 import { pinning } from './pins';
 import { wordAt, type Doing } from './mood';
-import { rail } from './rail';
+import { OVER, rail } from './rail';
+import { begun } from './how';
 import { pen } from './rename';
 import { fromReply } from './note-html';
 import { notePanel } from './note';
@@ -23,15 +24,25 @@ let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string
 const find = (id: string): [Tool, Session] | undefined => { for (const t of tools) { const s = t.sessions.find((x) => x.id === id); if (s) return [t, s]; } return undefined; };
 
 /** The page in view, and its sessions. Only these are read; the others keep what they last showed, and what you typed. */
+/**
+ * `?one=` is the chat beside a project's map (src/ui/chatdock.ts): that one session and nothing else. What is watched
+ * here, and on full screen, is left as it is.
+ */
+const asked_ = new URLSearchParams(location.search);
+let solo = asked_.get('one') ?? '';
+if (solo) document.body.classList.add('solo');
+const listed = (): string[] => (solo ? [solo] : watched());
+/** To the map page around the chat: close it, or which session it talks to now. */
+const around = (m: object): void => window.parent.postMessage({ doppel: 'chat', ...m }, location.origin);
 // A start may come from another project's address, where the browser does not know which chats were open
-const were = new URLSearchParams(location.search).get('ids')?.split(',').filter(Boolean) ?? [];
+const were = asked_.get('ids')?.split(',').filter(Boolean) ?? [];
 if (were.length) { if (were.join() !== watched().filter((x) => !x.startsWith(NEW)).join()) watch(were); history.replaceState(null, '', 'watch.html'); }
-let page = pageOf(watched(), localStorage.getItem(SHOW));
+let page = pageOf(listed(), localStorage.getItem(SHOW));
 /** One session on the whole page, with your notes beside it. It stays so when the page is loaded again. */
 const FULL = 'doppelgeist.full', WIDE = 'doppelgeist.chatwidth';
-let full = sessionStorage.getItem(FULL) ?? '';
-const inView = (): string[] => (full && watched().includes(full) ? [full] : watched().slice(page * SIDE, page * SIDE + SIDE));
-function setFull(id: string): void { full = id; if (id) { sessionStorage.setItem(FULL, id); localStorage.setItem(SHOW, id); } else sessionStorage.removeItem(FULL); menu = null; draw(); void load(); }
+let full = solo ? '' : sessionStorage.getItem(FULL) ?? '';
+const inView = (): string[] => (solo ? [solo] : full && watched().includes(full) ? [full] : watched().slice(page * SIDE, page * SIDE + SIDE));
+function setFull(id: string): void { full = id; if (solo) { /* for this chat only */ } else if (id) { sessionStorage.setItem(FULL, id); localStorage.setItem(SHOW, id); } else sessionStorage.removeItem(FULL); menu = null; draw(); void load(); }
 function turnTo(to: number): void { page = pageOf(watched(), null, to); const id = inView()[0]; if (id) localStorage.setItem(SHOW, id); menu = null; draw(); void load(); }
 function change(ids: string[], show: string | null = null): void { watch(ids); page = pageOf(ids, show, page); const id = show ?? inView()[0]; if (id) localStorage.setItem(SHOW, id); draw(); void load(); }
 let asked = 0;
@@ -43,7 +54,7 @@ async function load(): Promise<void> {
 }
 /** Reads a session of another page once, so that turning to it shows it at once. */
 async function warm(): Promise<void> {
-  const id = watched().find((x) => !feeds[x] && find(x)); if (!id) return;
+  const id = listed().find((x) => !feeds[x] && find(x)); if (!id) return;
   try { const a = await (await fetch(`api/ghosts/watch?ids=${encodeURIComponent(id)}`)).json() as Watched; if (a.ok && !feeds[id]) { feeds = { ...a.feeds, ...feeds }; chats = { ...a.chats, ...chats }; outputs = { ...a.outputs, ...outputs }; reviewed = { ...a.reviews, ...reviewed }; } } catch { /* it is read when its page is turned to */ }
 }
 async function poll(): Promise<void> { if (!document.hidden) { await load(); await warm(); } window.setTimeout(() => void poll(), 2000); }
@@ -58,7 +69,10 @@ const review = reviews({
   lines: async (id, file) => { try { const a = await (await fetch('api/ghosts/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, file, what: 'lines' }) })).json() as Answer & Lines; return a.ok ? a : null; } catch { return null; } },
   test: (id) => void ask('review', { id, what: 'test' }), say: (id, end, what, text) => void ask('review', { id, end, what, ...(what === 'keep' ? { text } : {}) }), write: (id, text) => box.write(id, text), redraw: () => draw() });
 /** A new session has no id until its first message: its place in the window then becomes the session's. */
-const box = chatBox(ask, (was, id) => { if (full === was) { full = id; sessionStorage.setItem(FULL, id); } change(watched().map((x) => (x === was ? id : x))); });
+const box = chatBox(solo ? (path, body, doing) => ask(path, path === 'say' ? { ...body, design: true } : body, doing) : ask, (was, id) => {
+  if (solo) { if (solo !== was) return; solo = id; if (full === was) full = id; around({ id }); draw(); void load(); return; }
+  if (full === was) { full = id; sessionStorage.setItem(FULL, id); } change(watched().map((x) => (x === was ? id : x)));
+});
 const pad = notePanel((id, text) => box.write(id, text), (text) => tell(text), (id, files) => box.attach(id, files)), grip = el('div', 'grip');
 /** A diagram in a reply: a card that shows it beside the chat, on full screen. */
 const draws = (id: string): Draws => (text, heading) => {
@@ -76,7 +90,7 @@ document.addEventListener('mouseup', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (full && e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); side.flip(); } });
 /* A pin of a chat that is not on screen brings it there, in the place of the one you were reading */
-const pins = pinning({ say: (text) => tell(text), open: (session, from) => { const l = watched(); change(l.includes(session) ? l : l.includes(from) ? l.map((x) => (x === from ? session : x)) : [session, ...l], session); if (full) setFull(session); } });
+const pins = pinning({ say: (text) => tell(text), open: (session, from) => { if (solo) return tell('That pin is in another chat. Open it in Sessions.'); const l = watched(); change(l.includes(session) ? l : l.includes(from) ? l.map((x) => (x === from ? session : x)) : [session, ...l], session); if (full) setFull(session); } });
 /** What a reply says can be taken over into a note, and each of its tables on its own. */
 function takes(id: string, x: Item, said: HTMLElement): HTMLElement {
   const under = (...kids: [string, string, () => void][]): HTMLElement => el('div', 'under', ...kids.map(([text, k, act]) => { const b = button(text, act); b.dataset.k = `${k} ${id} ${x.at}`; return b; }));
@@ -121,7 +135,7 @@ function item(id: string, x: Item): HTMLElement {
 }
 function built(id: string, x: Item): HTMLElement {
   if (x.kind === 'sum') return summary(id, x); if (x.kind === 'peer') return peer(id, x); if (x.kind === 'agent') return agent(id, x);
-  if (x.kind === 'you') return el('div', 'you', ...linked(x.text), ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : [])); if (x.kind !== 'step') { const e = el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id), draws(id)) : x.text); return full && x.kind === 'said' ? takes(id, x, e) : e; }
+  if (x.kind === 'you') return mine(id, x); if (x.kind !== 'step') { const e = el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id), draws(id)) : x.text); return full && x.kind === 'said' ? takes(id, x, e) : e; }
   const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', ...linked(x.output))); return e;
 }
 /** A mockup or picture, large. Its page runs in a sandbox, cut off from this one (dev/outputs.mjs). */
@@ -130,6 +144,15 @@ function view(id: string, o: Output): void {
   if (o.kind === 'page') { const f = el('iframe') as HTMLIFrameElement; f.setAttribute('sandbox', 'allow-scripts'); f.title = o.name; f.src = src; show = f; } else if (o.kind === 'text') { show = el('div', 'doc', el('p', '', 'Loading…')); show.tabIndex = 0; const e = show; void fetch(src).then(async (r) => { if (!r.ok) throw r; e.replaceChildren(words((await r.text()).slice(0, 1e6))); }).catch(() => e.replaceChildren(el('p', '', 'That document could not be read.'))); } else { const i = el('img') as HTMLImageElement; i.alt = o.name; i.src = src; show = el('div', 'pic', i); }
   const say = button('Write about it', () => { d.close(); box.write(id, `About ${o.file}: `); });
   d.replaceChildren(el('div', 'top', el('div', '', el('h1', '', o.name), el('div', 'folder', `${o.file} · changed ${ago(o.at)}`)), button(o.kind === 'text' ? 'Open the file' : 'Open in browser', () => void ask('open', { id, file: o.file })), say, button('Close', () => d.close(), 'main')), show); d.onclose = () => d.replaceChildren(); d.showModal();
+}
+/** What you wrote. A long one, such as something pasted, shows its start and opens on request. Copying gives all of it, as written. */
+function mine(id: string, x: Item): HTMLElement {
+  const shown = x.text.replace(/\n([ \t]*\n){2,}/g, '\n\n'), lines = shown.split('\n').length, long = lines > 10 || shown.length > 700;
+  const e = el('div', 'you', el('div', 'text', ...linked(shown)), ...(x.pictures && x.text !== 'Sent a picture' ? [el('small', '', x.pictures === 1 ? 'With a picture' : `With ${x.pictures} pictures`)] : []), ...(x.waits ? [el('small', '', 'Sent. It reads this after the step it is on.')] : []));
+  const copy = copier(() => x.text, 'Copy your message'); copy.dataset.k = `copy ${id} ${x.at}`; if (!long) { e.append(copy); return e; }
+  const key = `${id} you ${x.at}`, more = button('', () => { if (opened.has(key)) opened.delete(key); else opened.add(key); fill(); }, 'more'); more.dataset.k = key;
+  const fill = (): void => { const all = opened.has(key); e.classList.toggle('short', !all); more.dataset.label = all ? '▴ Show less' : lines > 10 ? `▾ Show all ${lines} lines` : '▾ Show all'; more.ariaLabel = all ? 'Show less of your message' : 'Show all of your message'; more.setAttribute('aria-expanded', String(all)); };
+  e.classList.add('long'); e.append(el('div', 'foot', more, copy)); fill(); return e;
 }
 /** Which folded steps are open, so they stay open when the column is built again. */
 const opened = new Set<string>();
@@ -150,12 +173,12 @@ function tick(at: ParentNode = document): void { for (const c of at.querySelecto
 window.setInterval(beat, BEAT);
 window.setInterval(() => { if (document.hidden) return; tick(); for (const e of document.querySelectorAll<HTMLElement>('.mood')) haunt(e); }, 1000);
 function column(id: string): HTMLElement {
-  const big = button(full ? '⤡ Exit full screen' : '⤢', () => setFull(full ? '' : id)); big.dataset.k = `full ${id}`; big.title = full ? 'Back to the sessions side by side (Esc)' : 'Full screen, with your notes beside it'; big.ariaLabel = full ? 'Exit full screen' : 'Full screen';
-  const close = button('Close', () => change(watched().filter((x) => x !== id))); close.dataset.k = `close ${id}`; const swap = button('Change', () => toggle({ swap: id })); swap.dataset.k = `change ${id}`; swap.title = 'Put another session here'; if (id.startsWith(NEW)) { const t = tools.find((x) => x.key === id.slice(NEW.length)); return el('section', 'col', el('div', 'top', ...(t ? [portrait(t.look, 'read')] : []), el('div', '', el('h1', '', 'New session'), el('div', 'state', t?.name ?? '')), swap, big, close), el('div', 'feed', el('p', 'step', 'It starts with your first message, in this tool’s folder.'))); }
+  const big = button(full ? (solo ? '⤡ Chat only' : '⤡ Exit full screen') : '⤢', () => setFull(full ? '' : id)); big.dataset.k = `full ${id}`; big.title = full ? (solo ? 'Put the document away (Esc)' : 'Back to the sessions side by side (Esc)') : 'Full screen, with your notes beside it'; big.ariaLabel = full ? (solo ? 'Chat only' : 'Exit full screen') : 'Full screen';
+  const close = button('Close', () => (solo ? around({ close: true }) : change(watched().filter((x) => x !== id)))); close.dataset.k = `close ${id}`; const swap = button('Change', () => toggle({ swap: id })); swap.dataset.k = `change ${id}`; swap.title = 'Put another session here'; if (id.startsWith(NEW)) { const t = tools.find((x) => x.key === id.slice(NEW.length)); return el('section', 'col', el('div', 'top', ...(t ? [portrait(t.look, 'read')] : []), el('div', '', el('h1', '', 'New session'), el('div', 'state', t?.name ?? '')), ...(solo ? (full ? [big] : []) : [swap, big]), close), el('div', 'feed', el('p', 'step', solo ? 'It starts with your first message. It can propose changes to the architecture, and you approve them.' : 'It starts with your first message, in this tool’s folder.'))); }
   const got = find(id);
-  if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), swap, ...(full ? [big] : []), close));
+  if (!got) return el('section', 'col', el('div', 'top', el('div', '', el('h1', '', loaded ? 'This session is gone' : 'Loading…')), ...(solo ? [] : [swap]), ...(full ? [big] : []), close));
   const [t, s] = got, feed = feeds[id] ?? [], works = s.state !== 'needs' && s.state !== 'rest', now = works ? feed.filter((x) => x.open).at(-1) : undefined; close.ariaLabel = `Close ${s.title}`;
-  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('div', 'titled', el('h1', '', s.title), pen(s, (name) => ask('rename', { id: s.id, name }))), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), pins.button(id), swap, big, close)); out.ariaLabel = `${t.name}: ${s.title}`;
+  const out = el('section', `col ${s.state}`, el('div', 'top', mini(t.look, s.state), el('div', '', el('div', 'titled', el('h1', '', s.title), pen(s, (name) => ask('rename', { id: s.id, name }))), el('div', 'state', `${t.name} · `, el('span', works ? 'go' : '', line(s)))), pins.button(id), ...(solo ? (full ? [big] : []) : [swap, big]), close)); out.ariaLabel = `${t.name}: ${s.title}`;
   if (works) { // Nothing is written down while it thinks or writes, so say that instead of the last step
     const at = now ? now.at : s.last ?? 0, clock = el('span', 'clock'); clock.dataset.since = String(at || ''); const box = el('div', 'now', el('b', '', el('span', '', 'Running now'), clock), now ? now.text : 'Thinking or writing'); if (now?.command) box.append(el('pre', '', now.command)); out.append(box); tick(out);
   }
@@ -173,7 +196,7 @@ function tell(text: string): void { told = text; draw(); window.setTimeout(() =>
 /** Makes the folder of a new project, or without a name lets the person choose one in the computer's own window. It opens with its first message. */
 async function addProject(name?: string): Promise<void> {
   if (adding) return; adding = true; if (name === undefined) menu = null; draw(); const a = await ask('add', { name }, name === undefined ? 'Choose the folder of your project in the window that opened…' : ''); adding = false; if (a.ok && name !== undefined) { menu = null; typed = ''; } await load(); if (!a.ok || !a.key) { draw(); return; }
-  const id = NEW + a.key, ids = watched(), t = tools.find((x) => x.key === a.key); if (!t?.sessions.length && !ids.includes(id) && ids.length < MOST) change([...ids, id], id); tell(`${a.name} is here.`);
+  const id = NEW + a.key, ids = watched(), t = tools.find((x) => x.key === a.key); if (!t?.sessions.length && !ids.includes(id) && ids.length < MOST) { begun(id); change([...ids, id], id); } tell(`${a.name} is here.`);
 }
 let adding = false, typed = '', where = '';
 /** Where new projects go; `change` lets the person choose another place. */
@@ -206,6 +229,7 @@ function toggle(m: { key?: string; swap?: string }): void { menu = menu && !menu
 function choose(id: string): void {
   const ids = watched(), old = menu?.swap; if (!old && ids.includes(id)) { if (inView().includes(id)) change(ids.filter((x) => x !== id)); else { menu = null; change(ids, id); } return; }
   if (old && full === old) { full = id; sessionStorage.setItem(FULL, id); }
+  if (id.startsWith(NEW)) begun(id);
   const next = old ? ids.map((x) => (x === old ? id : x)) : [...ids, id]; if (old || next.length % SIDE === 0) menu = null; change(next, id);
 }
 /** One tool's sessions: the open ones, the closed ones on request, and a new one. */
@@ -253,10 +277,12 @@ window.addEventListener('resize', () => { if (menu) { menu = null; draw(); } });
 const free = (): HTMLElement => el('section', 'col add', loaded && !tools.length ? emptyStart('Your chats with Claude appear here.') : el('p', '', !loaded ? 'Loading…' : visible().length ? 'Click a ghost above to add one of its sessions.' : 'All your ghosts are hidden. “Add” above shows one again.'));
 
 const shown = new Map<string, string>(), ends = new Map<string, number>();
+let tookMode = false;
+if (solo.startsWith(NEW)) begun(solo, asked_.get('auto') === '1' || undefined);
 /** Inside an editor tab a page may not open windows: the server does it. */
 if (window.top !== window) document.addEventListener('click', (e) => { const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.web'); if (a) { e.preventDefault(); void ask('link', { url: a.href }); } });
 function draw(): void {
-  const cols = $('cols'), all = watched(); if (full && !all.includes(full)) { full = ''; sessionStorage.removeItem(FULL); } page = pageOf(all, full || null, page); const ids = inView(), keys = full ? [full] : ids.length < 2 ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
+  const cols = $('cols'), all = listed(); if (full && !all.includes(full)) { full = ''; if (!solo) sessionStorage.removeItem(FULL); } page = pageOf(all, full || null, page); const ids = inView(), keys = full ? [full] : ids.length < 2 && !solo ? [...ids, 'add'] : ids, minute = Math.floor(Date.now() / 60000); $('sum').textContent = note || told;
   for (const c of [...cols.children] as HTMLElement[]) if (c.dataset.id && !keys.includes(c.dataset.id)) { c.remove(); shown.delete(c.dataset.id!); ends.delete(c.dataset.id!); }
   const low = [...cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')].filter((f) => f.scrollHeight - f.scrollTop - f.clientHeight < 40).map((f) => f.dataset.scroll);
   for (const k of ids) box.update(k, find(k)?.[1], chats[k]); // The message box stays while the rest is built again: what you type is yours
@@ -269,19 +295,22 @@ function draw(): void {
     if (focus && document.activeElement === document.body) [...at.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === focus)?.focus();
   });
   for (const f of cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')) if (low.includes(f.dataset.scroll)) f.scrollTop = f.scrollHeight; // A request below makes the text shorter: its end stays in view
-  drawTurns(all); drawChoice(all, minute); pins.mark();
+  if (!solo) { drawTurns(all); drawChoice(all, minute); } pins.mark();
+  if (solo && chats[solo]?.mode === 'auto' && !tookMode) { tookMode = true; begun(solo, true); } // It asks nothing now: what you send keeps it so
   document.body.classList.toggle('full', !!full);
   if (!full) { pad.close(); side.close(); pick.hidden = true; } else {
     const t = find(full)?.[0] ?? (full.startsWith(NEW) ? tools.find((x) => x.key === full.slice(NEW.length)) : undefined); if (t) pad.open(full, t.name, t.key);
     side.show(full, outputs[full] ?? [], feeds[full]?.filter((x) => x.kind === 'said').map((x) => x.text));
   }
 }
-window.addEventListener('storage', (e) => { if (e.key === WATCH || e.key === SHOW) { page = pageOf(watched(), localStorage.getItem(SHOW), page); draw(); void load(); } });
+window.addEventListener('storage', (e) => { if (!solo && (e.key === WATCH || e.key === SHOW)) { page = pageOf(watched(), localStorage.getItem(SHOW), page); draw(); void load(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
 /** In a window of its own there is nothing but the sessions; in the main one the bar leads to the other modes. */
-if (window.name === OWN) { localStorage.setItem(OWNED, '1'); window.addEventListener('pagehide', () => localStorage.removeItem(OWNED)); window.addEventListener('pageshow', () => localStorage.setItem(OWNED, '1')); } else {
+if (solo) {
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !full && !e.defaultPrevented && !$<HTMLDialogElement>('view').open) around({ close: true }); });
+} else if (window.name === OWN) { localStorage.setItem(OWNED, '1'); window.addEventListener('pagehide', () => localStorage.removeItem(OWNED)); window.addEventListener('pageshow', () => localStorage.setItem(OWNED, '1')); } else {
   document.title = 'Doppelgeist'; rail({ mode: 'talk', busy: () => !!menu || !!full });
-  const own = $<HTMLButtonElement>('own'); own.hidden = window.top !== window; own.onclick = () => { const w = ownWindow(); if (w) { w.focus(); location.href = 'ghosts.html'; } };
+  const own = $<HTMLButtonElement>('own'); own.hidden = window.top !== window && window.name !== OVER; own.onclick = () => { const w = ownWindow(); if (w) { w.focus(); location.href = 'ghosts.html'; } };
 }
 /* The line between the chat and the notes can be dragged */
 $('cols').append(grip, side.root); grip.title = 'Drag to make one side wider';

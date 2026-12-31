@@ -68,6 +68,7 @@ drafts/
 .kiro/**/*.bak
 .kiro/**/*.bak.*
 .claude/doppel/*.bak
+.github/doppel/*.bak
 `;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
@@ -830,7 +831,7 @@ export function reportInit({ created, skipped, merged = [], failed = [], updated
   console.log('\n  Next:');
   console.log('    1. Edit proposals.md, or ask ' + ai + ' to propose an architecture for this project.');
   console.log('    2. Run the tool and approve what you want: elements become architecture/*.md.');
-  console.log('    3. ' + ai + ' then has the rules, a hook, and the check_drift MCP tool for this project.');
+  console.log('    3. ' + ai + ' then has the rules' + (ai === 'Copilot' ? '' : ', a hook,') + ' and the check_drift MCP tool for this project.');
   if (ai === 'Kiro') console.log("    4. In the Kiro CLI, start with `kiro-cli chat --agent doppel` so Doppelgeist's hooks run there too.\n");
 }
 

@@ -174,3 +174,13 @@ form input { width: 100%; color: var(--text); background: var(--card); font: 14p
 .project small { font-weight: 400; font-size: 12px; color: var(--muted); }
 .project .check { background: var(--ask); border-color: var(--ask-rim); }
 .project .check small { color: var(--hot); font-weight: 600; }
+
+/* A block or a message to take away (common.ts, copier): the two sheets, and a tick once it is copied */
+button.copy { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--muted); }
+button.copy:hover { color: var(--text); border-color: var(--text); }
+button.copy.done { color: var(--go); border-color: var(--go); }
+button.copy.done svg { display: none; }
+button.copy.done::after { content: "\2713"; font-weight: 700; }
+.codebox { position: relative; }
+.codebox > pre { padding-right: 56px; min-height: 34px; }
+.codebox > button.copy { position: absolute; top: 9px; right: 22px; }

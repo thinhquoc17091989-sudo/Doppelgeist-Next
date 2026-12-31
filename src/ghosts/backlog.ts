@@ -6,7 +6,7 @@ import { openProject, setUp } from './setup';
 import { begin, SIZES, type Quest } from './hunt/quest';
 import { MONSTERS } from './hunt/rules';
 import { pageOfMode, rail } from './rail';
-import { choose, chosenFor, label } from './how';
+import { begun, choose, chosenFor, label, startMode } from './how';
 import { emptyStart } from './start';
 import { portrait, type State } from './sprite';
 import { words } from './words';
@@ -19,7 +19,7 @@ type Got = Answer & { items?: Item[]; tool?: boolean; url?: string; quests?: Rec
 const LANES: [Lane, string][] = [['idea', 'Ideas'], ['next', 'Up next'], ['run', 'Working'], ['check', 'Check it'], ['done', 'Done']], KIND: Record<Kind, string> = { idea: 'Idea', bug: 'Bug', task: 'Task' };
 const GONE = 'Doppelgeist is not running any more. Open it again from VS Code.', MANY = 4;
 
-let tools: Tool[] = [], items: Item[] = [], canSave = true, only = new URLSearchParams(location.search).get('tool') ?? '', picked = '', brief = false, editing = false, sure = false, mode = 'ask', where = 'new', offline = false, loaded = false, turn = 0, held = '', wide = new Set<string>(), quiet = false;
+let tools: Tool[] = [], items: Item[] = [], canSave = true, only = new URLSearchParams(location.search).get('tool') ?? '', picked = '', brief = false, editing = false, sure = false, mode: string = startMode(), where = 'new', offline = false, loaded = false, turn = 0, held = '', wide = new Set<string>(), quiet = false;
 const item = (): Item | undefined => items.find((i) => i.id === picked), toolOf = (key: string): Tool | undefined => tools.find((t) => t.key === key), of = (key: string, lane: Lane): Item[] => items.filter((i) => i.key === key && i.lane === lane), shown = (): Tool[] => tools.filter((t) => !t.hidden && (!only || t.key === only));
 
 /** What each ghost is hunting now, and how big the next hunt is. */
@@ -38,7 +38,7 @@ async function poll(): Promise<void> { if (!document.hidden && !held) await load
 function pick(id: string): void { picked = picked === id ? '' : id; brief = editing = sure = false; where = 'new'; draw(true); if (picked) $('item').scrollTop = 0; }
 function show(key: string): void { only = key; history.replaceState(null, '', key ? backlogOf(key) : 'backlog.html'); draw(true); }
 /** Gives an item to a session. The board stays, so the next one can follow. */
-async function start(i: Item): Promise<void> { const a = await on('start', { id: i.id, mode, where }, 'Starting a session…'); if (a.ok) { toast(`${toolOf(i.key)?.name ?? 'A session'} starts on it.`); } }
+async function start(i: Item): Promise<void> { const a = await on('start', { id: i.id, mode, where }, 'Starting a session…'); if (a.ok) { if (a.id && where === 'new') begun(a.id, mode === 'auto'); toast(`${toolOf(i.key)?.name ?? 'A session'} starts on it.`); } }
 const chatWith = (id: string): void => openWatch(id, toast);
 const arch = (t: Tool): void => { if (t.arch === 'no') setUp({ key: t.key, name: t.name, look: t.look, busy: t.busy[0]?.title }, act, () => void load(true)); else openProject(t.key); };
 
@@ -167,7 +167,7 @@ function panel(i: Item): Node[] {
   if (i.sessions.length) out.push(el('div', 'part', el('h3', '', 'Sessions that worked on it'), ...[...i.sessions].reverse().map((x) => { const y = b('', `session ${x.id}`, () => chatWith(x.id), 'kin'); y.append(el('span', 'grow', x.title || 'A session'), el('small', '', ago(x.at))); y.disabled = !x.title; return y; })));
   out.push(el('p', 'small', `Added ${ago(i.at)}${i.finished ? `, done ${ago(i.finished)}` : ''}`)); if (i.lane === 'done') out.push(b('Put back up next', 'again', move('next'))); if (i.lane !== 'run' && !i.fresh) out.push(b(sure ? 'Click again to delete it' : 'Delete', 'delete', () => { if (sure) void on('delete', { id: i.id }).then((a) => { if (a.ok) toast('Deleted.'); }); else { sure = true; draw(true); } }, sure ? 'danger' : '')); return out;
 }
-async function talk(i: Item, how: 'ask' | 'talk'): Promise<void> { const a = await on(how, { id: i.id, mode: 'ask' }, 'Opening a chat…'); if (a.ok && a.id) chatWith(a.id); }
+async function talk(i: Item, how: 'ask' | 'talk'): Promise<void> { const fresh = how === 'talk', a = await on(how, { id: i.id, mode: fresh ? startMode() : 'ask' }, 'Opening a chat…'); if (a.ok && a.id) { if (fresh) begun(a.id); chatWith(a.id); } }
 
 const add = $<HTMLFormElement>('add'), what = $<HTMLInputElement>('what'), pics = pictureRow(add, toast); add.append(pics.root);
 add.onsubmit = (e) => { e.preventDefault(); if (pics.busy()) return; void (async () => { const key = $<HTMLSelectElement>('for').value, a = await on('add', { key, item: { title: what.value, kind: $<HTMLSelectElement>('kind').value }, pictures: pics.list() }); if (!a.ok) return; what.value = ''; pics.clear(); if (a.id && picked !== a.id) pick(a.id); what.focus(); })(); };

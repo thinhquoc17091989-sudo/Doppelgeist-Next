@@ -26,6 +26,7 @@ const INCLUDE = [
   'bin/serve.mjs',              // the dependency-free server
   'bin/init.mjs',               // `Doppelgeist: Set up this project`
   'bin/init-claude.mjs',        // the same setup for Claude Code
+  'bin/init-copilot.mjs',       // and for GitHub Copilot
   'bin/system-program.mjs',         // the programs it starts, by their full path
   'bin/which-ai.mjs',           // whether requests go to Kiro or Claude
   'dev/ask-claude.mjs',         // giving Claude a request from the review page
@@ -53,6 +54,7 @@ const INCLUDE = [
   'dev/stats.mjs',              // what you asked, for the Stats page and the side bar
   'dev/hunt.mjs',               // the Hunt on the ghosts page: work counted as experience, and the saved game
   'dev/outputs.mjs',            // the mockups and pictures a session made
+  'dev/files.mjs',              // the project's files, for “@” in the chat
   'dev/first.mjs',              // the first session of somebody who has none yet
   'dev/chat.mjs',               // chatting with a session from the watch window
   'dev/skills.mjs',             // the skills behind “/” in that chat

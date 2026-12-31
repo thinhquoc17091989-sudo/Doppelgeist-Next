@@ -907,7 +907,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       server.middlewares.use(async (req, res, next) => {
         try {
           // Every tool on this computer, for the ghosts page (dev/ghosts.mjs).
-          if (await ghostsApi(req, { root, readBody, res, send: (status, body) => sendJson(res, status, body), options: { show: onShowFolder } })) return;
+          if (await ghostsApi(req, { root, readBody, res, send: (status, body) => sendJson(res, status, body), options: { show: onShowFolder, ...(claude ? { claude } : {}) } })) return;
           if (req.url === '/api/state' && req.method === 'GET') {
             sendJson(res, 200, { ok: true, models: MODELS, ...currentState() });
             return;
