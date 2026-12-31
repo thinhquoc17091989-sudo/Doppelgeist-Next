@@ -1,7 +1,9 @@
 /** The skills behind “/” in a message box, as in Claude Code: type to narrow, arrows and Enter to choose. */
 import { el } from './common';
 
-export type Command = { name: string; about: string; hint: string; from: string };
+export type Command = { name: string; about: string; hint: string; from: string; text?: string };
+/** Doppelgeist's own, not one of Claude Code: choosing it writes the request out, to be read, finished and sent. */
+export const NAME_COLORS: Command = { name: 'name-colors', about: 'Colour this project’s names in replies, such as signals and variables', hint: '', from: 'Doppelgeist', text: 'Colour the names of this project in Doppelgeist’s chat. Write .doppel/colors.json, or change it if it is there, keeping what I do not ask to change: one entry for each kind of name, such as "CAN signal": { "color": "#D1540B", "names": ["ExactName"], "match": ["Prefix_*", "*_Suffix"] }. Names are matched as whole words and with their case; in "match", * stands for any letters of one name. Write colours as #RRGGBB, also when I name them in words. When the names come from files (such as DBC or A2L), make the lists with a script, not by hand. Give each kind a colour of its own that reads on white and on dark.\n\nWhat I want (kinds of name, colours, where the names come from): ' };
 /** Which ones fit what is typed: the name first, then what a skill is about. Null when no command is being typed. */
 export function fitting(all: Command[], typed: string): Command[] | null {
   const m = /^\/([\w:.-]*)$/.exec(typed); if (!m) return null; const q = m[1]!.toLowerCase(); if (!q) return all;
@@ -17,7 +19,7 @@ export function slashMenu(text: HTMLTextAreaElement, load: () => Promise<{ comma
   let all: Command[] | null = null, why = '', now: Command[] = [], at = 0, loading = false, shut = '';
   const close = (): void => { list.hidden = true; now = []; text.setAttribute('aria-expanded', 'false'); text.removeAttribute('aria-activedescendant'); };
   const mark = (n: number): void => { at = (n + now.length) % now.length; for (const [i, x] of [...list.children].entries()) { x.setAttribute('aria-selected', String(i === at)); if (i === at) x.scrollIntoView({ block: 'nearest' }); } text.setAttribute('aria-activedescendant', `${id}-${at}`); };
-  const put = (c: Command): void => { text.value = `/${c.name} `; changed(); close(); text.focus(); text.setSelectionRange(text.value.length, text.value.length); };
+  const put = (c: Command): void => { text.value = c.text ?? `/${c.name} `; changed(); close(); text.focus(); text.setSelectionRange(text.value.length, text.value.length); text.scrollTop = text.scrollHeight; };
   const draw = (): void => {
     const typed = text.value; if (!/^\/[\w:.-]*$/.test(typed) || typed === shut) { if (typed !== shut) shut = ''; close(); return; } shut = '';
     if (!all) { list.replaceChildren(el('p', '', loading ? 'Looking for skills…' : why)); list.hidden = !loading && !why; return; }
@@ -25,7 +27,7 @@ export function slashMenu(text: HTMLTextAreaElement, load: () => Promise<{ comma
     list.replaceChildren(...now.map((c, i) => { const o = el('div', 'skill', el('b', '', `/${c.name}`), ...(c.hint ? [el('i', '', c.hint)] : []), el('small', 'from', c.from), el('span', '', c.about)); o.id = `${id}-${i}`; o.title = c.about; o.setAttribute('role', 'option'); o.onmousedown = (e) => { e.preventDefault(); put(c); }; return o; }));
     list.hidden = false; text.setAttribute('aria-expanded', 'true'); mark(0);
   };
-  const open = async (): Promise<void> => { if (loading) return; loading = true; draw(); const r = await load(); loading = false; if (r.commands) { all = r.commands; why = ''; } else why = r.hint ?? 'The skills could not be listed. You can still type one.'; if (document.activeElement === text) draw(); };
+  const open = async (): Promise<void> => { if (loading) return; loading = true; draw(); const r = await load(); loading = false; if (r.commands) { all = [...r.commands, NAME_COLORS]; why = ''; } else why = r.hint ?? 'The skills could not be listed. You can still type one.'; if (document.activeElement === text) draw(); };
   text.addEventListener('input', () => { if (text.value === '/') void open(); else if (!all && !loading && /^\/[\w:.-]+$/.test(text.value) && !why) void open(); else draw(); });
   text.addEventListener('blur', close); text.addEventListener('focus', draw);
   text.addEventListener('keydown', (e) => {
@@ -33,7 +35,7 @@ export function slashMenu(text: HTMLTextAreaElement, load: () => Promise<{ comma
     if (e.key === 'Escape') { take(); shut = text.value; close(); return; } if (!now.length) return;
     if (e.key === 'ArrowDown') { take(); mark(at + 1); } else if (e.key === 'ArrowUp') { take(); mark(at - 1); }
     else if (e.key === 'Tab' && !e.shiftKey) { take(); put(now[at]!); }
-    else if (e.key === 'Enter' && !e.shiftKey) { if (text.value === `/${now[at]!.name}`) { close(); return; } take(); put(now[at]!); } // Typed in full, it is sent
+    else if (e.key === 'Enter' && !e.shiftKey) { if (text.value === `/${now[at]!.name}` && !now[at]!.text) { close(); return; } take(); put(now[at]!); } // Typed in full, it is sent
   });
   return list;
 }

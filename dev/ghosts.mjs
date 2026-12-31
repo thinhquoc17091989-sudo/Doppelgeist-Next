@@ -12,10 +12,12 @@ import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { designIds, keepDesign } from './ask-claude.mjs';
 import { findFiles } from './files.mjs';
+import { colorsOf, colorsStamp } from './colors.mjs';
+import { removeTalk, sayToTalk, startTalk, stopTalk, talksOf } from './talk.mjs';
 import { keyOf, pictureOf } from './backlog.mjs';
 import { board, boardAct, withProjects } from './board.mjs';
 import { commandsOf, usageOf } from './skills.mjs';
-import { chatOf, decide, isChat, leave, picturesOf, say, setMode, stop, withChats, withWaiting, yieldTo } from './chat.mjs';
+import { chatOf, decide, findClaude, isChat, leave, picturesOf, say, setMode, stop, withChats, withWaiting, yieldTo } from './chat.mjs';
 import { countWork, earnWisdom, LED, orderQuest, readHunt, saveGame, sellGear, worthOf } from './hunt.mjs';
 import { askFolder, firstOf, makeFolder, newIn, pickFolder, placeForNew, startFirst } from './first.mjs';
 import { answer, answerOf, linesFor, reviewOf, runTests, saidAfter } from './review.mjs';
@@ -40,7 +42,7 @@ export function readSettings(file = FILE()) { try { const s = plain(JSON.parse(r
 function save(s, file) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, `${JSON.stringify(s, null, 2)}\n`); renameSync(`${file}.new`, file); }
 
 /** Where the person was last, so that the next start opens there: which page, which tool on it, and the chats that were open. */
-const PAGES = { ghosts: 'ghosts.html', board: 'backlog.html', talk: 'watch.html', reqs: 'requirements.html', arch: 'architecture.html', stats: 'stats.html' }, LAST = (file = FILE()) => join(dirname(file), 'last.json');
+const PAGES = { ghosts: 'ghosts.html', camp: 'camp.html', board: 'backlog.html', talk: 'watch.html', reqs: 'requirements.html', arch: 'architecture.html', stats: 'stats.html' }, LAST = (file = FILE()) => join(dirname(file), 'last.json');
 export function keepPlace(b, { file, root = '' } = {}) {
   if (!Object.hasOwn(PAGES, String(b.page))) return 'That page is not known.';
   save({ page: b.page, tool: b.here === true ? keyOf(root) : String(b.tool ?? '').slice(0, 1000), ids: (Array.isArray(b.ids) ? b.ids : []).filter((x) => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(0, 12) }, LAST(file)); return null;
@@ -196,11 +198,15 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
     const known = new Set(tools.flatMap((t) => t.sessions.map((s) => s.id))), id = designIds(root, { file: options.design, backlog: options.backlog?.dir }).find((x) => known.has(x)) ?? '';
     send(200, { ok: true, key: folderKey(root), id, claude: setUpFor(root).claude }); return true;
   }
+  if (path === '/api/ghosts/camp' && req.method === 'GET') { // The ghosts round the fire, what they wear in the game, and their talks
+    const gear = readHunt(options.hunt?.file).game.gear ?? {}, wear = Object.fromEntries(tools.map((t) => { const { cls, arm, w, h, a } = gear[t.key] ?? {}; return [t.key, { cls, arm, w, h, a }]; }));
+    send(200, { ok: true, tools, wear, talks: talksOf({ file: options.talks }), village: !!readHunt(options.hunt?.file).game.village, claude: !!(options.claude ?? findClaude()) }); return true;
+  }
   if (path === '/api/ghosts/watch' && req.method === 'GET') { // At most three, and only sessions the page knows
     const known = new Map(tools.flatMap((t) => t.sessions.map((s) => [s.id, [t, s]]))), ids = (new URL(req.url, 'http://x').searchParams.get('ids') ?? '').split(',').filter((id) => known.has(id)).slice(0, 3);
     // A card only for one that has finished its turn; one you answered keeps its line
     const review = (id) => { const [t, s] = known.get(id); const r = s.question || !['needs', 'rest'].includes(s.state) ? null : reviewOf(s, t.folder, { home: options.home, file: REVIEWS(options), others: t.sessions.filter((x) => x.id !== id && Date.now() - (x.last || x.since) < 864e5) }); return r && (s.state === 'needs' || r.done || Date.now() - (s.last || s.since) < 288e5) ? r : null; /* A ghost shows its result for eight hours, opened or closed */ };
-    send(200, { ok: true, tools, reviews: Object.fromEntries(ids.map((id) => [id, review(id)])), feeds: Object.fromEntries(ids.map((id) => [id, withWaiting(id, readFeed(id, options))])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
+    send(200, { ok: true, tools, colors: Object.fromEntries(ids.map((id) => [id, colorsStamp(known.get(id)[0].folder)])), reviews: Object.fromEntries(ids.map((id) => [id, review(id)])), feeds: Object.fromEntries(ids.map((id) => [id, withWaiting(id, readFeed(id, options))])), chats: Object.fromEntries(ids.map((id) => [id, chatOf(id)])), outputs: Object.fromEntries(ids.map((id) => [id, outputsOf(id, tools.find((t) => t.sessions.some((s) => s.id === id)).folder, options)])) }); return true;
   }
   if (req.method !== 'POST') { send(405, { ok: false }); return true; }
   let body = {}; try { body = plain(JSON.parse((await readBody(req, 25e6)) || '{}')); } catch { send(400, { ok: false, hint: 'That request was not readable.' }); return true; }
@@ -234,9 +240,17 @@ export async function ghostsApi(req, { root, readBody, send, res, options = {} }
   if (path === '/api/ghosts/files') { // Names for “@” in a message box, from the folder of that session or tool
     const t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)) ?? (!body.id && body.key === folderKey(root) ? { folder: root } : undefined), r = t ? await findFiles(t.folder, body.q) : { hint: 'That session is gone.' }; send(200, { ok: !r.hint, ...r }); return true;
   }
+  if (path === '/api/ghosts/colors') { // The names that session's project wants coloured
+    const t = tools.find((x) => x.sessions.some((y) => y.id === body.id)), r = t ? colorsOf(t.folder) : { hint: 'That session is gone.' }; send(200, { ok: !!t, ...r }); return true;
+  }
   if (path === '/api/ghosts/notes') { let r; try { r = notesAct(body, { tools, dir: options.notes }); } catch (e) { r = { hint: `The notes could not be read or saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/pins') { let r; try { r = pinsAct(body, { tools, file: options.pins }); } catch (e) { r = { hint: `The pins could not be read or saved: ${e.message}` }; } send(200, { ok: !r.hint, ...r }); return true; }
   if (path === '/api/ghosts/usage') { const r = await usageOf(options.claude ? { claude: options.claude } : {}); send(200, { ok: !r.hint, ...r }); return true; }
+  if (path === '/api/ghosts/talk') { // A talk at the camp: start one, add to it, stop or forget it
+    const how = options.claude ? { claude: options.claude } : {}, of = { tools, file: options.talks, how, name: (id, name) => !renameSession({ id, name }, { tools: ghosts({ ...options, root }), names: options.names }) };
+    let r; try { r = body.action === 'start' ? startTalk(body, of) : { hint: { say: () => sayToTalk(body, of), stop: () => stopTalk(body), remove: () => removeTalk(body, of) }[body.action]?.() ?? undefined }; } catch (e) { r = { hint: `That did not work: ${e.message}` }; }
+    send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;
+  }
   if (path === '/api/ghosts/say') { // To a session, or a new one in a tool's folder
     const design = body.design === true, t = tools.find((x) => (body.id ? x.sessions.some((y) => y.id === body.id) : x.key === body.key)) ?? (design && !body.id && body.key === folderKey(root) ? { folder: root, sessions: [] } : undefined), s = t?.sessions.find((y) => y.id === body.id);
     const r = !t ? { hint: 'That session is gone.' } : say({ id: s?.id, folder: t.folder, live: s?.live, text: body.text, pictures: body.pictures, mode: body.mode, model: body.model, effort: body.effort, design }, options); if (design && !r.hint) keepDesign(root, r.id, options.design); send(200, r.hint ? { ok: false, hint: r.hint } : { ok: true, id: r.id }); return true;

@@ -6,8 +6,24 @@ let given = flag('--permission-mode'), rules = process.argv.includes('--settings
 const titled = [];
 const told = { generate_session_title: (r) => { titled.push({ description: r.description, persist: r.persist }); return true; }, set_permission_mode: (r) => { if (r.mode === 'auto' && model === 'haiku') return false; given = r.mode === 'default' ? 'manual' : r.mode; return true; }, set_model: (r) => { model = r.model; return true; }, apply_flag_settings: (r) => { if (model === 'fable' && r.settings.permissions) return false; if ('permissions' in r.settings) rules = !!r.settings.permissions; if (r.settings.effortLevel) effort = r.settings.effortLevel; return true; } };
 const ask = (tool_name, input) => out({ type: 'control_request', request_id: `r${++n}`, request: { subtype: 'can_use_tool', tool_name, input } }), done = (o = {}) => out({ type: 'result', subtype: 'success', is_error: false, ...o });
+// A talk at the camp (test/talk.test.ts). Words in brackets in the question choose what happens
+let theme = '', changing = false;
+function camp(text) {
+  const copy = process.argv.includes('--fork-session') ? flag('--resume') : '';
+  if (copy.startsWith('bad')) { process.stderr.write('No conversation found'); process.exit(1); }
+  if (text.includes('You lead this talk')) theme = text;
+  if (text.includes('asks you:')) {
+    if (text.includes('[change]')) { changing = true; ask('Edit', { file_path: 'a.js', old_string: 'a', new_string: 'b' }); } else if (text.includes('[wait]')) working = true;
+    else if (text.includes('[fail]')) done({ is_error: true, result: 'Limit reached' }); else done({ result: copy ? `I remember ${copy}.` : 'I start fresh.' });
+  } else if (text.includes('I add:')) done({ result: `Heard: ${/I add: (.*)/.exec(text)[1]}` });
+  else if (text.includes('You lead this talk')) done({ result: text.includes('[nobody]') ? 'I know it all.' : ['I know my side.', ...[...text.matchAll(/^- (.+) \(folder /gm)].map((x) => `@${x[1]}: how long?`)].join('\n') });
+  else if (theme.includes('[more]') && !text.includes('Ask nothing more')) done({ result: '@Lock Firmware: and now?' });
+  else done({ result: `Proposal from: ${[...text.matchAll(/answers:\n(.*)/g)].map((x) => x[1]).join(' ')}` });
+}
 createInterface({ input: process.stdin }).on('line', (l) => {
   const m = JSON.parse(l), c = m.message?.content ?? [], text = c.find((x) => x.type === 'text')?.text, pics = c.filter((x) => x.type === 'image' && x.source.type === 'base64').length;
+  if (m.type === 'user' && !working && text?.includes('[Camp talk]')) { out({ type: 'system', subtype: 'init' }); out({ ...m, isReplay: true }); camp(text); return; }
+  if (m.type === 'control_response' && changing) { changing = false; done({ result: `Change ${m.response.response.behavior === 'allow' ? 'made' : 'refused'}.` }); return; }
   if (m.type === 'user' && !working && text === 'titles') { out({ type: 'system', subtype: 'init' }); out({ ...m, isReplay: true }); done({ is_error: true, result: JSON.stringify(titled) }); return; }
   if (m.type === 'user' && working && text === 'die') process.exit(1);
   if (m.type === 'user' && working) { queued.push(m); return; } // Read after this turn, as Claude Code does

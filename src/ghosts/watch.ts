@@ -17,9 +17,10 @@ import { keyOfDrawing, titleOf } from './diagram';
 import { reviews, toOpen, type Lines, type Review } from './review';
 import { portrait } from './sprite';
 import { linked, words, type Draws, type Opens } from './words';
+import { namer, paint, type Kind, type Namer } from './colors';
 import { levelOf } from './hunt/rules';
 
-type Watched = Answer & { feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]>; reviews?: Record<string, Review | null> };
+type Watched = Answer & { colors?: Record<string, string>; feeds?: Record<string, Item[]>; chats?: Record<string, Chat>; outputs?: Record<string, Output[]>; reviews?: Record<string, Review | null> };
 let tools: Tool[] = [], feeds: Record<string, Item[]> = {}, chats: Record<string, Chat> = {}, outputs: Record<string, Output[]> = {}, reviewed: Record<string, Review | null> = {}, note = '', loaded = false;
 const find = (id: string): [Tool, Session] | undefined => { for (const t of tools) { const s = t.sessions.find((x) => x.id === id); if (s) return [t, s]; } return undefined; };
 
@@ -50,8 +51,20 @@ async function load(): Promise<void> {
   const mine = ++asked; let a: Watched;
   try { a = await (await fetch(`api/ghosts/watch?ids=${inView().map(encodeURIComponent).join(',')}`)).json() as Watched; } catch { a = { ok: false, hint: 'Doppelgeist is not running any more. Open it again from VS Code.' }; }
   if (mine !== asked) return; // A newer request is on its way
-  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = { ...feeds, ...a.feeds }; chats = { ...chats, ...a.chats }; outputs = { ...outputs, ...a.outputs }; reviewed = { ...reviewed, ...a.reviews }; loaded = true; } draw();
+  note = a.ok ? '' : a.hint ?? 'Not connected'; if (a.ok) { tools = a.tools ?? []; feeds = { ...feeds, ...a.feeds }; chats = { ...chats, ...a.chats }; outputs = { ...outputs, ...a.outputs }; reviewed = { ...reviewed, ...a.reviews }; loaded = true; } draw(); if (a.ok) void colour(a.colors ?? {});
 }
+/** The names each session's project wants coloured (colors.ts). Asked for again only when its file has changed. */
+const coloured = new Map<string, { stamp: string; namer: Namer | null }>();
+async function colour(stamps: Record<string, string>): Promise<void> {
+  for (const [id, stamp] of Object.entries(stamps)) {
+    const was = coloured.get(id); if ((was?.stamp ?? '') === stamp) continue;
+    coloured.set(id, { stamp, namer: was?.namer ?? null }); // Asked once, also while the answer is on its way
+    let r: { kinds?: Kind[]; hint?: string } = {}; if (stamp) try { r = await (await fetch('api/ghosts/colors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })).json() as typeof r; } catch { coloured.delete(id); continue; }
+    coloured.set(id, { stamp, namer: r.kinds?.length ? namer(r.kinds) : null }); if (r.hint) tell(r.hint); else draw();
+  }
+}
+/** What a session said, with its project's names in their colours. */
+const painted = <T extends HTMLElement>(id: string, e: T): T => { const n = coloured.get(id)?.namer; return n ? paint(e, n) : e; };
 /** Reads a session of another page once, so that turning to it shows it at once. */
 async function warm(): Promise<void> {
   const id = listed().find((x) => !feeds[x] && find(x)); if (!id) return;
@@ -115,7 +128,7 @@ function cards(id: string, list: Output[], at: number): HTMLElement[] {
 /** The chat was compacted, by itself or with /compact: Claude Code summed it up and went on from there. Nobody wrote that: a line that opens. */
 function summary(id: string, x: Item): HTMLElement {
   const key = `${id} sum ${x.at}`, d = el('details', 'steps sum', el('summary', '', 'Chat compacted: Claude summed up everything above')) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
-  const fill = (): void => { if (d.open && d.children.length < 2) d.append(words(x.text, opener(id))); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
+  const fill = (): void => { if (d.open && d.children.length < 2) d.append(painted(id, words(x.text, opener(id)))); }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
 }
 /** Another Claude session wrote to this one: one line with its name and its first words, which opens. */
 function peer(id: string, x: Item): HTMLElement {
@@ -125,7 +138,7 @@ function peer(id: string, x: Item): HTMLElement {
 /** The report of a helper this session sent out: one line that opens, with the report as it is meant to be read. */
 function agent(id: string, x: Item): HTMLElement {
   const key = `${id} agent ${x.at}`, first = x.text.split('\n').find((l) => l.trim())?.replace(/^[#>\s-]+|[*`]/g, '') ?? '', d = el('details', 'peer agent', el('summary', 'line', el('i', '', 'Helper'), ...(x.from ? [el('b', '', x.from)] : []), el('span', '', first), ...(x.waits ? [el('small', '', 'Not read yet')] : []))) as HTMLDetailsElement; (d.firstElementChild as HTMLElement).dataset.k = key;
-  const fill = (): void => { if (d.open && d.children.length < 2) { const w = words(x.text, opener(id), draws(id)); w.classList.add('whole'); w.dataset.scroll = key; d.append(w); } }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
+  const fill = (): void => { if (d.open && d.children.length < 2) { const w = painted(id, words(x.text, opener(id), draws(id))); w.classList.add('whole'); w.dataset.scroll = key; d.append(w); } }; d.open = opened.has(key); fill(); d.ontoggle = () => { if (d.open) opened.add(key); else opened.delete(key); fill(); }; return d;
 }
 /** What a link in a chat opens: something the session made, here; another file of its project, in VS Code. */
 const opener = (id: string): Opens => (p, link) => { const o = outputAt(p, outputs[id] ?? []); if (o) return () => show(id, o); return link && !p.startsWith('#') && !/^(?!file:)[a-z][a-z+.-]+:/i.test(p) ? () => void ask('file', { id, path: p }) : undefined; };
@@ -135,7 +148,7 @@ function item(id: string, x: Item): HTMLElement {
 }
 function built(id: string, x: Item): HTMLElement {
   if (x.kind === 'sum') return summary(id, x); if (x.kind === 'peer') return peer(id, x); if (x.kind === 'agent') return agent(id, x);
-  if (x.kind === 'you') return mine(id, x); if (x.kind !== 'step') { const e = el('div', x.kind, x.kind === 'said' ? words(x.text, opener(id), draws(id)) : x.text); return full && x.kind === 'said' ? takes(id, x, e) : e; }
+  if (x.kind === 'you') return mine(id, x); if (x.kind !== 'step') { const e = el('div', x.kind, x.kind === 'said' ? painted(id, words(x.text, opener(id), draws(id))) : x.text); return full && x.kind === 'said' ? takes(id, x, e) : e; }
   const e = el('div', x.failed ? 'step failed' : 'step', el('span', '', x.failed ? `${x.text} (failed)` : x.open ? `Not done yet: ${x.text}` : x.text)); if (x.command) e.append(el('pre', '', x.command)); if (x.output) e.append(el('pre', '', ...linked(x.output))); return e;
 }
 /** A mockup or picture, large. Its page runs in a sandbox, cut off from this one (dev/outputs.mjs). */
@@ -287,7 +300,7 @@ function draw(): void {
   const low = [...cols.querySelectorAll<HTMLElement>('.col:not(.add) .feed')].filter((f) => f.scrollHeight - f.scrollTop - f.clientHeight < 40).map((f) => f.dataset.scroll);
   for (const k of ids) box.update(k, find(k)?.[1], chats[k]); // The message box stays while the rest is built again: what you type is yours
   keys.forEach((k, i) => { // Only a column that says something new is built again: its scrolling and focus stay
-    const is = JSON.stringify(k === 'add' ? [loaded, visible().length > 0] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], outputs[k], reviewed[k], review.stamp(k), loaded, minute, !!full]), old = ([...cols.children] as HTMLElement[]).find((c) => c.dataset.id === k);
+    const is = JSON.stringify(k === 'add' ? [loaded, visible().length > 0] : [find(k)?.[1], find(k)?.[0].name, find(k)?.[0].look, feeds[k], outputs[k], reviewed[k], review.stamp(k), loaded, minute, !!full, coloured.get(k)?.namer ? coloured.get(k)!.stamp : '']), old = ([...cols.children] as HTMLElement[]).find((c) => c.dataset.id === k);
     if (old && shown.get(k) === is) return; shown.set(k, is); const c = k === 'add' ? free() : column(k); c.dataset.id = k;
     const was = old?.querySelector<HTMLElement>('[data-scroll]'), y = was?.scrollTop ?? 0, end = !was || !ends.has(k) || was.scrollHeight - was.scrollTop - was.clientHeight < 40, focus = (document.activeElement as HTMLElement | null)?.dataset.k;
     if (old) { old.className = c.className; old.ariaLabel = c.ariaLabel; for (const x of [...old.children]) if (!x.classList.contains('compose')) x.remove(); old.prepend(...c.childNodes); } else { if (k !== 'add') c.append(box.of(k)); cols.insertBefore(c, cols.children[i] ?? null); }

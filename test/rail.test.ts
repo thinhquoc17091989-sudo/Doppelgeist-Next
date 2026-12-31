@@ -9,7 +9,7 @@ const read = (f: string): string => readFileSync(join(__dirname, '..', f), 'utf8
 
 describe('the bar that every mode has', () => {
   it('leads to each mode, and the backlog keeps to the tool in view', () => {
-    expect((['ghosts', 'talk', 'board', 'reqs', 'arch', 'stats'] as const).map((m) => pageOfMode(m))).toEqual(['ghosts.html', 'watch.html', 'backlog.html', 'requirements.html', 'architecture.html', 'stats.html']);
+    expect((['ghosts', 'camp', 'talk', 'board', 'reqs', 'arch', 'stats'] as const).map((m) => pageOfMode(m))).toEqual(['ghosts.html', 'camp.html', 'watch.html', 'backlog.html', 'requirements.html', 'architecture.html', 'stats.html']);
     expect((['ghosts', 'talk', 'board', 'reqs', 'arch'] as const).map((m) => pageOfMode(m, 'c:/a b&c'))).toEqual(['ghosts.html', 'watch.html', 'backlog.html?tool=c%3A%2Fa%20b%26c', 'requirements.html?tool=c%3A%2Fa%20b%26c', 'architecture.html']);
   });
   it('counts what waits for you, without the hidden tools', () => {

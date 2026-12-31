@@ -35,6 +35,7 @@ import { AIM, attack, canForge, chance, DICE, dice, FORGE_GAIN, foeAt, FRESH, fo
 import { join, more, nextUp, type Batch } from './queue';
 import { DARK, dim, dimmed, drawStrike, GONE, jump, LAND, OVER, squash, type Look } from './strike';
 import { board, campfire, campOf, hop, placesFor, roast, tend, walk, type Part } from './finished';
+import { DAYS, HAZE, scenery, ZONES } from './scenery';
 import { HOMES, rebuilt, village } from './village';
 import { drawWave, light, SLAM, stone, thrown } from './slam';
 import { DANGERS, drawDanger, gloom, rear, SPENT, WIND, type Danger } from './danger';
@@ -66,11 +67,8 @@ const AWAY = 60_000;
 const REPLAY = 3, SHOWN = 'doppelgeist.hunt.shown', STAND = 'doppelgeist.hunt.houses';
 /** So many ghosts fit on the field. In the strip they stand from left to right like this. */
 const ROOM = 5, ORDER: Part[] = ['rests', 'done', 'fights'];
-const ZONES: [string, string, string, string][] = [['#1f2b4a', '#2f5a52', '#3f7a52', '#6a4f38'], ['#1b1730', '#33285a', '#46367a', '#3a3350'], ['#2a2140', '#4a3f66', '#55606a', '#4a4438'], ['#3a1a28', '#7a2f2f', '#a8503a', '#3f2a2a']];
-/** The same places by day: clear morning, bright crystals, pale mist, and a warm evening on the fire hills. */
-const DAYS: typeof ZONES = [['#cbe6ea', '#b7d3ae', '#7fb07a', '#dcc89d'], ['#d3e4ea', '#dcc6c4', '#8cc3c6', '#dfcfb6'], ['#dbe3dc', '#c6cbb9', '#98a48e', '#d6cab0'], ['#fbd9b0', '#ecbd96', '#cf9068', '#dfb98f']];
 /** By day everything pales towards the colour of the page around it: the sky at the horizon, the far hills, the name plates. */
-const HAZE = '#fbf3e2', EDGE = '#cbb994', DAY_CLODS = ['#b8a070', '#b9a588', '#b0a283', '#bb8c5f'];
+const EDGE = '#cbb994', DAY_CLODS = ['#b8a070', '#b9a588', '#b0a283', '#bb8c5f'];
 /** Light letters made dark enough to read on that. */
 const inks = new Map<string, string>();
 function inked(c: string): string {
@@ -475,35 +473,8 @@ export function createHunt(stage: HTMLElement, o: Options) {
   const whole = (c: string): void => rect(-OX - 20, -OY - 20, WIDE + 40, DEEP + 40, c);
   /** The place they fight at. `behind` draws what stands between the hills and the trees. */
   const byDay = isDay, places = (): typeof ZONES => (byDay() ? DAYS : ZONES);
-  function scene(zone: number, behind: () => void): void {
-    const sun = byDay(), F = FLOOR, L = -OX, top = -OY, span = WIDE, [back, hills, front] = still(zone, sun), lay = (c: HTMLCanvasElement): void => g.drawImage(c, L, top);
-    lay(back);
-    if (sun) for (let i = 0; i < span / 150; i++) { const x = L + ((i * 190 + clock * 2.5) % (span + 120)) - 60, y = 26 + ((i * 47) % 78) - ((i * 37) % 100) * 0.007 * OY; for (const [a, b, w] of [[0, 0, 34], [-14, 4, 22], [16, 5, 24], [4, -7, 18]] as const) ell(g, x + a, y + b, w, 8, 'rgba(255,255,255,.75)'); }
-    else for (let i = 0; i < span / 10.7; i++) rect(L + ((i * i * 41 + i * 97) % span), top + ((i * 53) % Math.round(F * 0.65 - top)), 1, 1, i % 9 === Math.floor(clock * 3) % 9 ? '#fff' : '#8a84b8');
-    const mx = small ? W * 0.66 : W - 80, moon = small ? 13 : 22; if (sun) ell(g, mx, small ? 24 : 50, moon * 1.45, moon * 1.45, 'rgba(255,244,214,.6)'); ell(g, mx, small ? 24 : 50, moon, moon, sun ? (zone === 3 ? '#f9ad72' : '#ffdc8c') : zone === 3 ? '#ff9a5a' : '#f6ecc4'); ell(g, mx - (small ? 4 : 8), small ? 20 : 44, moon / 4.4, moon / 5.5, 'rgba(0,0,0,.08)');
-    lay(hills); behind(); lay(front);
-  }
-  /** What never moves, drawn once for a place, a time of day and a size: the sky, the hills, and the trees with the ground. */
-  let kept = '', sheets: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement] | undefined;
-  function still(zone: number, sun: boolean): [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement] {
-    const key = [zone, sun, WIDE, DEEP, OX, OY, FLOOR].join(); if (sheets && key === kept) return sheets;
-    const [sky, far, near, ground] = places()[zone]!, low = small ? 0.55 : 1, F = FLOOR, L = -OX, R = WIDE - OX, top = -OY, end = DEEP - OY, span = R - L; // The strip has little sky, so its hills are lower
-    const sheet = (draw: (c: CanvasRenderingContext2D, rect: (x: number, y: number, w: number, h: number, c: string) => void) => void): HTMLCanvasElement => { const s = el('canvas') as HTMLCanvasElement; s.width = WIDE; s.height = DEEP; const c = s.getContext('2d')!; c.translate(OX, OY); draw(c, (x, y, w, h, q) => { c.fillStyle = q; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }); return s; };
-    const each = (gap: number, wide: number, f: (i: number, x: number) => void): void => { for (let i = Math.floor((L - wide) / gap); i * gap < R + wide; i++) f(Math.abs(i), i * gap); };
-    const back = sheet((_, rect) => { rect(L, top, span, end - top, sky); if (sun) for (let i = 1; i < 12; i++) rect(L, top + ((F - top) * i) / 12, span, (F - top) / 12 + 1, `color-mix(in srgb, ${HAZE} ${Math.round((100 * i) / 11)}%, ${sky})`); });
-    const hills = sheet((c) => { if (sun) each(150, 160, (i, x) => ell(c, x + 40, F, 120, (92 + ((i * 53) % 34)) * low, `color-mix(in srgb, ${HAZE} 62%, ${far})`)); each(100, 80, (i, x) => ell(c, x, F, 80, (60 + ((i * 37) % 40)) * low, far)); });
-    const front = sheet((c, rect) => {
-      each(86, 110, (i, at) => {
-        const x = at + 20, h = (60 + ((i * 29) % 50)) * (small ? 0.75 : 1);
-        if (zone === 0) { for (let j = 0; j < 4; j++) for (let k = 0; k < 14; k++) rect(x - k * (1 + j * 0.4), F - h + j * 16 + k, k * (2 + j * 0.8) + 2, 1, near); rect(x - 2, F - 18, 6, 24, '#4a382c'); }
-        else if (zone === 1) { for (let k = 0; k < h * 0.6; k++) rect(x - k / 6, F - h * 0.6 + k, k / 3 + 2, 1, i % 2 ? (sun ? near : '#6fd8e8') : sun ? '#c4a6cd' : '#b98bff'); }
-        else if (zone === 2) { ell(c, x, F - 10, 11, 12, near); rect(x - 11, F - 10, 23, 16, near); rect(x - 2, F - 16, 4, 14, far); rect(x - 6, F - 12, 12, 3, far); }
-        else { for (let k = 0; k < h; k++) rect(x - k * 0.7, F - h + k, k * 1.4 + 4, 1, near); rect(x - 2, F - h - 2, 8, 6, '#ffb02e'); }
-      });
-      rect(L, F, span, end - F, ground); rect(L, F, span, 5, zone === 0 ? (sun ? '#9cc48b' : '#6cc256') : far); for (let i = 0; i < span / 4; i++) rect(L + ((i * i * 31 + i * 83) % span), F + 8 + ((i * 47) % (end - F - 8)), 3, 2, sun ? 'rgba(110,80,40,.16)' : 'rgba(0,0,0,.18)');
-    });
-    kept = key; return (sheets = [back, hills, front]);
-  }
+  const paintPlace = scenery();
+  function scene(zone: number, behind: () => void): void { paintPlace(g, zone, byDay(), { wide: WIDE, deep: DEEP, ox: OX, oy: OY, floor: FLOOR, w: W, small }, clock, behind); }
   /** Where the quest's boss stands: far behind the monster, with its feet below the ridge. */
   const BX = (): number => (small ? FX - 96 : 345), bossSize = (): number => (small ? (H < 190 ? 2 : 3) : 4), SINK = 24, CHEST = (): number => (small ? FX - 96 : 602);
   function boss(key: string, s: Strike | undefined): void {

@@ -12,6 +12,9 @@ date as you build.
 - See which one is working and which one is waiting for you. A session you start here names itself in
   a few words.
 - Continue a closed session, or start a new one in any project, right from this window.
+- **Colour your own names.** Signals, variables or any other names can have a colour for each
+  kind in replies. Type `/name-colors` in a chat, say where the names are, and send: your AI writes
+  `.doppel/colors.json` in that project. Commit it to share it, or delete it to turn colouring off.
 - Type **@** in a chat to find a file of the project and put it in your message. **`*`** stands for
   anything, as in `@*.md`, and one row takes every file that fits.
 - Tick **Start every new session in Auto** under a chat, and new ones no longer ask before each
@@ -25,6 +28,17 @@ date as you build.
 Sessions you start here run inside the one VS Code window DoppelGeist was opened from, so keep it
 open. For a session already open in another VS Code window, you choose: close it there and send from
 here, or copy your message and paste it there.
+
+## 🔥 Camp: let your projects talk to each other
+
+Pick the ghost that starts, the ones it should ask, and your question. It asks them, reads their
+answers and tells you what it proposes. You watch them round the camp fire and read along beside it.
+
+- **Your chats stay as they are.** Each ghost speaks from a copy of its latest chat.
+- **You stay in charge.** They ask you before they change a file or run a command, and you can stop
+  a talk or add something to it at any time.
+- **Only those you pick.** What one project answers is shown to the one that leads the talk. Every
+  ghost in a talk uses your Claude usage limit.
 
 ## ⚔️ Game mode: your real work fights the monsters
 

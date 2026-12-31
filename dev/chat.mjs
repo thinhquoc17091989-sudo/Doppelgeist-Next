@@ -125,16 +125,16 @@ function nameIt(c, text) {
   if (!c.untitled || text.length < 20 || text.startsWith('/')) return; // "hi" says nothing to name it by: the next message may
   c.untitled = false; void c.control({ subtype: 'generate_session_title', description: TITLE(text), persist: true });
 }
-/** Sends a message. A closed session is continued here; `folder` alone starts a new one. Returns { id } or { hint }. */
-export function say({ id, folder, live = false, text, pictures, mode, model, effort, design = false }, { claude = [findClaude()] } = {}) {
+/** Sends a message. A closed session is continued here; `folder` alone starts a new one, and with `copy` it begins with all that session knows, which stays as it is. Returns { id } or { hint }. */
+export function say({ id, folder, live = false, text, pictures, mode, model, effort, design = false, copy = '', quiet = false }, { claude = [findClaude()] } = {}) {
   const t = String(text ?? '').trim(), pics = picturesOf(pictures); if (!pics) return { hint: 'A picture could not be sent. Up to four fit, as PNG, JPEG or WebP.' }; if (!t && !pics.length) return { hint: 'Write a message first.' }; let c = id && chats.get(id);
   if (/^\/(clear|reset|new)(\s|$)/.test(t)) return { hint: 'To begin with an empty chat, start a new session. This one stays as it is.' }; // It would go on under another id
   if (c?.leaving) return { hint: 'One moment, it is changing over. Send it again.' };
   if (!c) {
     if (live) return { hint: 'This session is open somewhere else. Close it there first, or answer it there.' };
     if (!claude[0]) return { hint: 'Claude Code was not found. Install its VS Code extension first.' }; if (!existsSync(folder)) return { hint: `${folder} is gone.` };
-    c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask', withOf({ model, effort }), design);
-    c.untitled = !id && !design; // A session of the architecture requests is named for what it does (dev/sessions.mjs)
+    c = begin(id || randomUUID(), folder, !!id, claude, mode === 'auto' ? 'auto' : 'ask', [...withOf({ model, effort }), ...(!id && /^[0-9a-f][\w-]{0,63}$/i.test(copy) ? ['--resume', copy, '--fork-session'] : [])], design);
+    c.untitled = !id && !design && !quiet; // A session of the architecture requests is named for what it does (dev/sessions.mjs)
   }
   const uuid = randomUUID(); if (c.busy) c.waiting.push({ uuid, text: yours(t), pictures: pics.length, at: Date.now() }); // Written while it works: read after its step, or as its next turn
   c.busy = true; clearTimeout(c.timer); notes.delete(c.id); c.send({ type: 'user', uuid, message: { role: 'user', content: [...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), ...(t ? [{ type: 'text', text: t }] : [])] }, parent_tool_use_id: null, session_id: c.id }); nameIt(c, t); return { id: c.id };

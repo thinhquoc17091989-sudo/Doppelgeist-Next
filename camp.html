@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Exactly this, as on the ghosts page it opens from: the extension finds its window by the title. -->
+  <title>Doppelgeist</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/src/ghosts/style.css" />
+  <link rel="stylesheet" href="/src/ghosts/rail.css" />
+  <link rel="stylesheet" href="/src/ghosts/camp.css" />
+</head>
+<body>
+  <main id="stage">
+    <canvas id="camp" role="img" aria-label="The camp: your ghosts round the fire"></canvas>
+    <div id="pops"></div>
+    <div id="topics"></div>
+    <div id="tools"></div>
+  </main>
+  <aside>
+    <div id="switch" role="group" aria-label="Chats"></div>
+    <div id="head"></div>
+    <div id="feed"></div>
+    <iframe id="chat" title="The chat of this ghost" hidden></iframe>
+    <form id="box" hidden><input id="say" autocomplete="off" aria-label="Add something to the talk" /><button class="main">Send</button></form>
+  </aside>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/src/ghosts/camp.ts"></script>
+</body>
+</html>
